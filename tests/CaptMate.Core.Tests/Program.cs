@@ -24,6 +24,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
+    ("S-57 DSPM coordinate multiplier decoding", TestS57DataSetParameters),
     ("S-57 point and line geometry reconstruction", TestS57GeometryBuilder),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
@@ -1219,6 +1220,45 @@ static void TestS57GeometryBuilder()
         pointFeature, pointStore,
         new S57CoordinateMultipliers(1_000_000, 10, S57CoordinateUnits.Projected)));
     AssertThrows<Iso8211Exception>(() => _ = new S57VectorRecordStore([node1, node1]));
+}
+
+static void TestS57DataSetParameters()
+{
+    static byte[] CreateDspm(uint coordinateMultiplier = 10_000_000, uint soundingMultiplier = 10, byte units = 1)
+    {
+        var data = new byte[24];
+        data[0] = 20;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(1, 4), 1);
+        data[5] = 2;
+        data[6] = 1;
+        data[7] = 1;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(8, 4), 25_000);
+        data[12] = 1;
+        data[13] = 1;
+        data[14] = 1;
+        data[15] = units;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(16, 4), coordinateMultiplier);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(20, 4), soundingMultiplier);
+        return data;
+    }
+
+    var parameters = S57DataSetParametersReader.Read(
+        new Iso8211Field("DSPM", CreateDspm()));
+    Assert(parameters.RecordId == 1 && parameters.CompilationScale == 25_000 &&
+        parameters.CoordinateUnits == S57CoordinateUnits.Geographic &&
+        parameters.CoordinateMultiplier == 10_000_000 &&
+        parameters.SoundingMultiplier == 10,
+        "Binary DSPM should expose coordinate units and COMF/SOMF multipliers.");
+    Assert(parameters.CoordinateMultipliers == new S57CoordinateMultipliers(
+        10_000_000, 10, S57CoordinateUnits.Geographic),
+        "DSPM should produce the validated coordinate multiplier object.");
+
+    AssertThrows<Iso8211Exception>(() => S57DataSetParametersReader.Read(
+        new Iso8211Field("DSPM", new byte[23])));
+    AssertThrows<Iso8211Exception>(() => S57DataSetParametersReader.Read(
+        new Iso8211Field("DSPM", CreateDspm(units: 9))));
+    AssertThrows<Iso8211Exception>(() => S57DataSetParametersReader.Read(
+        new Iso8211Field("DSPM", CreateDspm(coordinateMultiplier: 0))));
 }
 
 static void TestGeographicBounds()
