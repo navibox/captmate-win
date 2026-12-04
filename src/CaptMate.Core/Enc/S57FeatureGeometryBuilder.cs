@@ -111,17 +111,15 @@ public static class S57FeatureGeometryBuilder
             var edge = store.Get(featurePointer.Target);
             if (edge.Identifier.RecordNameCode != 130 || edge.Coordinates3D.Count != 0)
                 throw new Iso8211Exception("A line feature edge must be a 2-D edge vector record.");
-            var begin = edge.Pointers.SingleOrDefault(pointer =>
-                pointer.Topology == S57TopologyIndicator.BeginningNode);
-            var end = edge.Pointers.SingleOrDefault(pointer =>
-                pointer.Topology == S57TopologyIndicator.EndNode);
-            if (begin is null || end is null ||
-                edge.Pointers.Count(pointer => pointer.Topology == S57TopologyIndicator.BeginningNode) != 1 ||
-                edge.Pointers.Count(pointer => pointer.Topology == S57TopologyIndicator.EndNode) != 1)
+            var beginnings = edge.Pointers.Where(pointer =>
+                pointer.Topology == S57TopologyIndicator.BeginningNode).ToArray();
+            var endings = edge.Pointers.Where(pointer =>
+                pointer.Topology == S57TopologyIndicator.EndNode).ToArray();
+            if (beginnings.Length != 1 || endings.Length != 1)
                 throw new Iso8211Exception("An S-57 edge must reference exactly one beginning and one end node.");
 
-            var startNode = store.Get(begin.Target);
-            var endNode = store.Get(end.Target);
+            var startNode = store.Get(beginnings[0].Target);
+            var endNode = store.Get(endings[0].Target);
             if (startNode.Identifier.RecordNameCode != 120 || endNode.Identifier.RecordNameCode != 120 ||
                 startNode.Coordinates2D.Count != 1 || endNode.Coordinates2D.Count != 1)
                 throw new Iso8211Exception("An S-57 edge endpoint must resolve to one connected-node SG2D coordinate.");
