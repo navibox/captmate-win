@@ -21,6 +21,11 @@ public sealed record MbTilesMetadata(
     double? CenterLatitude,
     int? CenterZoom)
 {
+    public GeographicBounds? CoverageBounds =>
+        West is { } west && South is { } south && East is { } east && North is { } north
+            ? new GeographicBounds(west, south, east, north)
+            : null;
+
     public string ContentType => Format.ToLowerInvariant() switch
     {
         "jpg" or "jpeg" => "image/jpeg",
