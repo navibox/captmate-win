@@ -13,7 +13,7 @@
 - Add deterministic, dependency-free core checks.
 - No live device connection until the data contracts are reviewed.
 
-## Stage 3 — NMEA/AIS connectivity (core complete; desktop connection workspace remains planned)
+## Stage 3 — NMEA/AIS connectivity (basic desktop data workspace complete; advanced monitoring remains planned)
 - [x] NMEA 0183 sentence framing, identifier/field parsing and checksum status.
 - [x] TCP client and UDP listener primitives with cancellation and source metadata.
 - [x] Verify TCP/UDP loopback receive, stream framing and cancellation in automated checks.
@@ -35,7 +35,8 @@
 - [x] Persist chart source, attribution and viewport preferences in per-user JSON settings with validation and atomic writes.
 - [x] Expose XYZ/TMS Y-origin selection in the WPF source editor and isolate persistent tile caches by provider URL, matrix origin and tile size.
 - [x] Constrain zoom controls and mouse-wheel navigation to the active online/offline chart source's advertised zoom range.
-- [x] Persist the selected offline MBTiles file path and restore it on startup; report missing or invalid files without silently substituting another chart source.\n- [x] Persist independent chart layer visibility, opacity, Z-order and attribution metadata with duplicate-ID validation.
+- [x] Persist the selected offline MBTiles file path and restore it on startup; report missing or invalid files without silently substituting another chart source.
+- [x] Persist independent chart layer visibility, opacity, Z-order and attribution metadata with duplicate-ID validation.
 - [x] Load and composite multiple independent online XYZ/TMS and offline raster MBTiles layers in Z-order, with per-layer opacity and source zoom-range checks.
 - [x] Add, remove and reconfigure raster overlay sources independently; restore offline overlay readers on startup and isolate individual tile-load failures.
 - [x] Parse and validate optional MBTiles geographic bounds, including finite-number checks and antimeridian-crossing extents; exclude out-of-coverage raster tiles from rendering and report unknown, partial and outside-coverage states without treating unknown coverage as global.
@@ -47,7 +48,7 @@
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
 
-## Stage 6 — Navigation and AIS UI (core calculations and GPX exchange in progress)
+## Stage 6 — Navigation and AIS UI (basic route and AIS workspace in progress)
 - [x] Decode RMC/GGA/VTG/HDT/ROT into quality-tagged own-ship state; reject invalid checksums and no-fix positions.
 - [x] Route waypoint/leg models, great-circle distance, bearing, XTE, along-track distance and speed-qualified ETA.
 - [x] Secure GPX 1.1 route import/export, WPF route overlay, active-leg selection, bearing/XTE/remaining-distance and freshness-qualified ETA.
@@ -59,17 +60,16 @@
 - [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
 - [ ] Full waypoint editing, route construction UI and route catalogue management.
 
-## Stage 7 — DOCK and vessel motion (prediction core in progress)
-- [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements and quality note.
+## Stage 7 — DOCK and vessel motion (basic prediction overlay in progress)
+- [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements, quality note and WPF chart overlay.
 - [ ] DOCK/berth tools, lateral motion, berth clearances and operational prediction UI.
 - [ ] Sensor integrations and unified data-quality presentation.
 
-## Stage 8 — Weather, tides, recording and packaging (planned)
+## Stage 8 — Weather, tides, recording and packaging (recording and portable packaging core complete)
 - [ ] Licensed weather/current/tide providers, timestamped forecasts and route overlays.
 - [x] NMEA log recording/replay controls integrated with live source input and timestamp-ordered playback.
 - [x] Persistent diagnostic snapshot history core service with corruption reporting and periodic desktop snapshot capture.
 - [x] Self-contained Windows x64 portable ZIP packaging workflow.
-- [x] Desktop NMEA recording and replay controls.
 - [ ] Settings migration, signed installer, automated release publishing and end-to-end release checks.
 
 The order may be adjusted after each stage review. Do not treat roadmap entries as implemented features. Raster tiles, approximate CPA and kinematic predictions are not certified navigation systems; ENC/S-57/S-52 remains a hard release blocker for any claim of professional chart capability.
