@@ -114,9 +114,9 @@ public sealed record S57CoordinateMultipliers
 }
 
 /// <summary>
-/// Partial S-57 vector record model. Coordinates remain in their encoded
-/// integer units until the dataset DSPM multipliers and coordinate units are
-/// supplied; this prevents guessing a CRS or depth unit.
+/// Partial S-57 vector record model. Binary coordinates remain encoded
+/// integers until DSPM multipliers are supplied; ASCII real coordinates are
+/// retained as decimals. No CRS or physical depth unit is inferred.
 /// </summary>
 public sealed record S57VectorRecord(
     S57VectorRecordIdentifier Identifier,
