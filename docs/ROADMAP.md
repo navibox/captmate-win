@@ -29,7 +29,7 @@
 - [x] HTTP(S) raster tile loading with bounded response size and explicit not-found/network/error states.
 - [x] Atomic disk tile cache with source isolation and cache-hit reuse.
 - [x] Tile source configuration model, HTTP(S) URL validation, XYZ/TMS addressing and required attribution metadata.
-- [ ] MBTiles offline database support.
+- [x] Read-only MBTiles offline database support with metadata validation, TMS/XYZ row handling and raster PNG/JPEG/WebP tile retrieval.
 - [x] WPF raster tile rendering, provider URL/attribution configuration, pan/zoom controls and viewport navigation (raster basemap only; not ENC/S-57/S-52).
 - [x] Persist chart source, attribution and viewport preferences in per-user JSON settings with validation and atomic writes.
 - [x] Expose XYZ/TMS Y-origin selection in the WPF source editor and isolate persistent tile caches by provider URL, matrix origin and tile size.
