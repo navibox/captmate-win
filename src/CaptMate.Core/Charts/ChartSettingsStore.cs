@@ -1,0 +1,138 @@
+using System.Text.Json;
+using CaptMate.Core.Geo;
+
+namespace CaptMate.Core.Charts;
+
+public sealed record ChartUserSettings
+{
+    public TileSourceDefinition? TileSource { get; init; }
+    public GeoPosition Center { get; init; } = new(0, 0);
+    public int Zoom { get; init; } = 3;
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (Zoom is < 0 or > WebMercatorProjection.MaximumTileZoom)
+            errors.Add($"Chart zoom must be within 0..{WebMercatorProjection.MaximumTileZoom}.");
+        if (!double.IsFinite(Center.LatitudeDegrees) ||
+            Center.LatitudeDegrees is < -90 or > 90 ||
+            !double.IsFinite(Center.LongitudeDegrees) ||
+            Center.LongitudeDegrees is < -180 or > 180)
+            errors.Add("Chart center coordinates are invalid.");
+        if (TileSource is not null)
+            errors.AddRange(TileSource.Validate());
+        return errors;
+    }
+}
+
+public enum ChartSettingsLoadStatus
+{
+    Loaded,
+    NotFound,
+    Invalid,
+    IoError
+}
+
+public sealed record ChartSettingsLoadResult(
+    ChartSettingsLoadStatus Status,
+    ChartUserSettings Settings,
+    string? Error);
+
+/// <summary>
+/// Stores per-user chart preferences as JSON. Writes use a same-directory
+/// temporary file and atomic replacement so interrupted saves do not truncate
+/// the previous settings file.
+/// </summary>
+public sealed class ChartSettingsStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true
+    };
+
+    private readonly string _filePath;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+
+    public ChartSettingsStore(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            throw new ArgumentException("A settings file path is required.", nameof(filePath));
+        _filePath = Path.GetFullPath(filePath);
+    }
+
+    public async Task<ChartSettingsLoadResult> LoadAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(_filePath))
+            return new ChartSettingsLoadResult(ChartSettingsLoadStatus.NotFound, new ChartUserSettings(), null);
+
+        try
+        {
+            await using var stream = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.Read,
+                16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var settings = await JsonSerializer.DeserializeAsync<ChartUserSettings>(
+                stream, JsonOptions, cancellationToken).ConfigureAwait(false);
+            if (settings is null)
+                return Invalid("The chart settings file contains an empty JSON value.");
+
+            var errors = settings.Validate();
+            if (errors.Count > 0)
+                return Invalid(string.Join(" ", errors));
+
+            return new ChartSettingsLoadResult(ChartSettingsLoadStatus.Loaded, settings, null);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (JsonException exception)
+        {
+            return Invalid($"The chart settings JSON is invalid: {exception.Message}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return new ChartSettingsLoadResult(ChartSettingsLoadStatus.IoError,
+                new ChartUserSettings(), exception.Message);
+        }
+    }
+
+    public async Task SaveAsync(ChartUserSettings settings, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var errors = settings.Validate();
+        if (errors.Count > 0)
+            throw new ArgumentException(string.Join(" ", errors), nameof(settings));
+
+        await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var directory = Path.GetDirectoryName(_filePath)!;
+            Directory.CreateDirectory(directory);
+            var temporaryPath = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write,
+                    FileShare.None, 16 * 1024, FileOptions.Asynchronous | FileOptions.WriteThrough))
+                {
+                    await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken)
+                        .ConfigureAwait(false);
+                    await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                File.Move(temporaryPath, _filePath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temporaryPath))
+                    File.Delete(temporaryPath);
+            }
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    private static ChartSettingsLoadResult Invalid(string error) =>
+        new(ChartSettingsLoadStatus.Invalid, new ChartUserSettings(), error);
+}
