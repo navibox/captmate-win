@@ -8,6 +8,7 @@ public sealed record ChartUserSettings
 {
     public TileSourceDefinition? TileSource { get; init; }
     public string? OfflineMbTilesPath { get; init; }
+    public IReadOnlyList<ChartLayer> Layers { get; init; } = Array.Empty<ChartLayer>();
     public GeoPosition Center { get; init; } = new(0, 0);
     public int Zoom { get; init; } = 3;
 
@@ -27,6 +28,23 @@ public sealed record ChartUserSettings
             errors.AddRange(TileSource.Validate());
         if (OfflineMbTilesPath is not null && string.IsNullOrWhiteSpace(OfflineMbTilesPath))
             errors.Add("Offline MBTiles path cannot be empty.");
+        if (Layers is null)
+            errors.Add("Chart layer collection cannot be null.");
+        else
+        {
+            var layerIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var layer in Layers)
+            {
+                if (layer is null)
+                {
+                    errors.Add("Chart layer collection cannot contain null entries.");
+                    continue;
+                }
+                errors.AddRange(layer.Validate());
+                if (!layerIds.Add(layer.Id))
+                    errors.Add($"Duplicate chart layer ID '{layer.Id}'.");
+            }
+        }
         return errors;
     }
 }
