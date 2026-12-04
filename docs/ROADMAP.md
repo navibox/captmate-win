@@ -17,7 +17,7 @@
 - [x] NMEA 0183 sentence framing, identifier/field parsing and checksum status.
 - [x] TCP client and UDP listener primitives with cancellation and source metadata.
 - [x] Verify TCP/UDP loopback receive, stream framing and cancellation in automated checks.
-- [ ] AIS decoding, including multipart VDM/VDO assembly.
+- [x] Initial AIS VDM/VDO assembly and decoding for message types 1/2/3/5/18; other AIS message types remain unsupported.
 - [x] TCP reconnect loop with backoff, connection-state callbacks and cancellation.
 - [x] NMEA connection profile model and validation for TCP/UDP source settings.
 - [ ] Multi-source connection lifecycle, diagnostics and recording/replay.
