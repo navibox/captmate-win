@@ -1,0 +1,38 @@
+using System.Buffers.Binary;
+
+namespace CaptMate.Core.S57;
+
+/// <summary>Decodes S-57 VRID and coordinate arrays from already extracted ISO 8211 fields.</summary>
+public static class SpatialRecordDecoder
+{
+    public static SpatialRecordIdentifier DecodeVrid(ReadOnlySpan<byte> field)
+    {
+        // RCNM(1), RCID(4), RVER(2), RUIN(1), (RIND/COMT are record-type dependent).
+        if (field.Length < 8)
+            throw new InvalidDataException("VRID field is truncated.");
+
+        var name = field[0];
+        var id = BinaryPrimitives.ReadUInt32BigEndian(field.Slice(1, 4));
+        var version = BinaryPrimitives.ReadUInt16BigEndian(field.Slice(5, 2));
+        var update = field[7];
+        if (name is not (110 or 120 or 130 or 140))
+            throw new InvalidDataException($"Unsupported VRID record name {name}.");
+
+        var primitive = (SpatialRecordType)name;
+        var use = field.Length > 8 ? field[8] : (byte)0;
+        return new SpatialRecordIdentifier(name, id, (byte)Math.Min(version, byte.MaxValue), update, primitive, use);
+    }
+
+    public static IReadOnlyList<uint> DecodeConnectedNodeReferences(ReadOnlySpan<byte> data)
+    {
+        if (data.Length % 5 != 0)
+            throw new InvalidDataException("Node reference array must contain five-byte references.");
+        var result = new uint[data.Length / 5];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var item = data.Slice(i * 5, 5);
+            result[i] = BinaryPrimitives.ReadUInt32BigEndian(item[1..]);
+        }
+        return result;
+    }
+}
