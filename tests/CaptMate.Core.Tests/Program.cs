@@ -30,6 +30,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 update interchange-set reader", TestS57UpdateSetReader),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
     ("S-57 IHO OCDD 3.1 catalogue import", TestS57ObjectCatalogueReader),
+    ("S-57 cross-cell feature pointer resolution", TestS57ExchangeSetCollectionResolver),
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
@@ -1885,6 +1886,70 @@ static void TestS57UpdateSetReader()
     AssertThrows<Iso8211Exception>(() =>
         S57UpdateSetReader.Read(new MemoryStream(ddr.Concat(generalRecord).Concat(featureDelete)
             .Concat(featureDelete).ToArray())));
+}
+
+static void TestS57ExchangeSetCollectionResolver()
+{
+    static S57FeatureObject Feature(long recordId, S57FeatureObjectIdentifier id, int objectClass,
+        S57FeaturePrimitive primitive, IReadOnlyList<S57FeatureFeaturePointer>? pointers = null) =>
+        new S57FeatureObject(new S57RecordIdentity("FE", recordId),
+            new S57FeatureRecordIdentifier("FE", recordId, primitive, 2, objectClass, 1,
+                S57RecordUpdateInstruction.Insert), id, Array.Empty<S57FeatureAttribute>(),
+            Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureSpatialPointer>())
+        { FeaturePointers = pointers ?? Array.Empty<S57FeatureFeaturePointer>() };
+
+    static S57ExchangeSet Cell(string name, IReadOnlyList<S57FeatureObject> features)
+    {
+        var identification = new S57DataSetIdentification(1, S57ExchangePurpose.NewDataset,
+            4, name, "1", 0, null, new DateOnly(2026, 12, 4), "03.1", 1, "", "2.0", 1, 840, "");
+        var structure = new S57DataSetStructureInformation(2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        var parameters = new S57DataSetParameters(1, 1, 1, 1, 50000, 1, 1, 1,
+            S57CoordinateUnits.Geographic, 10_000_000, 10);
+        return new S57ExchangeSet(new S57DataDescriptiveRecord(Array.Empty<S57FieldTagPair>(),
+            Array.Empty<S57FieldDefinition>()), identification, structure, parameters,
+            features, Array.Empty<S57VectorRecord>(), Array.Empty<S57UnclassifiedRecord>(), features.Count);
+    }
+
+    var firstTargetId = new S57FeatureObjectIdentifier("US", 100, 1);
+    var secondTargetId = new S57FeatureObjectIdentifier("US", 200, 1);
+    var missingTargetId = new S57FeatureObjectIdentifier("US", 300, 1);
+    var firstTarget = Feature(1, firstTargetId, 100, S57FeaturePrimitive.Point);
+    var secondTarget = Feature(2, secondTargetId, 100, S57FeaturePrimitive.Point);
+    var collectionFeature = Feature(3, new S57FeatureObjectIdentifier("US", 400, 1),
+        200, S57FeaturePrimitive.NoGeometry,
+        [new S57FeatureFeaturePointer(firstTargetId, 3, "peer one"),
+         new S57FeatureFeaturePointer(secondTargetId, 3, "peer two"),
+         new S57FeatureFeaturePointer(missingTargetId, 3, "external peer")]);
+    var firstCell = Cell("CELL_A.000", [firstTarget, collectionFeature]);
+    var secondCell = Cell("CELL_B.000", [secondTarget]);
+    var catalogue = new S57AttributeCatalogue(
+        [new S57ObjectClassDefinition(200, "COLLECT", Array.Empty<S57ObjectClassAttributeReference>(),
+            Category: S57ObjectClassCategory.Collection)],
+        Array.Empty<S57AttributeDefinition>());
+
+    var resolved = S57ExchangeSetCollectionResolver.Resolve([firstCell, secondCell], catalogue);
+    Assert(resolved.Cells.Count == 2 && resolved.ResolvedFeaturePointers.Count == 2 &&
+        resolved.UnresolvedFeaturePointers.Count == 1 && resolved.UnclassifiedCollectionFeatures.Count == 0,
+        "Cross-cell FFPT targets must resolve globally while missing targets remain explicitly unresolved.");
+    Assert(resolved.ResolvedFeaturePointers.Any(pointer => pointer.TargetDataSetName == "CELL_B.000") &&
+        resolved.UnresolvedFeaturePointers.Single().Pointer.Target == missingTargetId,
+        "Resolved pointers must retain the target cell, and unresolved pointers must retain their LNAM.");
+
+    var withoutCatalogue = S57ExchangeSetCollectionResolver.Resolve([firstCell, secondCell]);
+    Assert(withoutCatalogue.UnclassifiedCollectionFeatures.Count == 1,
+        "No catalogue must leave no-geometry FFPT features explicitly unclassified.");
+
+    var duplicateCell = Cell("CELL_C.000", [Feature(4, firstTargetId, 100, S57FeaturePrimitive.Point)]);
+    AssertThrows<Iso8211Exception>(() =>
+        S57ExchangeSetCollectionResolver.Resolve([firstCell, secondCell, duplicateCell], catalogue));
+
+    var invalidCollection = collectionFeature with
+    {
+        FeaturePointers = [new S57FeatureFeaturePointer(firstTargetId, 1, "master"),
+            new S57FeatureFeaturePointer(secondTargetId, 1, "second master")]
+    };
+    AssertThrows<Iso8211Exception>(() =>
+        S57ExchangeSetCollectionResolver.Resolve([Cell("CELL_A.000", [firstTarget, invalidCollection]), secondCell], catalogue));
 }
 
 static void TestS57ObjectCatalogueReader()
