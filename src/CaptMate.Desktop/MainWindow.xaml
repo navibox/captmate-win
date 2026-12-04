@@ -128,7 +128,9 @@
                         </DockPanel>
                         <TextBlock x:Name="NmeaStatusText" Text="No NMEA sources configured." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <TextBlock x:Name="OwnShipDataText" Text="Own ship: no valid position." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                        <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <ListBox x:Name="AisTargetListBox" MinHeight="50" MaxHeight="150" Margin="0,0,0,8"/>
+                        <TextBlock Text="CPA/TCPA are approximate situational-awareness estimates, not collision-avoidance alarms." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,6">
                             <Button Content="Record NMEA…" Click="StartRecording_Click" Padding="7" Margin="0,0,6,0"/>
                             <Button Content="Stop recording" Click="StopRecording_Click" Padding="7"/>
