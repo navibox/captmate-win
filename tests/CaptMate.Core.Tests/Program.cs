@@ -1192,7 +1192,9 @@ static async Task TestChartSettingsStoreAsync()
         {
             TileSource = expectedSource,
             Center = new GeoPosition(25.2048, 55.2708),
-            Zoom = 9
+            Zoom = 9,
+            CpaMinimumDistanceNauticalMiles = 2.5,
+            CpaWarningHorizonMinutes = 45
         };
         await missingStore.SaveAsync(expected);
         var loaded = await missingStore.LoadAsync();
@@ -1203,6 +1205,9 @@ static async Task TestChartSettingsStoreAsync()
         Assert(loaded.Settings.TileSource?.UrlTemplate == expectedSource.UrlTemplate &&
             loaded.Settings.TileSource.Attribution == expectedSource.Attribution,
             "Tile source configuration and attribution should round-trip.");
+        AssertNear(2.5, loaded.Settings.CpaMinimumDistanceNauticalMiles, 1e-9);
+        Assert(loaded.Settings.CpaWarningHorizonMinutes == 45,
+            "CPA advisory preferences should round-trip with chart settings.");
 
         var offlinePath = Path.Combine(directory, "offline-chart.mbtiles");
         await missingStore.SaveAsync(new ChartUserSettings
@@ -1235,6 +1240,10 @@ static async Task TestChartSettingsStoreAsync()
             expected with { Zoom = WebMercatorProjection.MaximumTileZoom + 1 }));
         await AssertThrowsAsync<ArgumentException>(() => missingStore.SaveAsync(
             new ChartUserSettings { TileSource = expectedSource, OfflineMbTilesPath = offlinePath }));
+        await AssertThrowsAsync<ArgumentException>(() => missingStore.SaveAsync(
+            expected with { CpaMinimumDistanceNauticalMiles = double.NaN }));
+        await AssertThrowsAsync<ArgumentException>(() => missingStore.SaveAsync(
+            expected with { CpaWarningHorizonMinutes = 0 }));
     }
     finally
     {
