@@ -69,7 +69,8 @@ public sealed class Iso8211Reader : IDisposable
         if (leader[6] != (byte)'D' && leader[6] != (byte)'L')
             throw new Iso8211Exception("ISO 8211 leader identifier must be D (data) or L (DDR).");
 
-        var fieldControlLength = ParseDigits(leader, 10, 2, "field control length");
+        var fieldControlLength = leader[10] == (byte)' ' && leader[11] == (byte)' '
+            ? 0 : ParseDigits(leader, 10, 2, "field control length");
         var baseAddress = ParseDigits(leader, 12, 5, "base address");
         var fieldLengthWidth = ParseSingleDigit(leader, 20, "field length width");
         var fieldPositionWidth = ParseSingleDigit(leader, 21, "field position width");
