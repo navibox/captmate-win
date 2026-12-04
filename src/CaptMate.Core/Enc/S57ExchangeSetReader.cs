@@ -5,6 +5,8 @@ public sealed record S57UnclassifiedRecord(
 
 public sealed record S57ExchangeSet(
     S57DataDescriptiveRecord DataDescriptiveRecord,
+    S57DataSetIdentification DataSetIdentification,
+    S57DataSetStructureInformation DataSetStructureInformation,
     S57DataSetParameters DataSetParameters,
     IReadOnlyList<S57FeatureObject> Features,
     IReadOnlyList<S57VectorRecord> SpatialRecords,
@@ -30,11 +32,31 @@ public static class S57ExchangeSetReader
             throw new Iso8211Exception("S-57 exchange set is empty; a DDR is required.");
         var ddr = S57DataDescriptiveRecordReader.Read(first);
 
+        var generalRecord = reader.ReadNext() ??
+            throw new Iso8211Exception("S-57 exchange set is missing its dataset-general-information record.");
+        var generalData = S57DataRecordReader.Read(generalRecord, ddr);
+        var generalIdentity = ReadRecordNameAndId(generalData.RecordIdentifier.Data);
+        if (generalIdentity.Name != 10)
+            throw new Iso8211Exception("The first S-57 data record must be the dataset-general-information record (RCNM 10).");
+        var dsidField = generalData.FindFields("DSID").SingleOrDefault() ??
+            throw new Iso8211Exception("S-57 dataset-general-information record is missing DSID.");
+        var dssiField = generalData.FindFields("DSSI").SingleOrDefault() ??
+            throw new Iso8211Exception("S-57 dataset-general-information record is missing DSSI.");
+        if (generalData.FindFields("DSID").Count != 1 || generalData.FindFields("DSSI").Count != 1)
+            throw new Iso8211Exception("S-57 dataset-general-information record must contain exactly one DSID and one DSSI.");
+        var dataSetIdentification = S57DataSetMetadataReader.ReadIdentification(dsidField);
+        var dataSetStructure = S57DataSetMetadataReader.ReadStructure(dssiField);
+        if (dataSetIdentification.RecordId != generalIdentity.Id)
+            throw new Iso8211Exception("DSID RCID does not match the 0001 record identifier.");
+        if (dataSetIdentification.ExchangePurpose != S57ExchangePurpose.NewDataset ||
+            dataSetIdentification.ApplicationProfile != 1)
+            throw new Iso8211Exception("A base-cell exchange set must use the EN profile and new-dataset exchange purpose.");
+
         var features = new List<S57FeatureObject>();
         var spatial = new List<S57VectorRecord>();
         var unclassified = new List<S57UnclassifiedRecord>();
         S57DataSetParameters? parameters = null;
-        var recordCount = 0;
+        var recordCount = 1;
         var identities = new HashSet<(int Name, long Id)>();
         var featureIdentifiers = new HashSet<(string Agency, long FeatureId, int Subdivision)>();
 
@@ -95,8 +117,8 @@ public static class S57ExchangeSetReader
             foreach (var pointer in feature.SpatialPointers)
                 _ = spatialStore.Get(pointer.Target);
 
-        return new S57ExchangeSet(ddr, parameters, features, spatial,
-            unclassified, recordCount);
+        return new S57ExchangeSet(ddr, dataSetIdentification, dataSetStructure,
+            parameters, features, spatial, unclassified, recordCount);
     }
 
     private static (int Name, long Id) ReadRecordNameAndId(byte[] data)
