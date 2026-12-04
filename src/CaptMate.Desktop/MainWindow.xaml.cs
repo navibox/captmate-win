@@ -379,9 +379,14 @@ public partial class MainWindow : Window
             if (ChartCanvas.Children[index] is System.Windows.Shapes.Shape shape && Equals(shape.Tag, "motion-overlay"))
                 ChartCanvas.Children.RemoveAt(index);
 
+        var predictionNow = DateTimeOffset.UtcNow;
         var state = _navigationProcessors.Values
             .Select(item => item.Snapshot)
-            .FirstOrDefault(item => item.HasUsablePosition);
+            .FirstOrDefault(item => item.HasUsablePosition &&
+                item.CourseOverGroundDegrees?.IsUsable == true &&
+                item.SpeedOverGroundKnots?.IsUsable == true &&
+                predictionNow - item.CourseOverGroundDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
+                predictionNow - item.SpeedOverGroundKnots.ReceivedAt <= TimeSpan.FromSeconds(15));
         if (state is null || !state.HasUsablePosition)
         {
             MotionPredictionText.Text = "Motion prediction unavailable · waiting for valid own-ship data.";
@@ -447,7 +452,11 @@ public partial class MainWindow : Window
         var now = DateTimeOffset.UtcNow;
         var ownShip = _navigationProcessors.Values
             .Select(item => item.Snapshot)
-            .FirstOrDefault(item => item.HasUsablePosition);
+            .FirstOrDefault(item => item.HasUsablePosition &&
+                item.CourseOverGroundDegrees?.IsUsable == true &&
+                item.SpeedOverGroundKnots?.IsUsable == true &&
+                now - item.CourseOverGroundDegrees.ReceivedAt <= TimeSpan.FromMinutes(2) &&
+                now - item.SpeedOverGroundKnots.ReceivedAt <= TimeSpan.FromMinutes(2));
 
         if (ownShip is null)
         {
