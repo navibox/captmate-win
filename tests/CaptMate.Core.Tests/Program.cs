@@ -24,6 +24,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("S-57 attribute update and delete markers", TestS57AttributeUpdateReader),
     ("S-57 transactional feature update application", TestS57FeatureUpdateTransaction),
+    ("S-57 transactional vector update application", TestS57VectorUpdateTransaction),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
@@ -1292,6 +1293,121 @@ static void TestS57FeatureUpdateTransaction()
             InsertedFeature = original,
             FeatureRecordIdentifier = frid with { RecordVersion = 1 }
         }]));
+}
+
+static void TestS57VectorUpdateTransaction()
+{
+    static byte[] RecordId(byte name, uint id)
+    {
+        var bytes = new byte[5];
+        bytes[0] = name;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), id);
+        return bytes;
+    }
+    static byte[] VectorId(byte name, uint id, ushort version, byte instruction)
+    {
+        var bytes = new byte[8];
+        bytes[0] = name;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), id);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(5), version);
+        bytes[7] = instruction;
+        return bytes;
+    }
+    static byte[] Control(byte instruction, uint index, uint count)
+    {
+        var bytes = new byte[9];
+        bytes[0] = instruction;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), index);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(5), count);
+        return bytes;
+    }
+    static byte[] Coordinate(int y, int x)
+    {
+        var bytes = new byte[8];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(0, 4), y);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4, 4), x);
+        return bytes;
+    }
+
+    var node1 = new S57VectorRecord(
+        new S57VectorRecordIdentifier(110, 1, 1, S57RecordUpdateInstruction.Insert),
+        Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(),
+        Array.Empty<S57Coordinate3D>());
+    var node2 = node1 with
+    {
+        Identifier = node1.Identifier with { RecordId = 2 }
+    };
+    var beginning = new S57VectorPointer(
+        new S57SpatialRecordReference(110, 1), S57PointerOrientation.Forward,
+        S57PointerUsage.Null, S57TopologyIndicator.BeginningNode, S57PointerMasking.Null);
+    var ending = new S57VectorPointer(
+        new S57SpatialRecordReference(110, 2), S57PointerOrientation.Forward,
+        S57PointerUsage.Null, S57TopologyIndicator.EndNode, S57PointerMasking.Null);
+    var edge = new S57VectorRecord(
+        new S57VectorRecordIdentifier(130, 3, 1, S57RecordUpdateInstruction.Insert),
+        [beginning, ending],
+        [new S57Coordinate2D(0, 0), new S57Coordinate2D(10, 10)],
+        Array.Empty<S57Coordinate3D>())
+    {
+        Attributes =
+        [
+            new S57VectorAttribute(5, "OLD"),
+            new S57VectorAttribute(6, "REMOVE")
+        ]
+    };
+
+    var rawUpdate = new S57DataRecord(
+    [
+        new Iso8211Field("0001", RecordId(130, 3)),
+        new Iso8211Field("VRID", VectorId(130, 3, 2, 3)),
+        new Iso8211Field("ATTV", new byte[] { 5, 0, (byte)'N', (byte)'E', (byte)'W', 0x1F }),
+        new Iso8211Field("ATTV", new byte[] { 6, 0, 0x7F, 0x1F }),
+        new Iso8211Field("VRPC", Control(1, 2, 1)),
+        new Iso8211Field("VRPT", new byte[] { 110, 1, 0, 0, 0, 1, 255, 255, 255 }),
+        new Iso8211Field("SGCC", Control(3, 1, 1)),
+        new Iso8211Field("SG2D", Coordinate(100, 200))
+    ]);
+    var ddr = new S57DataDescriptiveRecord(
+        Array.Empty<S57FieldTagPair>(), Array.Empty<S57FieldDefinition>());
+    var update = S57VectorUpdateReader.Read(rawUpdate, ddr);
+    var updated = S57VectorUpdateTransaction.Apply([node1, node2, edge], [update]);
+    var updatedEdge = updated.Single(record => record.Identifier.RecordNameCode == 130);
+    Assert(updatedEdge.Identifier.RecordVersion == 2 &&
+        updatedEdge.Identifier.UpdateInstruction == S57RecordUpdateInstruction.Insert,
+        "S-57 vector modify must advance the record version and normalize the stored update instruction.");
+    Assert(updatedEdge.Attributes.Single().Code == 5 &&
+        updatedEdge.Attributes.Single().Value == "NEW",
+        "ATTV update should replace an existing value and remove attributes using the delete marker.");
+    Assert(updatedEdge.Pointers.Count == 3 &&
+        updatedEdge.Pointers[1].Target.RecordId == 1,
+        "VRPC insert should place the new VRPT at its one-based index.");
+    Assert(updatedEdge.Coordinates2D[0] == new S57Coordinate2D(100, 200) &&
+        updatedEdge.Coordinates2D[1] == new S57Coordinate2D(10, 10),
+        "SGCC modify should replace only the addressed coordinate tuple.");
+    Assert(edge.Identifier.RecordVersion == 1 &&
+        edge.Coordinates2D[0] == new S57Coordinate2D(0, 0) &&
+        edge.Attributes.Single(item => item.Code == 5).Value == "OLD",
+        "S-57 vector update transactions must not mutate the original base record.");
+
+    var delete = S57VectorUpdateReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", RecordId(130, 3)),
+        new Iso8211Field("VRID", VectorId(130, 3, 3, 2))
+    ]), ddr);
+    Assert(S57VectorUpdateTransaction.Apply(updated, [delete]).Count == 2,
+        "A correctly versioned vector delete must remove its record.");
+
+    AssertThrows<Iso8211Exception>(() =>
+        S57VectorUpdateTransaction.Apply([node1, node2, edge],
+            [update with { Identifier = update.Identifier with { RecordVersion = 3 } }]));
+    AssertThrows<Iso8211Exception>(() =>
+        S57VectorUpdateTransaction.Apply([node1, node2, edge],
+            [update with
+            {
+                PointerControl = new S57IndexedUpdateControl(
+                    S57RecordUpdateInstruction.Delete, 3, 1),
+                PointerUpdates = Array.Empty<S57VectorPointer>()
+            }]));
 }
 
 static void TestS57AttributeCatalogue()
