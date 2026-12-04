@@ -17,6 +17,6 @@ public sealed class S63CellValidatorTests
         var permit = new S63Permit("GB123456", "2", "0", "20200101", null);
         var result = S63CellValidator.ValidatePermit(permit, "US123456", new DateOnly(2026, 1, 1));
         Assert.False(result.IsValid);
-        Assert.Equal(2, result.Errors.Count);
+        Assert.Collection(result.Errors, _ => { }, _ => { });
     }
 }

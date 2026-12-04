@@ -57,7 +57,7 @@ public sealed class AttributeFieldDecoderTests
 
         Assert.Equal(frid, feature.Frid);
         Assert.Equal(foid, feature.Foid);
-        Assert.Equal(2, feature.Attributes.Count);
+        Assert.Collection(feature.Attributes, _ => { }, _ => { });
         Assert.Equal("V", Assert.Single(feature.FindAttributes(1)).Value);
     }
 

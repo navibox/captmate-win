@@ -28,7 +28,7 @@ public sealed class Iso8211ReaderTests
         var baseAddress = 24 + directory.Length + 1;
         var length = baseAddress + field.Length + 1;
         var leader = new StringBuilder(length.ToString("D5"));
-        leader.Append("3"); leader.Append("L"); leader.Append(" "); leader.Append("1");
+        leader.Append("3"); leader.Append("L"); leader.Append(" "); leader.Append("1"); leader.Append("0");
         leader.Append("00"); leader.Append(baseAddress.ToString("D5"));
         leader.Append("   "); leader.Append("444 ");
         var result = Encoding.ASCII.GetBytes(leader.ToString() + directory + (char)0x1E);
