@@ -47,7 +47,7 @@ public static class S57FeatureIdentityReader
         if (recordName.Length != 2 || recordName.Any(character => character is < 'A' or > 'Z'))
             throw new Iso8211Exception("S-57 FRID.RCNM must be a two-character uppercase record name.");
 
-        var recordId = RequireInteger(values[1], "FRID.RCID", 0, long.MaxValue);
+        var recordId = RequireInteger(values[1], "FRID.RCID", 1, 4_294_967_294L);
         var primitiveText = RequireText(values[2], "FRID.PRIM");
         var primitive = primitiveText switch
         {
@@ -58,7 +58,7 @@ public static class S57FeatureIdentityReader
             _ => throw new Iso8211Exception($"S-57 FRID.PRIM has unsupported value '{primitiveText}'.")
         };
         var group = RequireInteger(values[3], "FRID.GRUP", 1, 255);
-        var objectClass = RequireInteger(values[4], "FRID.OBJL", 0, 65535);
+        var objectClass = RequireInteger(values[4], "FRID.OBJL", 1, 65535);
         var version = RequireInteger(values[5], "FRID.RVER", 0, 999);
         var updateText = RequireText(values[6], "FRID.RUIN");
         var update = updateText switch
