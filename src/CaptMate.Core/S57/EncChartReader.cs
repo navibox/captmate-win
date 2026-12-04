@@ -2,7 +2,6 @@ using CaptMate.Core.Iso8211;
 
 namespace CaptMate.Core.S57;
 
-/// <summary>Assembles S-57 feature and spatial records from an ISO 8211 data stream.</summary>
 public sealed class EncChartReader
 {
     private readonly Iso8211Reader _reader = new();
@@ -13,6 +12,7 @@ public sealed class EncChartReader
         var chart = new ChartDataset { DatasetName = datasetName };
         if (inheritedParameters is not null)
             chart.DisplayParameters = inheritedParameters;
+
         foreach (var record in _reader.ReadRecords(stream))
         {
             if (record.LeaderIdentifier == 'L')
@@ -28,17 +28,16 @@ public sealed class EncChartReader
             {
                 var builder = new FeatureObjectBuilder()
                     .WithFrid(FeatureRecordDecoder.DecodeFrid(fridField.Span));
-
-                if (record.TryGetField("FOID", out var foidField))
-                    builder.WithFoid(FeatureRecordDecoder.DecodeFoid(foidField.Span));
-                if (record.TryGetField("ATTF", out var attf))
-                    builder.AddAttf(attf.Span);
-                if (record.TryGetField("NATF", out var natf))
-                    builder.AddNatf(natf.Span);
+                foreach (var field in record.GetFields("FOID"))
+                    builder.WithFoid(FeatureRecordDecoder.DecodeFoid(field.Span));
+                foreach (var field in record.GetFields("ATTF"))
+                    builder.AddAttf(field.Span);
+                foreach (var field in record.GetFields("NATF"))
+                    builder.AddNatf(field.Span);
 
                 var feature = builder.Build();
-                if (record.TryGetField("FSPT", out var fspt))
-                    feature.AddSpatialReferences(SpatialRecordDecoder.DecodeFeatureSpatialReferences(fspt.Span));
+                foreach (var field in record.GetFields("FSPT"))
+                    feature.AddSpatialReferences(SpatialRecordDecoder.DecodeFeatureSpatialReferences(field.Span));
                 chart.AddFeature(feature);
                 continue;
             }
@@ -48,15 +47,15 @@ public sealed class EncChartReader
                 var identifier = SpatialRecordDecoder.DecodeVrid(vridField.Span);
                 var coordinates = new List<GeoCoordinate>();
                 var nodes = new List<SpatialNodeReference>();
-                if (record.TryGetField("SG2D", out var sg2d))
+                foreach (var field in record.GetFields("SG2D"))
                     coordinates.AddRange(SpatialCoordinateDecoder.Decode2D(
-                        sg2d.Span, chart.DisplayParameters.CoordinateMultiplier));
-                if (record.TryGetField("SG3D", out var sg3d))
+                        field.Span, chart.DisplayParameters.CoordinateMultiplier));
+                foreach (var field in record.GetFields("SG3D"))
                     coordinates.AddRange(SpatialCoordinateDecoder.Decode3D(
-                        sg3d.Span, chart.DisplayParameters.CoordinateMultiplier,
+                        field.Span, chart.DisplayParameters.CoordinateMultiplier,
                         chart.DisplayParameters.SoundingMultiplier));
-                if (record.TryGetField("VRPT", out var vrpt))
-                    nodes.AddRange(SpatialRecordDecoder.DecodeConnectedNodeReferences(vrpt.Span));
+                foreach (var field in record.GetFields("VRPT"))
+                    nodes.AddRange(SpatialRecordDecoder.DecodeConnectedNodeReferences(field.Span));
                 chart.AddSpatialObject(new SpatialObject(identifier, coordinates, nodes));
             }
         }

@@ -26,9 +26,8 @@ public sealed class Iso8211Reader
             throw new InvalidDataException("ISO 8211 record is shorter than its leader.");
 
         var declaredRecordLength = ParseNumber(source[..5], "record length");
-        if (declaredRecordLength == 0)
-            throw new InvalidDataException("A zero-length leader is only valid for stream framing.");
-        var recordLength = declaredRecordLength;
+        // Zero is the ISO 8211 extended-record indicator. ReadRecords supplies the exact framed length.
+        var recordLength = declaredRecordLength == 0 ? source.Length : declaredRecordLength;
         var baseAddress = ParseNumber(source.Slice(12, 5), "base address");
         var fieldControlLength = ParseNumber(source.Slice(10, 2), "field control length");
 
