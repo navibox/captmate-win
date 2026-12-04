@@ -19,7 +19,7 @@ var tests = new (string Name, Action Run)[]
     ("ISO 8211 record framing and directory validation", TestIso8211Reader),
     ("S-57 DDR field definition parsing", TestS57DataDescriptiveRecord),
     ("S-57 data-record DDR schema validation", TestS57DataRecord),
-    ("S-57 fixed-width ASCII format-control decoding", TestS57FormatControlDecoder),
+    ("S-57 fixed and variable-width ASCII format-control decoding", TestS57FormatControlDecoder),
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
@@ -909,6 +909,30 @@ static void TestS57FormatControlDecoder()
     AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5 ")),
         definition with { FormatControls = "(A(*))" }));
+
+    var coordinateDefinition = definition with { FormatControls = "(2R)" };
+    var coordinates = S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.123456\x1F-80.654321")),
+        coordinateDefinition);
+    Assert(coordinates.Count == 2 &&
+        coordinates[0] == new S57DecodedValue(S57DecodedValueKind.Real, 25.123456m) &&
+        coordinates[1] == new S57DecodedValue(S57DecodedValueKind.Real, -80.654321m),
+        "Variable-width R subfields must use ISO 8211 unit terminators and preserve decimal precision.");
+
+    var repeatedCoordinates = S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("1.25\x1F2.5\x1F3.75\x1F4.0")),
+        coordinateDefinition);
+    Assert(repeatedCoordinates.Count == 4 &&
+        Equals(repeatedCoordinates[2].Value, 3.75m) &&
+        Equals(repeatedCoordinates[3].Value, 4.0m),
+        "Variable-width coordinate pairs should repeat until the field terminator.");
+
+    AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.1-80.2")),
+        coordinateDefinition));
+    AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.1\x1F")),
+        coordinateDefinition));
 }
 
 static void TestS57FeatureIdentity()
