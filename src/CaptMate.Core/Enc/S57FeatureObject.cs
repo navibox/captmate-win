@@ -76,6 +76,9 @@ public static class S57FeatureObjectReader
         var recordIdentity = S57RecordIdentityReader.Read(decoded);
         var frid = S57FeatureIdentityReader.ReadFrid(decoded);
         var foid = S57FeatureIdentityReader.ReadFoid(decoded);
+        foreach (var requiredTag in new[] { "0001", "FRID", "FOID" })
+            if (raw.FindFields(requiredTag).Count != 1)
+                throw new Iso8211Exception($"S-57 feature record must contain exactly one raw {requiredTag} field.");
         if (recordIdentity.RecordName != frid.RecordName || recordIdentity.RecordId != frid.RecordId)
             throw new Iso8211Exception("S-57 0001 record identity does not match FRID RCNM/RCID.");
         if (!string.Equals(frid.RecordName, "FE", StringComparison.Ordinal))
