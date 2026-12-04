@@ -143,8 +143,8 @@ public sealed class Iso8211Reader
     {
         var fieldControlLength = ParseNumber(leader.Slice(10, 2), "field control length");
         var baseAddress = ParseNumber(leader.Slice(12, 5), "base address");
-        var directoryStart = LeaderLength;
-        if (directoryStart >= directory.Length || directory[^1] != FieldTerminator)
+        const int directoryStart = 0;
+        if (directory.Length == 0 || directory[^1] != FieldTerminator)
             throw new InvalidDataException("ISO 8211 extended record directory terminator is missing.");
 
         var entryMap = leader.Slice(20, 4);

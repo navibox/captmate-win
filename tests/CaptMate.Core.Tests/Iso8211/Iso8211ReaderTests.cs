@@ -80,10 +80,10 @@ public sealed class Iso8211ReaderTests
         if (fieldControlBytes.Length != fieldControlLength)
             throw new ArgumentException("Field control bytes must match the declared length.");
         var directory = string.Concat(fields.Select((field, index) =>
-            field.Tag + field.Data.Length.ToString("D4") +
-            (fields.Take(index).Sum(item => item.Data.Length)).ToString("D4")));
-        var baseAddress = 24 + fieldControlLength + directory.Length + 1;
-        var fieldArea = fields.SelectMany(field => field.Data).ToArray();
+            field.Tag + (field.Data.Length + fieldControlLength).ToString("D4") +
+            (fields.Take(index).Sum(item => item.Data.Length + fieldControlLength)).ToString("D4")));
+        var baseAddress = 24 + directory.Length + 1;
+        var fieldArea = fields.SelectMany(field => fieldControlBytes.Concat(field.Data)).ToArray();
         var length = baseAddress + fieldArea.Length + 1;
         var leader = new StringBuilder(length.ToString("D5"));
         leader.Append("3D 10");
@@ -92,7 +92,7 @@ public sealed class Iso8211ReaderTests
         leader.Append("   ");
         leader.Append("444 ");
         var result = Encoding.ASCII.GetBytes(leader.ToString());
-        return [.. result, .. fieldControlBytes, .. Encoding.ASCII.GetBytes(directory),
+        return [.. result, .. Encoding.ASCII.GetBytes(directory),
             Iso8211Reader.FieldTerminator, .. fieldArea, Iso8211Reader.RecordTerminator];
     }
 }
