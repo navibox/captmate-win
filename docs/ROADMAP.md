@@ -40,21 +40,28 @@
 - [x] Add, remove and reconfigure raster overlay sources independently; restore offline overlay readers on startup and isolate individual tile-load failures.
 - [x] Parse optional MBTiles geographic bounds, including antimeridian-crossing extents, and warn when the chart center is outside declared offline coverage.
 
-## Stage 5 — ENC and chart presentation
-- S-57 ENC data loading and object model.
-- S-52 portrayal rules and safety-related symbol validation.
-- Scale-dependent rendering, decluttering and chart settings.
+## Stage 5 — ENC and chart presentation (not implemented)
+- [ ] S-57 ENC data loading and object model, including standards-conformant ISO 8211 parsing and cell updates.
+- [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
+- [ ] Scale-dependent rendering, decluttering and chart settings.
+- [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
 
-## Stage 6 — Navigation and AIS UI
-- Own-ship display, AIS targets, vectors, target details and alarms.
-- Route import/planning, waypoint monitoring, ETA and XTE.
+## Stage 6 — Navigation and AIS UI (core calculations and GPX exchange in progress)
+- [x] Decode RMC/GGA/VTG/HDT/ROT into quality-tagged own-ship state; reject invalid checksums and no-fix positions.
+- [x] Route waypoint/leg models, great-circle distance, bearing, XTE, along-track distance and speed-qualified ETA.
+- [x] Secure GPX 1.1 route import/export and WPF route overlay.
+- [x] Freshness-aware approximate AIS CPA/TCPA calculation; stale or missing motion data returns unavailable.
+- [ ] Complete live NMEA source configuration UI, own-ship/AIS target panels, vector display and alarm lifecycle.
+- [ ] Route editing, active-leg monitoring and persistent route catalogue.
 
-## Stage 7 — DOCK and vessel motion
-- Berth/shoreline tools, ROT, lateral motion and prediction.
-- Sensor integrations and data quality presentation.
+## Stage 7 — DOCK and vessel motion (prediction core in progress)
+- [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements and quality note.
+- [ ] DOCK/berth tools, lateral motion, berth clearances and operational prediction UI.
+- [ ] Sensor integrations and unified data-quality presentation.
 
-## Stage 8 — Weather, tides, recording and packaging
-- Weather/current/tide layers and route forecasts.
-- Log recording/replay, settings migration, installer and release checks.
+## Stage 8 — Weather, tides, recording and packaging (planned)
+- [ ] Licensed weather/current/tide providers, timestamped forecasts and route overlays.
+- [x] NMEA log recording/replay and persistent diagnostic snapshot history (core services).
+- [ ] Desktop recording controls, settings migration, signed installer, release packaging and end-to-end release checks.
 
-The order may be adjusted after each stage review. Do not treat roadmap entries as implemented features.
+The order may be adjusted after each stage review. Do not treat roadmap entries as implemented features. Raster tiles, approximate CPA and kinematic predictions are not certified navigation systems; ENC/S-57/S-52 remains a hard release blocker for any claim of professional chart capability.
