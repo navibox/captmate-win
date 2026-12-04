@@ -17,7 +17,8 @@ public enum S57AttributeInterpretationStatus
     UnknownAttribute,
     NotAllowedForObjectClass,
     InvalidValue,
-    MissingRequiredAttribute
+    MissingRequiredAttribute,
+    UnknownObjectClass
 }
 
 public sealed record S57AttributeDefinition(
@@ -156,6 +157,16 @@ public static class S57FeatureAttributeInterpreter
         var interpreted = new List<S57InterpretedAttribute>();
         var diagnostics = new List<S57InterpretedAttribute>();
         var present = new HashSet<(S57AttributeSet Set, int Code)>();
+
+        if (objectClass is null)
+        {
+            var unknownClass = new S57InterpretedAttribute(
+                S57AttributeSet.Feature, 0, null, null, null, null,
+                S57AttributeInterpretationStatus.UnknownObjectClass,
+                $"Object class code {feature.ObjectClassCode} is absent from the loaded catalogue.");
+            interpreted.Add(unknownClass);
+            diagnostics.Add(unknownClass);
+        }
 
         foreach (var attribute in feature.Attributes.Concat(feature.NationalAttributes))
         {
