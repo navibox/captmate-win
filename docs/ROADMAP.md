@@ -55,7 +55,8 @@
 - [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
 - [x] AIS target list with freshness-aware approximate CPA/TCPA advisory, warning state and acknowledgement lifecycle.
 - [ ] Chart target vectors, configurable thresholds, persistent alarm history and full alarm lifecycle UX.
-- [ ] Route editing, active-leg monitoring and persistent route catalogue.
+- [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
+- [ ] Full waypoint editing, route construction UI and route catalogue management.
 
 ## Stage 7 — DOCK and vessel motion (prediction core in progress)
 - [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements and quality note.
