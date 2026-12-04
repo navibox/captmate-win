@@ -933,6 +933,25 @@ static void TestS57FeatureIdentity()
     Assert(foid == new S57FeatureObjectIdentifier("US", 987654, 12),
         "FOID should expose agency, feature ID and subdivision.");
 
+    var binaryDomainRecord = new S57DecodedDataRecord(
+    [
+        new S57DecodedField("FRID",
+        [
+            Integer(100), Integer(1234), Integer(255), Integer(255),
+            Integer(42), Integer(2), Integer(3)
+        ]),
+        new S57DecodedField("FOID", [Integer(840), Integer(987654), Integer(12)])
+    ]);
+    Assert(S57FeatureIdentityReader.ReadFrid(binaryDomainRecord).Primitive == S57FeaturePrimitive.NoGeometry &&
+        S57FeatureIdentityReader.ReadFrid(binaryDomainRecord).UpdateInstruction == S57RecordUpdateInstruction.Modify,
+        "FRID should accept binary-domain record-name, primitive and update codes.");
+    Assert(S57FeatureIdentityReader.ReadFoid(binaryDomainRecord).AgencyCode == "840",
+        "FOID should accept a binary producing-agency code as well as the ASCII acronym form.");
+    Assert(S57RecordIdentityReader.Read(new S57DecodedDataRecord(
+        [new S57DecodedField("0001", [Integer(100), Integer(1234)])])) ==
+        new S57RecordIdentity("FE", 1234),
+        "The 0001 reader should normalize the binary FE record-name code.");
+
     AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFrid(
         record with { Fields = [record.Fields[0] with { Values = [Text("FE"), Integer(1)] }] }));
     AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFrid(
