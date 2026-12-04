@@ -27,9 +27,11 @@ public sealed class Iso8211Reader
 
         var declaredRecordLength = ParseNumber(source[..5], "record length");
         // Zero is the ISO 8211 extended-record indicator. ReadRecords supplies the exact framed length.
-        var recordLength = declaredRecordLength == 0 ? source.Length : declaredRecordLength;
         var baseAddress = ParseNumber(source.Slice(12, 5), "base address");
         var fieldControlLength = ParseOptionalNumber(source.Slice(10, 2), "field control length");
+        var recordLength = declaredRecordLength == 0
+            ? ComputeExtendedRecordLength(source[..LeaderLength], source.Slice(LeaderLength, baseAddress - LeaderLength))
+            : declaredRecordLength;
 
         if (recordLength > _maximumRecordLength || recordLength > source.Length ||
             recordLength < LeaderLength + 1)
