@@ -23,6 +23,13 @@ public sealed record S57VectorUpdate(
 /// </summary>
 public static class S57VectorUpdateReader
 {
+    private static readonly HashSet<string> InsertFields =
+        new(StringComparer.Ordinal)
+        {
+            "0001", "VRID", "ATTV", "VRPT", "SG2D", "SG3D",
+            "ARCC", "AR2D", "EL2D", "CT2D"
+        };
+
     private static readonly HashSet<string> ModifyFields =
         new(StringComparer.Ordinal)
         {
@@ -48,6 +55,9 @@ public static class S57VectorUpdateReader
 
         if (vector.Identifier.UpdateInstruction == S57RecordUpdateInstruction.Insert)
         {
+            foreach (var field in raw.Fields)
+                if (!InsertFields.Contains(field.Tag))
+                    throw new NotSupportedException($"S-57 vector insert field '{field.Tag}' is not supported.");
             if (vector.Identifier.RecordVersion != 1 ||
                 raw.Fields.Any(field => field.Tag is "VRPC" or "SGCC"))
                 throw new Iso8211Exception("An inserted S-57 vector record must have RVER=1 and no update-control fields.");
@@ -347,7 +357,7 @@ public static class S57VectorUpdateTransaction
             if (!hasUpdateCoordinates)
                 return (target.Coordinates2D, target.Coordinates3D,
                     target.RealCoordinates2D, target.RealCoordinates3D);
-            if (target.Identifier.RecordNameCode != 130 ||
+            if (target.Identifier.RecordNameCode != 130 || target.ArcCurves.Count != 0 ||
                 target.Coordinates2D.Count + target.Coordinates3D.Count +
                 target.RealCoordinates2D.Count + target.RealCoordinates3D.Count != 0)
                 throw new Iso8211Exception("S-57 coordinate insertion without SGCC is valid only for a straight edge with no existing coordinate tuples.");
