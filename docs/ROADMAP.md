@@ -49,7 +49,7 @@
 ## Stage 6 — Navigation and AIS UI (core calculations and GPX exchange in progress)
 - [x] Decode RMC/GGA/VTG/HDT/ROT into quality-tagged own-ship state; reject invalid checksums and no-fix positions.
 - [x] Route waypoint/leg models, great-circle distance, bearing, XTE, along-track distance and speed-qualified ETA.
-- [x] Secure GPX 1.1 route import/export and WPF route overlay.
+- [x] Secure GPX 1.1 route import/export, WPF route overlay, active-leg selection, bearing/XTE/remaining-distance and freshness-qualified ETA.
 - [x] Freshness-aware approximate AIS CPA/TCPA calculation; stale or missing motion data returns unavailable.
 - [x] WPF TCP/UDP source profile controls, live source lifecycle, own-ship RMC/GGA/VTG/HDT/ROT status and AIS target count.
 - [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
