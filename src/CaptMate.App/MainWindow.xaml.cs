@@ -166,7 +166,21 @@ public partial class MainWindow : Window
                 new S63CellDecryptor(),
                 new S63SignatureVerifier(File.ReadAllBytes(certificateDialog.FileName)));
             _chart = null;
-            var currentUpdateNumber = product.BaseCellUpdateNumber;
+            if (!catalogCells.TryGetValue(Path.GetFileName(selectedCells[0]), out var baseCatalogInfo))
+                throw new InvalidDataException($"CATALOG.031 does not contain the base cell {Path.GetFileName(selectedCells[0])}.");
+            if (baseCatalogInfo.Edition > product.BaseEdition ||
+                (baseCatalogInfo.Edition == product.BaseEdition &&
+                 baseCatalogInfo.UpdateNumber > product.BaseCellUpdateNumber))
+                throw new InvalidDataException("PRODUCTS.TXT is older than the selected base cell; load a current product list.");
+
+            var baseIsOutOfDate = baseCatalogInfo.Edition < product.BaseEdition ||
+                (baseCatalogInfo.Edition == product.BaseEdition &&
+                 baseCatalogInfo.UpdateNumber < product.BaseCellUpdateNumber);
+            if (baseIsOutOfDate && selectedCells.Length > 1)
+                throw new InvalidDataException("The selected base cell is older than the latest re-issue. Load the current base cell before applying updates.");
+
+            var currentEdition = baseCatalogInfo.Edition;
+            var currentUpdateNumber = baseCatalogInfo.UpdateNumber;
             for (var index = 0; index < selectedCells.Length; index++)
             {
                 var cellPath = selectedCells[index];
@@ -175,18 +189,14 @@ public partial class MainWindow : Window
                 var isUpdate = !string.Equals(extension, ".000", StringComparison.OrdinalIgnoreCase);
                 if (!catalogCells.TryGetValue(fileName, out var catalogInfo))
                     throw new InvalidDataException($"CATALOG.031 does not contain the DSID record for {fileName}.");
-                if (catalogInfo.Edition != product.BaseEdition)
-                    throw new InvalidDataException($"CATALOG.031 edition for {fileName} does not match PRODUCTS.TXT.");
+                if (catalogInfo.Edition != currentEdition)
+                    throw new InvalidDataException($"ENC update {fileName} belongs to a different edition and cannot be applied.");
                 if (isUpdate)
                 {
                     if (!ushort.TryParse(extension.AsSpan(1), out var updateNumber) ||
                         catalogInfo.UpdateNumber != updateNumber ||
                         updateNumber != currentUpdateNumber + 1)
-                        throw new InvalidDataException($"ENC update {fileName} is not the next sequential update.");
-                }
-                else if (catalogInfo.UpdateNumber != product.BaseCellUpdateNumber)
-                {
-                    throw new InvalidDataException("Base cell DSID update number does not match PRODUCTS.TXT re-issue metadata.");
+                        throw new InvalidDataException($"ENC update {fileName} is not the next sequential update (SSE 23).");
                 }
 
                 var signatureName = S63SignatureFileName.FromCellFileName(cellPath);
@@ -216,8 +226,13 @@ public partial class MainWindow : Window
                     currentUpdateNumber = catalogInfo.UpdateNumber;
             }
 
-            if (product.LatestUpdateNumber is { } latestUpdate && currentUpdateNumber < latestUpdate)
-                _chart!.AddSecurityWarning($"SSE 27 — ENC {cellName} is not up to date. Missing update(s) through {latestUpdate}; it MUST NOT be used for Primary NAVIGATION.");
+            if (baseIsOutOfDate || (product.LatestUpdateNumber is { } latestUpdate && currentUpdateNumber < latestUpdate))
+            {
+                var latestText = product.LatestUpdateNumber is { } latest ? $" Latest update in service: {latest}." : string.Empty;
+                _chart!.AddSecurityWarning($"SSE 27 — ENC {cellName} is not up to date. A new edition, re-issue or update is missing and MUST NOT be used for Primary NAVIGATION.{latestText}");
+            }
+            if (product.LatestUpdateNumber is { } newest && currentUpdateNumber > newest)
+                throw new InvalidDataException("PRODUCTS.TXT is older than the selected update cells.");
             DisplayChart(_chart!, Path.GetFileName(selectedCells[0]) + " · S-63", selectedCells.Length - 1);
             if (permit.ServiceLevelIndicator == 0)
             {
