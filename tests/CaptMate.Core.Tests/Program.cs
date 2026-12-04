@@ -1223,11 +1223,17 @@ static void TestS57GeometryBuilder()
     var soundingNode = new S57VectorRecord(
         new S57VectorRecordIdentifier(110, 4, 1, S57RecordUpdateInstruction.Insert),
         Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(),
-        [new S57Coordinate3D(25_000_000, 55_000_000, -123)]);
+        [
+            new S57Coordinate3D(25_000_000, 55_000_000, -123),
+            new S57Coordinate3D(25_100_000, 55_100_000, -154)
+        ]);
     var sounding = S57FeatureGeometryBuilder.Build(soundingFeature,
         new S57VectorRecordStore([soundingNode]), multipliers);
-    Assert(sounding.ScaledThirdCoordinates.Single() == -12.3m,
-        "3-D point geometry should preserve SOMF-scaled sounding values without assigning an unverified physical unit.");
+    Assert(sounding.Kind == S57FeatureGeometryKind.MultiPoint &&
+        sounding.Coordinates.Count == 2 &&
+        sounding.ScaledThirdCoordinates[0] == -12.3m &&
+        sounding.ScaledThirdCoordinates[1] == -15.4m,
+        "Grouped SG3D soundings should preserve all positions and SOMF-scaled values without assigning an unverified physical unit.");
 
     var node1 = Node(120, 1, 10_000_000, 20_000_000);
     var node2 = Node(120, 2, 11_000_000, 21_000_000);
