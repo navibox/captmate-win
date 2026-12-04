@@ -724,10 +724,15 @@ static void TestIso8211Reader()
 
     var dataRecord = CreateIso8211TestRecord();
     dataRecord[5] = (byte)' ';
+    dataRecord[10] = (byte)' ';
+    dataRecord[11] = (byte)' ';
     using (var stream = new MemoryStream(dataRecord))
     using (var reader = new Iso8211Reader(stream))
-        Assert(reader.ReadNext()?.InterchangeLevel == ' ',
-            "ISO 8211 data records may use a blank interchange level.");
+    {
+        var parsedDataRecord = reader.ReadNext();
+        Assert(parsedDataRecord?.InterchangeLevel == ' ' && parsedDataRecord.FieldControlLength == 0,
+            "ISO 8211 data records use blank interchange level and field-control length.");
+    }
 
     var overlapping = CreateIso8211TestRecord(overlapping: true);
     using (var stream = new MemoryStream(overlapping))
