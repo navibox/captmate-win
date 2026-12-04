@@ -201,13 +201,18 @@ static async Task TestUdpReceiverAsync()
     int port;
     using (var reservation = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
         port = ((IPEndPoint)reservation.Client.LocalEndPoint!).Port;
-    var received = new TaskCompletionSource<NmeaReceivedLine>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var received = new List<NmeaReceivedLine>();
+    var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
     var receiver = NmeaNetworkReceiver.RunUdpListenerAsync(
         port,
         item =>
         {
-            received.TrySetResult(item);
+            lock (received)
+            {
+                received.Add(item);
+                if (received.Count == 2) completed.TrySetResult(true);
+            }
             return ValueTask.CompletedTask;
         },
         "loopback-udp",
@@ -224,10 +229,15 @@ static async Task TestUdpReceiverAsync()
     var payload = Encoding.ASCII.GetBytes("$GPRMC,udp*00\r\n$GPGGA,udp2*00");
     await sender.SendAsync(payload, endpoint);
 
-    var item = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
-    Assert(item.Line == "$GPRMC,udp*00", "UDP receiver should emit the first sentence in a datagram.");
-    Assert(item.SourceId == "loopback-udp", "UDP source ID should be retained.");
-    Assert(item.RemoteEndpoint.Contains(":", StringComparison.Ordinal), "UDP sender endpoint should be recorded.");
+    await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    lock (received)
+    {
+        Assert(received[0].Line == "$GPRMC,udp*00", "UDP receiver should emit the first sentence in a datagram.");
+        Assert(received[1].Line == "$GPGGA,udp2*00", "UDP receiver should emit the final unterminated sentence.");
+        Assert(received.All(item => item.SourceId == "loopback-udp"), "UDP source ID should be retained.");
+        Assert(received.All(item => item.RemoteEndpoint.Contains(":", StringComparison.Ordinal)),
+            "UDP sender endpoint should be recorded.");
+    }
 
     cancellation.Cancel();
     await AssertCanceledAsync(receiver);
