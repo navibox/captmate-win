@@ -63,9 +63,9 @@ public sealed class Iso8211Reader : IDisposable
         if (record[^1] != RecordTerminator)
             throw new Iso8211Exception("ISO 8211 record is missing its record terminator.");
 
-        if (leader[5] is not ((byte)'1') and not ((byte)'2') and not ((byte)'3'))
+        if (leader[5] != (byte)'1' && leader[5] != (byte)'2' && leader[5] != (byte)'3')
             throw new Iso8211Exception("ISO 8211 interchange level must be 1, 2 or 3.");
-        if (leader[6] is not ((byte)'D') and not ((byte)'L'))
+        if (leader[6] != (byte)'D' && leader[6] != (byte)'L')
             throw new Iso8211Exception("ISO 8211 leader identifier must be D (data) or L (DDR).");
 
         var fieldControlLength = ParseDigits(leader, 10, 2, "field control length");
