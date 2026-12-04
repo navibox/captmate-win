@@ -7,6 +7,7 @@ namespace CaptMate.Core.Charts;
 public sealed record ChartUserSettings
 {
     public TileSourceDefinition? TileSource { get; init; }
+    public string? OfflineMbTilesPath { get; init; }
     public GeoPosition Center { get; init; } = new(0, 0);
     public int Zoom { get; init; } = 3;
 
@@ -20,8 +21,12 @@ public sealed record ChartUserSettings
             !double.IsFinite(Center.LongitudeDegrees) ||
             Center.LongitudeDegrees is < -180 or > 180)
             errors.Add("Chart center coordinates are invalid.");
+        if (TileSource is not null && !string.IsNullOrWhiteSpace(OfflineMbTilesPath))
+            errors.Add("Only one chart source can be active in saved settings.");
         if (TileSource is not null)
             errors.AddRange(TileSource.Validate());
+        if (OfflineMbTilesPath is not null && string.IsNullOrWhiteSpace(OfflineMbTilesPath))
+            errors.Add("Offline MBTiles path cannot be empty.");
         return errors;
     }
 }
