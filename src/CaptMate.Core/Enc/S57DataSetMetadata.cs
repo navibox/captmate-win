@@ -85,7 +85,7 @@ public static class S57DataSetMetadataReader
         if (offset != data.Length)
             throw new Iso8211Exception("DSID contains unexpected trailing bytes.");
         if (string.IsNullOrWhiteSpace(dataSetName) || dataSetName.Contains('/') ||
-            dataSetName.Contains('\\') || dataSetName.Contains("..", StringComparison.Ordinal))
+            dataSetName.Contains('\\'))
             throw new Iso8211Exception("DSID DSNM must be a non-empty dataset filename without a path.");
         if (string.IsNullOrWhiteSpace(edition) || string.IsNullOrWhiteSpace(updateText) ||
             string.IsNullOrWhiteSpace(issueDateText) || standardEdition != "03.1" ||
