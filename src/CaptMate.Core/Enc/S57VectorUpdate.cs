@@ -57,7 +57,7 @@ public static class S57VectorUpdateReader
         // ATTV update values may contain lexical-level delete markers, which
         // are valid update instructions but not ordinary base-record values.
         var identityAndGeometryRecord = new S57DataRecord(
-            raw.Fields.Where(field => field.Tag != "ATTV").ToArray());
+            raw.Fields.Where(field => field.Tag is not ("ATTV" or "VRPC" or "SGCC")).ToArray());
         var vector = pointerEncoding == S57PointerEncoding.Binary
             ? S57VectorRecordReader.Read(identityAndGeometryRecord, pointerEncoding)
             : S57VectorRecordReader.Read(identityAndGeometryRecord, ddr);
