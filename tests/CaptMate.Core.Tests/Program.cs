@@ -659,6 +659,12 @@ static void TestNmeaNavigationProcessor()
     Assert(rot.Accepted, "ROT should accept signed degrees-per-minute values.");
     AssertNear(-12.5, rot.State.RateOfTurnDegreesPerMinute!.Value, 1e-9);
 
+    var invalidHdt = processor.Process(Parse("GPHDT,12.0,M", time.AddSeconds(3)));
+    Assert(!invalidHdt.Accepted, "HDT must explicitly identify a true heading reference.");
+    var invalidRot = processor.Process(Parse("TIROT,12.5,V", time.AddSeconds(3)));
+    Assert(!invalidRot.Accepted && invalidRot.State.RateOfTurnDegreesPerMinute!.Value == -12.5,
+        "Invalid ROT status must not overwrite the last valid rate of turn.");
+
     var bad = Parse("GPRMC,123520,A,4900.000,N,01200.000,E,5.0,90.0,230394,,,", time.AddSeconds(3));
     var rejected = processor.Process(bad with { ChecksumStatus = NmeaChecksumStatus.Invalid });
     Assert(!rejected.Accepted && rejected.State.LatitudeDegrees!.Value == rmc.State.LatitudeDegrees!.Value,
