@@ -9,6 +9,13 @@ public sealed class EncUpdateApplier
         ArgumentNullException.ThrowIfNull(updateCell);
 
         var update = new EncChartReader().Read(updateCell, baseChart.DatasetName, baseChart.DisplayParameters);
+        return Apply(baseChart, update);
+    }
+
+    public ChartDataset Apply(ChartDataset baseChart, ChartDataset update)
+    {
+        ArgumentNullException.ThrowIfNull(baseChart);
+        ArgumentNullException.ThrowIfNull(update);
         foreach (var feature in update.Features.Values.OrderBy(f => f.Frid.RecordId))
             baseChart.ApplyFeatureUpdate(feature);
         foreach (var spatial in update.SpatialObjects.Values
