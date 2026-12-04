@@ -129,6 +129,8 @@ var tests = new (string Name, Action Run)[]
         TestTcpReconnectAsync().GetAwaiter().GetResult()),
     ("UDP receiver loopback integration", () =>
         TestUdpReceiverAsync().GetAwaiter().GetResult()),
+    ("Multiple NMEA source lifecycle", () =>
+        TestMultipleNmeaSourcesAsync().GetAwaiter().GetResult()),
     ("Vessel position availability", () =>
     {
         var state = new VesselState
@@ -319,6 +321,85 @@ static async Task TestUdpReceiverAsync()
 
     cancellation.Cancel();
     await AssertCanceledAsync(receiver);
+}
+
+
+static async Task TestMultipleNmeaSourcesAsync()
+{
+    static int GetFreeUdpPort()
+    {
+        using var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
+    }
+
+    var portA = GetFreeUdpPort();
+    var portB = GetFreeUdpPort();
+    while (portB == portA) portB = GetFreeUdpPort();
+
+    await using var manager = new NmeaSourceManager();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+    var received = new List<NmeaReceivedLine>();
+    var receivedGate = new object();
+    var listeningCount = 0;
+    var bothListening = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var bothMessages = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var disconnectedCount = 0;
+    var bothStopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    ValueTask OnLine(NmeaReceivedLine line)
+    {
+        lock (receivedGate)
+        {
+            received.Add(line);
+            if (received.Count == 2) bothMessages.TrySetResult(true);
+        }
+        return ValueTask.CompletedTask;
+    }
+
+    ValueTask OnStatus(NmeaConnectionStatus status)
+    {
+        if (status.State == NmeaConnectionState.Listening &&
+            Interlocked.Increment(ref listeningCount) == 2)
+            bothListening.TrySetResult(true);
+
+        if (status.State == NmeaConnectionState.Disconnected &&
+            Interlocked.Increment(ref disconnectedCount) == 2)
+            bothStopped.TrySetResult(true);
+
+        return ValueTask.CompletedTask;
+    }
+
+    var sourceA = new NmeaConnectionProfile(
+        "ais-udp-a", "AIS receiver A", NmeaTransportProtocol.UdpListener,
+        portA, LocalAddress: IPAddress.Loopback.ToString(), AutoReconnect: false);
+    var sourceB = new NmeaConnectionProfile(
+        "gps-udp-b", "GPS receiver B", NmeaTransportProtocol.UdpListener,
+        portB, LocalAddress: IPAddress.Loopback.ToString(), AutoReconnect: false);
+
+    await manager.StartAsync(sourceA, OnLine, OnStatus, timeout.Token);
+    await manager.StartAsync(sourceB, OnLine, OnStatus, timeout.Token);
+
+    var duplicateRejected = false;
+    try { await manager.StartAsync(sourceA, OnLine, OnStatus, timeout.Token); }
+    catch (InvalidOperationException) { duplicateRejected = true; }
+    Assert(duplicateRejected, "A running source ID must not be started twice.");
+
+    await bothListening.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    using var sender = new UdpClient(AddressFamily.InterNetwork);
+    await sender.SendAsync(Encoding.ASCII.GetBytes("$GPRMC,source-a*00\\r\\n"), new IPEndPoint(IPAddress.Loopback, portA));
+    await sender.SendAsync(Encoding.ASCII.GetBytes("$GPGGA,source-b*00\\r\\n"), new IPEndPoint(IPAddress.Loopback, portB));
+    await bothMessages.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+    lock (receivedGate)
+    {
+        Assert(received.Any(item => item.SourceId == "ais-udp-a" && item.Line.StartsWith("$GPRMC", StringComparison.Ordinal)),
+            "Source A data must retain source A identity.");
+        Assert(received.Any(item => item.SourceId == "gps-udp-b" && item.Line.StartsWith("$GPGGA", StringComparison.Ordinal)),
+            "Source B data must retain source B identity.");
+    }
+
+    await manager.StopAllAsync();
+    await bothStopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
 }
 
 static async Task AssertCanceledAsync(Task task)
