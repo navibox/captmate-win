@@ -1,3 +1,5 @@
+using CaptMate.Core.Geo;
+
 namespace CaptMate.Core.Models;
 
 /// <summary>
@@ -30,5 +32,5 @@ public sealed record RoutePlan
     public int LegCount => Waypoints.Count - 1;
     public double TotalDistanceNauticalMiles =>
         Enumerable.Range(0, LegCount).Sum(index =>
-            Geo.NavigationMath.DistanceNauticalMiles(Waypoints[index].Position, Waypoints[index + 1].Position));
+            NavigationMath.DistanceNauticalMiles(Waypoints[index].Position, Waypoints[index + 1].Position));
 }
