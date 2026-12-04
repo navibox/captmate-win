@@ -35,8 +35,16 @@ public sealed class WindowsS63HardwareIdProvider : IS63HardwareIdProvider
                 if (output.Length != 5)
                     throw new InvalidDataException("OEM-provisioned S-63 HW_ID must contain exactly five bytes.");
                 var hardwareId = new byte[output.Length];
-                Marshal.Copy(output.Data, hardwareId, 0, output.Length);
-                return Convert.ToHexString(hardwareId);
+                try
+                {
+                    Marshal.Copy(output.Data, hardwareId, 0, output.Length);
+                    return Convert.ToHexString(hardwareId);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(hardwareId);
+                    Marshal.Copy(hardwareId, 0, output.Data, output.Length);
+                }
             }
             finally
             {
