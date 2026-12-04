@@ -27,6 +27,7 @@ The first stage creates only the desktop shell. Additional projects are introduc
 - `CaptMate.Core/Diagnostics`: per-source counters and append-only diagnostic history.
 - `CaptMate.Core/Recording`: NMEA JSONL recording/replay and secure GPX route import/export/library.
 - `CaptMate.Core/Charts`: Web Mercator raster tiles, source validation, cache, MBTiles read-only access, layer settings and geographic coverage.
+- `CaptMate.Core/Enc`: generic ISO 8211 record framing and directory validation only; S-57 field schemas, DDR interpretation, feature decoding and update application are not yet implemented.
 - `CaptMate.Core/Models`: vessel/AIS state, route plans, XTE/ETA, approximate CPA advisories and short-horizon kinematic predictions.
 - `CaptMate.Desktop`: WPF composition, chart rendering, source/recording controls, route and AIS overlays. Runtime network readers and SQLite connections remain outside persisted settings DTOs.
 
