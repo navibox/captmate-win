@@ -1564,6 +1564,38 @@ static void TestS57VectorUpdateTransaction()
     Assert(curveEdge.ArcCurves.Single().Arcs.Single().Centre == new S57Coordinate2D(5, 5),
         "Curve coordinate updates must not mutate the original vector record.");
 
+    var ellipseEdge = edge with
+    {
+        Coordinates2D = Array.Empty<S57Coordinate2D>(),
+        ArcCurves =
+        [
+            new S57ArcCurveDefinition(S57ArcCurveType.EllipticalArc,
+                S57ConstructionSurface.Planar, 2, 1m, 1,
+                Array.Empty<S57Arc>(),
+                [new S57EllipticalArc(new S57Coordinate2D(0, 0),
+                    new S57Coordinate2D(5, 5), new S57Coordinate2D(10, 10),
+                    new S57Coordinate2D(4, 8), new S57Coordinate2D(8, 4))],
+                Array.Empty<S57Coordinate2D>())
+        ]
+    };
+    var ellipseUpdate = S57VectorUpdateReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", RecordId(130, 3)),
+        new Iso8211Field("VRID", VectorId(130, 3, 2, 3)),
+        new Iso8211Field("SGCC", Control(3, 1, 5)),
+        new Iso8211Field("EL2D", Coordinate(1, 2).Concat(
+            Coordinate(3, 4)).Concat(Coordinate(5, 6)).Concat(
+            Coordinate(7, 8)).Concat(Coordinate(9, 10)).ToArray())
+    ]), ddr);
+    var ellipseUpdated = S57VectorUpdateTransaction.Apply(
+        [node1, node2, ellipseEdge], [ellipseUpdate]);
+    var updatedEllipse = ellipseUpdated.Single(item => item.Identifier.RecordNameCode == 130);
+    Assert(updatedEllipse.ArcCurves.Single().EllipticalArcs.Single() ==
+        new S57EllipticalArc(new S57Coordinate2D(1, 2), new S57Coordinate2D(3, 4),
+            new S57Coordinate2D(5, 6), new S57Coordinate2D(7, 8),
+            new S57Coordinate2D(9, 10)),
+        "SGCC modify must update EL2D coordinates while preserving the ellipse definition.");
+
     var curveDelete = curveUpdate with
     {
         Identifier = curveUpdate.Identifier with
