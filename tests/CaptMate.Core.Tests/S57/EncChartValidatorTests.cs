@@ -14,6 +14,15 @@ public sealed class EncChartValidatorTests
     }
 
     [Fact]
+    public void SpatialObjects_UseRecordNameAndRecordIdAsCompositeKey()
+    {
+        var chart = new ChartDataset();
+        chart.AddSpatialObject(new SpatialObject(new SpatialRecordIdentifier(110, 7, 1, 1, SpatialRecordType.IsolatedNode, 0), [new GeoCoordinate(1, 1)], []));
+        chart.AddSpatialObject(new SpatialObject(new SpatialRecordIdentifier(120, 7, 1, 1, SpatialRecordType.ConnectedNode, 0), [new GeoCoordinate(2, 2)], []));
+        Assert.Equal(2, chart.SpatialObjects.Count);
+    }
+
+    [Fact]
     public void Validate_ReportsUnresolvedFeatureSpatialReference()
     {
         var chart = new ChartDataset();

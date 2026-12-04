@@ -26,7 +26,7 @@ public static class EncChartValidator
         {
             foreach (var reference in feature.SpatialReferences)
             {
-                if (!chart.SpatialObjects.ContainsKey(reference.RecordId))
+                if (!chart.SpatialObjects.ContainsKey(new SpatialObjectKey(reference.RecordName, reference.RecordId)))
                     warnings.Add($"Feature {feature.Frid.RecordId} references missing spatial record {reference.RecordId}.");
             }
         }
