@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -29,8 +30,8 @@ public partial class MainWindow : Window
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
     private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
-    private readonly Dictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
     private readonly AisTargetStore _aisTargets = new();
     private readonly NmeaDiagnostics _nmeaDiagnostics = new();
     private NmeaRecordingWriter? _recordingWriter;
@@ -490,19 +491,15 @@ public partial class MainWindow : Window
         _nmeaDiagnostics.Observe(line);
         if (record && _recordingWriter is not null)
             await _recordingWriter.WriteAsync(line);
-        if (_navigationProcessors.TryGetValue(line.SourceId, out var navigation))
-        {
-            if (Nmea0183Parser.TryParse(line.Line, out var sentence, out _, line.SourceId, line.ReceivedAt) &&
-                sentence is not null)
-                navigation.Process(sentence);
-        }
+        var navigation = _navigationProcessors.GetOrAdd(line.SourceId, _ => new NmeaNavigationProcessor());
+        if (Nmea0183Parser.TryParse(line.Line, out var sentence, out _, line.SourceId, line.ReceivedAt) &&
+            sentence is not null)
+            navigation.Process(sentence);
 
-        if (_aisProcessors.TryGetValue(line.SourceId, out var ais))
-        {
-            var result = ais.ProcessLine(line.Line, line.SourceId, line.ReceivedAt);
-            if (result.DecodedMessage is not null)
-                _aisTargets.Apply(result.DecodedMessage);
-        }
+        var ais = _aisProcessors.GetOrAdd(line.SourceId, _ => new AisNmeaProcessor());
+        var aisResult = ais.ProcessLine(line.Line, line.SourceId, line.ReceivedAt);
+        if (aisResult.DecodedMessage is not null)
+            _aisTargets.Apply(aisResult.DecodedMessage);
 
         await Dispatcher.InvokeAsync(() =>
         {
