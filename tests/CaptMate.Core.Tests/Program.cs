@@ -155,6 +155,7 @@ var tests = new (string Name, Action Run)[]
     ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
     ("AIS target aggregation and expiry", TestAisTargetStore),
     ("NMEA per-source diagnostics", TestNmeaDiagnostics),
+    ("Persistent NMEA diagnostic history", () => TestNmeaDiagnosticHistoryAsync().GetAwaiter().GetResult()),
     ("NMEA recording and replay", () => TestNmeaRecordingAsync().GetAwaiter().GetResult()),
     ("NMEA TCP stream line framing", () =>
     {
@@ -408,6 +409,47 @@ static void TestGeographicBounds()
         "Antimeridian bounds should not intersect unrelated central-longitude bounds.");
 
     AssertThrows<ArgumentOutOfRangeException>(() => _ = new GeographicBounds(0, 10, 1, -10));
+}
+
+static async Task TestNmeaDiagnosticHistoryAsync()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "CaptMateDiagnosticHistoryTests", Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(directory, "nmea-diagnostics.jsonl");
+    try
+    {
+        var store = new NmeaDiagnosticHistoryStore(path);
+        var diagnostics = new NmeaDiagnostics();
+        var now = DateTimeOffset.Parse("2026-12-04T10:00:00Z");
+        const string payload = "GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W";
+        var valid = "$" + payload + "*" + Nmea0183Parser.ComputeChecksum(payload).ToString("X2");
+        diagnostics.Observe(new NmeaReceivedLine(valid, "gps-a", now, "127.0.0.1:10110"));
+        diagnostics.Observe(new NmeaReceivedLine("$GPGGA,one,,three", "gps-a", now.AddSeconds(1), "127.0.0.1:10110"));
+        var snapshot = diagnostics.GetSnapshot(now.AddSeconds(2), TimeSpan.FromMinutes(1));
+
+        await store.AppendAsync(snapshot, now.AddSeconds(2));
+        await store.AppendAsync(snapshot, now.AddMinutes(1));
+        var history = await store.ReadAllAsync();
+        Assert(history.Count == 2, "Diagnostic history should append each snapshot as a separate record.");
+        Assert(history[0].RecordedAt == now.AddSeconds(2) &&
+            history[1].RecordedAt == now.AddMinutes(1),
+            "Diagnostic history should preserve snapshot recording timestamps.");
+        Assert(history[0].Snapshot.SourceId == "gps-a" &&
+            history[0].Snapshot.TotalLines == 2 &&
+            history[0].Snapshot.ValidChecksums == 1 &&
+            history[0].Snapshot.MissingChecksums == 1,
+            "Diagnostic history should preserve per-source counters and checksum categories.");
+
+        var missingStore = new NmeaDiagnosticHistoryStore(Path.Combine(directory, "missing.jsonl"));
+        Assert((await missingStore.ReadAllAsync()).Count == 0,
+            "A missing diagnostic history file should produce an empty history.");
+
+        await File.WriteAllTextAsync(path, "{broken json");
+        await AssertThrowsAsync<InvalidDataException>(() => store.ReadAllAsync());
+    }
+    finally
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+    }
 }
 
 static void TestNmeaDiagnostics()
