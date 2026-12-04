@@ -17,10 +17,10 @@ public sealed record S63ValidationResult(bool IsValid, IReadOnlyList<string> Err
     public static S63ValidationResult Failure(params string[] errors) => new(false, errors);
 }
 
-/// <summary>Validates S-63 cell permit identity, key formats and issue-date licensing rules.</summary>
+/// <summary>Validates S-63 cell permit identity, expiry format, server identity and encrypted key fields.</summary>
 public static class S63CellValidator
 {
-    public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, DateOnly cellIssueDate, string? expectedDataServerId = null)
+    public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, string? expectedDataServerId = null)
     {
         ArgumentNullException.ThrowIfNull(permit);
         var errors = new List<string>();
@@ -38,10 +38,8 @@ public static class S63CellValidator
         }
         if (!DateOnly.TryParseExact(permit.ExpiryDate, "yyyyMMdd",
                 System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None, out var expiry))
+                System.Globalization.DateTimeStyles.None, out _))
             errors.Add("Permit expiry date must use yyyyMMdd.");
-        else if (expiry < cellIssueDate)
-            errors.Add("S-63 permit expired before the ENC cell issue date.");
         return errors.Count == 0 ? S63ValidationResult.Success() : new(false, errors);
     }
 }
