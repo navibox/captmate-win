@@ -628,6 +628,14 @@ static void TestCpaCalculator()
 
     var missing = CpaCalculator.Calculate(new VesselState(), target, now, TimeSpan.FromSeconds(30));
     Assert(!missing.IsAvailable, "CPA must remain unavailable without own-ship position.");
+    var staleOwnShip = ownShip with
+    {
+        LatitudeDegrees = ownShip.LatitudeDegrees! with { ReceivedAt = now.AddMinutes(-5) },
+        LongitudeDegrees = ownShip.LongitudeDegrees! with { ReceivedAt = now.AddMinutes(-5) }
+    };
+    var stalePosition = CpaCalculator.Calculate(staleOwnShip, target, now, TimeSpan.FromSeconds(30));
+    Assert(!stalePosition.IsAvailable,
+        "CPA must not use stale own-ship position even when course and speed are fresh.");
 }
 
 static void TestNmeaNavigationProcessor()
