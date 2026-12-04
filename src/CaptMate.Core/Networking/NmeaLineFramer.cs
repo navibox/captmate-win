@@ -26,7 +26,7 @@ public sealed class NmeaLineFramer
         var lines = new List<string>();
         foreach (var value in bytes)
         {
-            if (value == (byte)'\\n')
+            if (value == (byte)'\n')
             {
                 AddPendingLine(lines);
                 continue;
@@ -54,7 +54,7 @@ public sealed class NmeaLineFramer
 
     private void AddPendingLine(List<string> lines)
     {
-        if (_pending.Count > 0 && _pending[^1] == (byte)'\\r')
+        if (_pending.Count > 0 && _pending[^1] == (byte)'\r')
             _pending.RemoveAt(_pending.Count - 1);
 
         if (_pending.Count > 0)
