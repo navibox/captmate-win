@@ -115,7 +115,15 @@ public static class S57UpdateSetReader
         ValidateUpdateSequence(baseCell.DataSetIdentification, updateSet.DataSetIdentification);
         var updated = S57UpdateTransaction.Apply(baseCell,
             updateSet.FeatureUpdates, updateSet.VectorUpdates);
-        return updated with { DataSetIdentification = updateSet.DataSetIdentification };
+        return updated with
+        {
+            DataSetIdentification = baseCell.DataSetIdentification with
+            {
+                UpdateNumber = updateSet.DataSetIdentification.UpdateNumber,
+                UpdateApplicationDate = updateSet.DataSetIdentification.UpdateApplicationDate,
+                IssueDate = updateSet.DataSetIdentification.IssueDate
+            }
+        };
     }
 
 
