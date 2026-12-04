@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Security;
 using System.Security.Cryptography;
@@ -27,7 +28,7 @@ public sealed class WindowsS63HardwareIdProvider : IS63HardwareIdProvider
             Marshal.Copy(protectedBytes, 0, input.Data, protectedBytes.Length);
             if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero,
                     IntPtr.Zero, CryptProtectUiForbidden, out var output))
-                throw new CryptographicException("Unable to unprotect the OEM S-63 hardware identity.", Marshal.GetLastWin32Error());
+                throw new CryptographicException($"Unable to unprotect the OEM S-63 hardware identity. Win32 error {Marshal.GetLastWin32Error()}.");
 
             try
             {
