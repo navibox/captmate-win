@@ -25,7 +25,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
     ("S-57 DSPM coordinate multiplier decoding", TestS57DataSetParameters),
-    ("S-57 point and line geometry reconstruction", TestS57GeometryBuilder),
+    ("S-57 point, line and polygon topology reconstruction", TestS57GeometryBuilder),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
