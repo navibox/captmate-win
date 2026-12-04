@@ -42,8 +42,9 @@
 - [x] Parse and validate optional MBTiles geographic bounds, including finite-number checks and antimeridian-crossing extents; exclude out-of-coverage raster tiles from rendering and report unknown, partial and outside-coverage states without treating unknown coverage as global.
 - [x] Verify MBTiles coverage metadata, tile-footprint intersection, antimeridian behavior, and per-layer source-settings persistence/restore data in automated Core checks.
 
-## Stage 5 — ENC and chart presentation (not implemented)
-- [ ] S-57 ENC data loading and object model, including standards-conformant ISO 8211 parsing and cell updates.
+## Stage 5 — ENC and chart presentation (ISO 8211 foundation started; S-57 remains unimplemented)
+- [x] Strict ISO 8211 record framing, leader validation, directory entry parsing and field-boundary checks, with deterministic malformed/truncated-record tests.
+- [ ] S-57-specific DDR/schema interpretation, feature and spatial record decoding, update application and ENC object model.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
