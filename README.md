@@ -9,7 +9,7 @@ Independent Windows desktop edition of CaptMate, built with C# 12, .NET 8 and WP
 - Feature/spatial geometry reconstruction and coordinate projection.
 - Base ENC plus sequential update-cell loading.
 - WPF chart rendering, layer visibility, pan/zoom, object selection and attribute search.
-- S-63 permit/product parsing, DSA signature verification, Blowfish cell-key and cell decryption, and encrypted update loading.
+- S-63 permit/product/serial/catalogue parsing, DSA signature verification, Blowfish cell-key and cell decryption, and sequential encrypted update loading.
 
 ## S-63 prerequisites
 
