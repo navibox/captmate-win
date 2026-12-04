@@ -110,6 +110,8 @@ public static class S57FormatControlDecoder
                 throw new Iso8211Exception($"S-57 field '{tag}' contains non-printable or non-ASCII data.");
     }
 
+    private sealed record FormatItem(char Code, int? Width);
+
     private sealed class FormatParser
     {
         private readonly string _text;
