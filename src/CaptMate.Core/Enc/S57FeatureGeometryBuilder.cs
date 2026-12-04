@@ -53,9 +53,9 @@ public sealed class S57VectorRecordStore
 }
 
 /// <summary>
-/// Reconstructs points, lines and edge-based area rings from FSPT references
-/// and vector records. Full-topology face references, curved edges and
-/// non-geographic coordinate systems are explicitly unsupported.
+/// Reconstructs points, lines and area rings from edge-based and full-topology
+/// face references. Curved edges and non-geographic coordinate transformations
+/// remain unsupported; ASCII real coordinates require direct DSPM multipliers.
 /// </summary>
 public static class S57FeatureGeometryBuilder
 {
