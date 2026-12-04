@@ -16,6 +16,24 @@ public sealed class Iso8211ReaderTests
     }
 
     [Fact]
+    public void ReadRecords_SupportsRecordsWithZeroLengthLeader()
+    {
+        var payload = new byte[100_000];
+        payload[0] = 0x41;
+        var field = payload.Concat(new byte[] { Iso8211Reader.FieldTerminator }).ToArray();
+        var directory = Encoding.ASCII.GetBytes("0001" + field.Length.ToString("D6") + "0000");
+        var baseAddress = 24 + directory.Length + 1;
+        var recordLength = baseAddress + field.Length + 1;
+        var leader = Encoding.ASCII.GetBytes("00000" + "3D 10" + "00" + baseAddress.ToString("D5") + "   " + "464 ");
+        var bytes = leader.Concat(directory).Concat(new byte[] { 0x1E }).Concat(field)
+            .Concat(new byte[] { Iso8211Reader.RecordTerminator }).ToArray();
+        using var stream = new MemoryStream(bytes);
+        var record = Assert.Single(new Iso8211Reader().ReadRecords(stream));
+        Assert.Equal(recordLength, record.RecordLength);
+        Assert.Equal(100_000, record.GetRequiredField("0001").Data.Length - 1);
+    }
+
+    [Fact]
     public void ReadRecord_RejectsInvalidTerminator()
     {
         var bytes = BuildRecord("0001", [0x41, Iso8211Reader.FieldTerminator]);
