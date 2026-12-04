@@ -77,10 +77,6 @@ public partial class MainWindow : Window
             IReadOnlyList<S63Permit> permits;
             using (var permitReader = File.OpenText(permitDialog.FileName))
                 permits = S63PermitFileParser.Parse(permitReader);
-            var permit = permits.FirstOrDefault(item =>
-                string.Equals(item.CellName, cellName, StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidDataException($"PERMIT.TXT does not contain a permit for {cellName}.");
-
             var productsDialog = new OpenFileDialog
             {
                 Title = "Select PRODUCTS.TXT for issue-date validation",
@@ -97,6 +93,8 @@ public partial class MainWindow : Window
             }
             if (!product.IsEncrypted)
                 throw new InvalidDataException($"PRODUCTS.TXT marks {cellName} as unencrypted.");
+            if (!product.IsCompressed)
+                throw new InvalidDataException($"PRODUCTS.TXT marks {cellName} as uncompressed; S-63 ZIP decryption cannot proceed.");
 
             var serialDialog = new OpenFileDialog
             {
@@ -108,6 +106,17 @@ public partial class MainWindow : Window
             S63SerialInfo serial;
             using (var serialStream = File.OpenRead(serialDialog.FileName))
                 serial = S63SerialFileParser.Parse(serialStream);
+
+            var exactPermits = permits.Where(item =>
+                string.Equals(item.CellName, cellName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(item.DataServerId, serial.DataServerId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var fallbackPermits = permits.Where(item =>
+                string.Equals(item.CellName, cellName, StringComparison.OrdinalIgnoreCase) &&
+                string.IsNullOrWhiteSpace(item.DataServerId)).ToArray();
+            var permit = exactPermits.Length == 1 ? exactPermits[0] :
+                exactPermits.Length > 1 ? throw new InvalidDataException($"PERMIT.TXT contains duplicate permits for {cellName} and server {serial.DataServerId}.") :
+                fallbackPermits.Length == 1 ? fallbackPermits[0] :
+                throw new InvalidDataException($"No unique permit for {cellName} and Data Server {serial.DataServerId} was found.");
 
             var certificateDialog = new OpenFileDialog
             {
