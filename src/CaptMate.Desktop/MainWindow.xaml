@@ -134,6 +134,12 @@
                         <TextBlock x:Name="MotionPredictionText" Text="Motion prediction unavailable." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                         <ListBox x:Name="AisTargetListBox" MinHeight="50" MaxHeight="150" Margin="0,0,0,8"/>
+                        <TextBlock Text="CPA threshold (NM) / TCPA window (minutes)" FontSize="9" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBox x:Name="CpaThresholdBox" Text="1.0" Padding="5" Width="70" Margin="0,0,6,0"/>
+                            <TextBox x:Name="CpaHorizonBox" Text="20" Padding="5" Width="70"/>
+                            <Button Content="Apply" Click="ApplyCpaThresholds_Click" Padding="6" Margin="6,0,0,0"/>
+                        </DockPanel>
                         <TextBlock x:Name="CpaAlarmStatusText" Text="CPA advisory: awaiting valid navigation data." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                         <Button Content="Acknowledge selected target warning" Click="AcknowledgeCpaAlarm_Click" Padding="7" Margin="0,0,0,8"/>
                         <TextBlock Text="CPA/TCPA are approximate situational-awareness estimates, not collision-avoidance alarms." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
