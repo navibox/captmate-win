@@ -26,6 +26,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
+    ("S-57 planar circular arc interpolation", TestS57PlanarArcInterpolator),
     ("S-57 DSPM coordinate multiplier decoding", TestS57DataSetParameters),
     ("S-57 point, line and polygon topology reconstruction", TestS57GeometryBuilder),
     ("Chart zoom range validation", TestChartZoomRange),
@@ -1881,6 +1882,60 @@ static void TestS57GeometryBuilder()
         pointFeature, pointStore,
         new S57CoordinateMultipliers(1_000_000, 10, S57CoordinateUnits.Projected)));
     AssertThrows<Iso8211Exception>(() => _ = new S57VectorRecordStore([node1, node1]));
+}
+
+static void TestS57PlanarArcInterpolator()
+{
+    var definition = new S57ArcCurveDefinition(
+        S57ArcCurveType.ArcThreePointCentre,
+        S57ConstructionSurface.Planar,
+        1,
+        0.001m,
+        1000,
+        [
+            new S57Arc(
+                new S57Coordinate2D(0, 10),
+                new S57Coordinate2D(0, 0),
+                new S57Coordinate2D(10, 0))
+        ],
+        Array.Empty<S57EllipticalArc>(),
+        Array.Empty<S57Coordinate2D>());
+    var paths = S57PlanarArcInterpolator.Interpolate(
+        definition, compilationScale: 50_000,
+        coordinateMultiplier: 1, coordinateUnitsPerMeter: 1);
+    var points = paths.Single();
+    Assert(points.Count > 900 && points.Count < 1000 &&
+        points[0] == new S57PlanarCoordinate(0, 10) &&
+        points[^1] == new S57PlanarCoordinate(10, 0),
+        "Planar arc interpolation should use chart-scale resolution and preserve exact endpoints.");
+    Assert(points[1].Y < 0 && points[1].X < 10,
+        "S-57 three-point arcs must be interpolated clockwise from start to end.");
+
+    AssertThrows<NotSupportedException>(() =>
+        S57PlanarArcInterpolator.Interpolate(
+            definition with { Surface = S57ConstructionSurface.Ellipsoidal },
+            50_000, 1, 1));
+    AssertThrows<NotSupportedException>(() =>
+        S57PlanarArcInterpolator.Interpolate(
+            definition with { Type = S57ArcCurveType.EllipticalArc },
+            50_000, 1, 1));
+    AssertThrows<Iso8211Exception>(() =>
+        S57PlanarArcInterpolator.Interpolate(
+            definition with
+            {
+                Arcs =
+                [
+                    new S57Arc(
+                        new S57Coordinate2D(0, 10),
+                        new S57Coordinate2D(0, 0),
+                        new S57Coordinate2D(10, 1))
+                ]
+            },
+            50_000, 1, 1));
+    AssertThrows<Iso8211Exception>(() =>
+        S57PlanarArcInterpolator.Interpolate(
+            definition with { Resolution = 0 },
+            50_000, 1, 1));
 }
 
 static void TestS57DataSetParameters()
