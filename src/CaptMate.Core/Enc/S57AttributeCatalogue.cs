@@ -111,13 +111,20 @@ public sealed class S57AttributeCatalogue
             if (item.Code is < 1 or > 65534 || string.IsNullOrWhiteSpace(item.Acronym) ||
                 item.Attributes is null)
                 throw new ArgumentException("S-57 object-class definitions require a valid code, acronym and attribute list.", nameof(objectClasses));
-            var immutableObject = item with { Attributes = Array.AsReadOnly(item.Attributes.ToArray()) };
+            var immutableObject = item with
+            {
+                Attributes = Array.AsReadOnly(item.Attributes.Select(attribute => attribute with { }).ToArray()),
+                References = Array.AsReadOnly((item.References ?? Array.Empty<S57CatalogueReference>()).ToArray())
+            };
+            if (immutableObject.References.Any(reference => reference.Type.Length != 2 || string.IsNullOrWhiteSpace(reference.Value)))
+                throw new ArgumentException($"S-57 object class {item.Code} contains an invalid catalogue reference.", nameof(objectClasses));
             if (!objectMap.TryAdd(item.Code, immutableObject))
                 throw new ArgumentException($"Duplicate S-57 object-class code {item.Code}.", nameof(objectClasses));
             if (item.Attributes.Select(attribute => (attribute.Set, attribute.Code)).Distinct().Count() != item.Attributes.Count)
                 throw new ArgumentException($"S-57 object class {item.Code} contains duplicate attribute references.", nameof(objectClasses));
             if (item.Attributes.Any(attribute => attribute.Code is < 1 or > 65534 || !Enum.IsDefined(attribute.Set) ||
-                (attribute.AttributeGroup is not null && attribute.AttributeGroup is not ("A" or "B" or "C"))))
+                (attribute.AttributeGroup is not null && attribute.AttributeGroup is not ("A" or "B" or "C")) ||
+                (attribute.AuthorizingAgency is not null && attribute.AuthorizingAgency.Length != 2)))
                 throw new ArgumentException($"S-57 object class {item.Code} contains an invalid attribute reference.", nameof(objectClasses));
         }
 
@@ -161,6 +168,9 @@ public sealed class S57AttributeCatalogue
                 DefinitionReferences = Array.AsReadOnly((item.DefinitionReferences ?? Array.Empty<S57CatalogueReference>()).ToArray()),
                 DomainReferences = Array.AsReadOnly((item.DomainReferences ?? Array.Empty<S57CatalogueReference>()).ToArray())
             };
+            if (immutableAttribute.DefinitionReferences.Concat(immutableAttribute.DomainReferences)
+                .Any(reference => reference.Type.Length != 2 || string.IsNullOrWhiteSpace(reference.Value)))
+                throw new ArgumentException($"S-57 attribute {item.Acronym} contains an invalid catalogue reference.", nameof(attributes));
             if (!attributeMap.TryAdd((item.Set, item.Code), immutableAttribute))
                 throw new ArgumentException($"Duplicate S-57 attribute definition {item.Set}/{item.Code}.", nameof(attributes));
         }
