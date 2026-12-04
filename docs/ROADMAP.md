@@ -34,6 +34,7 @@
 - [x] Persist chart source, attribution and viewport preferences in per-user JSON settings with validation and atomic writes.
 - [x] Expose XYZ/TMS Y-origin selection in the WPF source editor and isolate persistent tile caches by provider URL, matrix origin and tile size.
 - [x] Constrain zoom controls and mouse-wheel navigation to the active online/offline chart source's advertised zoom range.
+- [x] Persist the selected offline MBTiles file path and restore it on startup; report missing or invalid files without silently substituting another chart source.
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
