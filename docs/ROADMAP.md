@@ -31,6 +31,7 @@
 - [x] Tile source configuration model, HTTP(S) URL validation, XYZ/TMS addressing and required attribution metadata.
 - [ ] MBTiles offline database support.
 - [x] WPF raster tile rendering, provider URL/attribution configuration, pan/zoom controls and viewport navigation (raster basemap only; not ENC/S-57/S-52).
+- [x] Persist chart source, attribution and viewport preferences in per-user JSON settings with validation and atomic writes.
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
