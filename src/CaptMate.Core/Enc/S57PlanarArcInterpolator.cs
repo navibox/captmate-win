@@ -7,10 +7,10 @@ namespace CaptMate.Core.Enc;
 public sealed record S57PlanarCoordinate(decimal Y, decimal X);
 
 /// <summary>
-/// Densifies S-57 planar, three-point circular arcs. The caller supplies the
-/// projected-coordinate conversion and compilation scale; this class never
+/// Densifies S-57 planar three-point circular and elliptical arcs. The caller
+/// supplies the projected-coordinate conversion and compilation scale; this class never
 /// assumes that raw S-57 coordinates are metres or geographic degrees.
-/// Ellipsoidal arcs and ellipse/spline interpolation remain separate stages.
+/// Ellipsoidal arcs and polynomial spline interpolation remain separate stages.
 /// </summary>
 public static class S57PlanarArcInterpolator
 {
