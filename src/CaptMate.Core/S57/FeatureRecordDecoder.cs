@@ -6,22 +6,29 @@ public static class FeatureRecordDecoder
 {
     public static FeatureRecordIdentifier DecodeFrid(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 12)
-            throw new InvalidDataException("FRID field is truncated.");
+        if (data.Length != 12)
+            throw new InvalidDataException("FRID field must contain exactly twelve bytes.");
+        var recordName = data[0];
+        var recordId = BinaryPrimitives.ReadUInt32BigEndian(data.Slice(1, 4));
+        var updateInstruction = data[11];
+        if (recordName != 100 || recordId == 0)
+            throw new InvalidDataException("FRID record name or record identifier is invalid.");
+        if (updateInstruction is < 1 or > 3)
+            throw new InvalidDataException($"FRID update instruction {updateInstruction} is invalid.");
         return new FeatureRecordIdentifier(
-            data[0],
-            BinaryPrimitives.ReadUInt32BigEndian(data.Slice(1, 4)),
+            recordName,
+            recordId,
             data[5],
             data[6],
             BinaryPrimitives.ReadUInt16BigEndian(data.Slice(7, 2)),
             BinaryPrimitives.ReadUInt16BigEndian(data.Slice(9, 2)),
-            data[11]);
+            updateInstruction);
     }
 
     public static FeatureObjectIdentifier DecodeFoid(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 8)
-            throw new InvalidDataException("FOID field is truncated.");
+        if (data.Length != 8)
+            throw new InvalidDataException("FOID field must contain exactly eight bytes.");
         return new FeatureObjectIdentifier(
             BinaryPrimitives.ReadUInt16BigEndian(data[..2]),
             BinaryPrimitives.ReadUInt32BigEndian(data.Slice(2, 4)),

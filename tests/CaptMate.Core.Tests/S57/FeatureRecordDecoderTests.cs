@@ -16,6 +16,17 @@ public sealed class FeatureRecordDecoderTests
     }
 
     [Fact]
+    public void DecodeFrid_RejectsInvalidRecordIdentityAndUpdateInstruction()
+    {
+        byte[] data = [100, 0, 0, 0, 42, 1, 2, 0, 3, 0, 1, 4];
+        Assert.Throws<InvalidDataException>(() => FeatureRecordDecoder.DecodeFrid(data));
+        data[11] = 1;
+        data[0] = 101;
+        Assert.Throws<InvalidDataException>(() => FeatureRecordDecoder.DecodeFrid(data));
+        Assert.Throws<InvalidDataException>(() => FeatureRecordDecoder.DecodeFrid([.. data, 0]));
+    }
+
+    [Fact]
     public void DecodeFoid_MapsAgencyFeatureAndSubdivision()
     {
         byte[] data = new byte[8];
