@@ -1017,6 +1017,57 @@ static void TestS57FeatureObject()
     Assert(feature.SpatialPointers.Single().Target == new S57SpatialRecordReference(130, 1),
         "Feature object assembly should attach FSPT spatial references.");
 
+    static void AddUInt16(List<byte> bytes, ushort value)
+    {
+        var buffer = new byte[2];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(buffer, value);
+        bytes.AddRange(buffer);
+    }
+    static void AddUInt32(List<byte> bytes, uint value)
+    {
+        var buffer = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(buffer, value);
+        bytes.AddRange(buffer);
+    }
+
+    var recordIdentifier = new List<byte> { 100 };
+    AddUInt32(recordIdentifier, 1234);
+    var fridBytes = new List<byte> { 100 };
+    AddUInt32(fridBytes, 1234);
+    fridBytes.AddRange([3, 1]);
+    AddUInt16(fridBytes, 42);
+    AddUInt16(fridBytes, 2);
+    fridBytes.Add(1);
+    var foidBytes = new List<byte>();
+    AddUInt16(foidBytes, 840);
+    AddUInt32(foidBytes, 987654);
+    AddUInt16(foidBytes, 12);
+    var rawBinaryFeature = S57FeatureObjectReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", recordIdentifier.ToArray()),
+        new Iso8211Field("FRID", fridBytes.ToArray()),
+        new Iso8211Field("FOID", foidBytes.ToArray()),
+        new Iso8211Field("ATTF", Attribute(42, "DEPARE")),
+        new Iso8211Field("FSPT", new byte[] { 130, 1, 0, 0, 0, 1, 1, 2 })
+    ]));
+    Assert(rawBinaryFeature.FeatureIdentifier.AgencyCode == "840" &&
+        rawBinaryFeature.FeatureRecordIdentifier.Primitive == S57FeaturePrimitive.Area &&
+        rawBinaryFeature.Attributes.Single().Value == "DEPARE",
+        "Raw binary 0001/FRID/FOID and attributes should assemble into one typed feature object.");
+
+    var rawAsciiFeature = S57FeatureObjectReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", Encoding.ASCII.GetBytes("FE0000001234")),
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE0000001234A00100042002I")),
+        new Iso8211Field("FOID", Encoding.ASCII.GetBytes("US000098765400012")),
+        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\\x1F")),
+        new Iso8211Field("FSPT", Encoding.ASCII.GetBytes("VE0000000001FES"))
+    ]), S57IdentityEncoding.Ascii, S57AttributeEncoding.Ascii, S57PointerEncoding.Ascii);
+    Assert(rawAsciiFeature.FeatureIdentifier.AgencyCode == "US" &&
+        rawAsciiFeature.Attributes.Single().Code == 42 &&
+        rawAsciiFeature.SpatialPointers.Single().Orientation == S57PointerOrientation.Forward,
+        "Raw ASCII feature identity, attribute and spatial-pointer fields should assemble consistently.");
+
     var asciiAttribute = S57AttributeFieldReader.Read(
         new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\x1F")),
         S57AttributeSet.Feature, S57AttributeEncoding.Ascii);
