@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 
 namespace CaptMate.Core.Enc;
@@ -76,9 +77,11 @@ public sealed class S57AttributeCatalogue
         foreach (var item in objectClasses)
         {
             ArgumentNullException.ThrowIfNull(item);
-            if (item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym))
-                throw new ArgumentException("S-57 object-class definitions require a valid code and acronym.", nameof(objectClasses));
-            if (!objectMap.TryAdd(item.Code, item))
+            if (item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym) ||
+                item.Attributes is null)
+                throw new ArgumentException("S-57 object-class definitions require a valid code, acronym and attribute list.", nameof(objectClasses));
+            var immutableObject = item with { Attributes = Array.AsReadOnly(item.Attributes.ToArray()) };
+            if (!objectMap.TryAdd(item.Code, immutableObject))
                 throw new ArgumentException($"Duplicate S-57 object-class code {item.Code}.", nameof(objectClasses));
             if (item.Attributes.Select(attribute => (attribute.Set, attribute.Code)).Distinct().Count() != item.Attributes.Count)
                 throw new ArgumentException($"S-57 object class {item.Code} contains duplicate attribute references.", nameof(objectClasses));
@@ -94,11 +97,20 @@ public sealed class S57AttributeCatalogue
                 item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym))
                 throw new ArgumentException("S-57 attribute definitions require valid set, code, type and acronym.", nameof(attributes));
             if (item.ValueType == S57AttributeValueType.Enumeration &&
-                (item.EnumeratedValues is null || item.EnumeratedValues.Count == 0))
+                (item.EnumeratedValues is null || item.EnumeratedValues.Count == 0 ||
+                 item.EnumeratedValues.Any(pair => string.IsNullOrWhiteSpace(pair.Key) ||
+                     string.IsNullOrWhiteSpace(pair.Value))))
                 throw new ArgumentException($"Enumerated S-57 attribute {item.Acronym} requires a non-empty value domain.", nameof(attributes));
             if (item.ValueType != S57AttributeValueType.Enumeration && item.EnumeratedValues is { Count: > 0 })
                 throw new ArgumentException($"Non-enumerated S-57 attribute {item.Acronym} cannot declare an enumeration domain.", nameof(attributes));
-            if (!attributeMap.TryAdd((item.Set, item.Code), item))
+            var immutableAttribute = item with
+            {
+                EnumeratedValues = item.EnumeratedValues is null
+                    ? null
+                    : new ReadOnlyDictionary<string, string>(
+                        new Dictionary<string, string>(item.EnumeratedValues, StringComparer.Ordinal))
+            };
+            if (!attributeMap.TryAdd((item.Set, item.Code), immutableAttribute))
                 throw new ArgumentException($"Duplicate S-57 attribute definition {item.Set}/{item.Code}.", nameof(attributes));
         }
 
@@ -212,7 +224,11 @@ public static class S57FeatureAttributeInterpreter
                 object? value, object? display, string? diagnostic)
             {
                 var result = new S57InterpretedAttribute(attribute.Set, attribute.Code,
-                    acronym, attribute.Value, value, display?.ToString(), status, diagnostic);
+                    acronym, attribute.Value, value,
+                    display is IFormattable formattable
+                        ? formattable.ToString(null, CultureInfo.InvariantCulture)
+                        : display?.ToString(),
+                    status, diagnostic);
                 interpreted.Add(result);
                 if (status != S57AttributeInterpretationStatus.Recognized)
                     diagnostics.Add(result);
