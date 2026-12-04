@@ -31,9 +31,9 @@ public sealed class FeatureRecordDecoderTests
     [Fact]
     public void DecodeDspm_UsesCoordinateMultipliers()
     {
-        byte[] data = new byte[30];
-        BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(22, 4), 10000000);
-        BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(26, 4), 10);
+        byte[] data = new byte[24];
+        BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16, 4), 10000000);
+        BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(20, 4), 10);
         var dspm = ChartDisplayParameters.DecodeDspm(data);
         Assert.Equal(10000000, dspm.CoordinateMultiplier);
         Assert.Equal(10, dspm.SoundingMultiplier);
