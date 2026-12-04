@@ -18,13 +18,21 @@ public static class BlowfishEcbCipher
         return Transform(input, key, encrypt: true);
     }
 
+    public static byte[] DecryptBlocks(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> key)
+    {
+        ValidateKey(key);
+        if (ciphertext.IsEmpty || ciphertext.Length % BlockSize != 0)
+            throw new InvalidDataException("S-63 Blowfish ciphertext must contain complete eight-byte blocks.");
+        return Transform(ciphertext.ToArray(), key, encrypt: false);
+    }
+
     public static byte[] DecryptPadded(ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> key)
     {
         ValidateKey(key);
         if (ciphertext.IsEmpty || ciphertext.Length % BlockSize != 0)
             throw new InvalidDataException("S-63 Blowfish ciphertext must contain complete eight-byte blocks.");
 
-        var padded = Transform(ciphertext.ToArray(), key, encrypt: false);
+        var padded = DecryptBlocks(ciphertext, key);
         var padding = padded[^1];
         if (padding is < 1 or > BlockSize || padding > padded.Length)
             throw new InvalidDataException("S-63 Blowfish padding is invalid.");

@@ -92,7 +92,20 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
 
     private static Stream DecryptAndUnzip(byte[] encrypted, byte[] cellKey)
     {
-        var zipBytes = BlowfishEcbCipher.DecryptPadded(encrypted, cellKey);
+        var rawBytes = BlowfishEcbCipher.DecryptBlocks(encrypted, cellKey);
+        try { return Unzip(rawBytes); }
+        catch (Exception rawError) when (rawError is InvalidDataException or IOException)
+        {
+            try { return Unzip(BlowfishEcbCipher.DecryptPadded(encrypted, cellKey)); }
+            catch (Exception paddedError) when (paddedError is InvalidDataException or IOException)
+            {
+                throw new InvalidDataException("Decrypted S-63 payload is not a valid ZIP archive.", paddedError);
+            }
+        }
+    }
+
+    private static Stream Unzip(byte[] zipBytes)
+    {
         using var archiveStream = new MemoryStream(zipBytes);
         using var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read);
         var entry = archive.Entries.FirstOrDefault(item => !string.IsNullOrEmpty(item.Name))

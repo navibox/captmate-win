@@ -105,8 +105,7 @@ public partial class MainWindow : Window
                 CheckFileExists = true
             };
             if (certificateDialog.ShowDialog(this) != true) return;
-            var hardwareId = S63HardwareIdPrompt.Show(this);
-            if (hardwareId is null) return;
+            var hardwareId = new WindowsS63HardwareIdProvider().GetHardwareId();
 
             var loader = new S63ChartLoader(
                 new S63CellDecryptor(),

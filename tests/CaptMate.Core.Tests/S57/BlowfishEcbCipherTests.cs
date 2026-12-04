@@ -15,6 +15,15 @@ public sealed class BlowfishEcbCipherTests
     }
 
     [Fact]
+    public void DecryptBlocks_RoundTripsWholeBlocksWithoutPadding()
+    {
+        var key = Convert.FromHexString("C1CB518E9C");
+        var plaintext = Convert.FromHexString("504B030400000000");
+        var ciphertext = BlowfishEcbCipher.EncryptBlock(plaintext, key);
+        Assert.Equal(plaintext, BlowfishEcbCipher.DecryptBlocks(ciphertext, key));
+    }
+
+    [Fact]
     public void PaddedCipher_RoundTripsPartialBlock()
     {
         var key = Convert.FromHexString("3132333438");
