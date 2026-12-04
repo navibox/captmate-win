@@ -231,7 +231,7 @@ public partial class MainWindow : Window
                 var latestText = product.LatestUpdateNumber is { } latest ? $" Latest update in service: {latest}." : string.Empty;
                 _chart!.AddSecurityWarning($"SSE 27 — ENC {cellName} is not up to date. A new edition, re-issue or update is missing and MUST NOT be used for Primary NAVIGATION.{latestText}");
             }
-            if (product.LatestUpdateNumber is { } newest && currentUpdateNumber > newest)
+            if (!baseIsOutOfDate && product.LatestUpdateNumber is { } newest && currentUpdateNumber > newest)
                 throw new InvalidDataException("PRODUCTS.TXT is older than the selected update cells.");
             DisplayChart(_chart!, Path.GetFileName(selectedCells[0]) + " · S-63", selectedCells.Length - 1);
             if (permit.ServiceLevelIndicator == 0)

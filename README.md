@@ -13,7 +13,7 @@ Independent Windows desktop edition of CaptMate, built with C# 12, .NET 8 and WP
 
 ## S-63 prerequisites
 
-To load encrypted cells, provide the authentic matching `PERMIT.TXT`, `PRODUCTS.TXT`, cell signature file, independently obtained `IHO.CRT`, and an OEM-provisioned five-byte HW_ID protected with Windows DPAPI machine scope at `%ProgramData%\\CaptMate\\Security\\hwid.bin`. The HW_ID is not displayed. The application does not generate permits, certificates, hardware IDs, or OEM user permits. This implementation is not IHO-certified; it must not be used as the sole source for primary navigation.
+To load encrypted cells, provide the authentic matching `PERMIT.TXT`, `PRODUCTS.TXT`, cell signature file, independently obtained `IHO.CRT`, and an OEM-provisioned five-character hexadecimal HW_ID protected with Windows DPAPI machine scope at `%ProgramData%\\CaptMate\\Security\\hwid.bin`. The HW_ID is not displayed. The application does not generate permits, certificates, hardware IDs, or OEM user permits. This implementation is not IHO-certified; it must not be used as the sole source for primary navigation.
 
 ## Build and run
 
