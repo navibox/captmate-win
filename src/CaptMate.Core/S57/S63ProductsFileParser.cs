@@ -6,6 +6,7 @@ public sealed record S63ProductInfo(
     ushort BaseEdition,
     DateOnly? LatestUpdateIssueDate,
     ushort? LatestUpdateNumber,
+    ushort BaseCellUpdateNumber,
     bool IsEncrypted,
     bool IsCompressed)
 {
@@ -58,10 +59,15 @@ public static class S63ProductsFileParser
             if (fields.Length > 4 && ushort.TryParse(fields[4].Trim(), out var number))
                 updateNumber = number;
 
+            ushort baseCellUpdateNumber = 0;
+            if (fields.Length > 32 && !string.IsNullOrWhiteSpace(fields[32]) &&
+                !ushort.TryParse(fields[32].Trim(), out baseCellUpdateNumber))
+                throw new InvalidDataException($"S-63 product '{fileName}' has an invalid base cell update number.");
+
             var compressed = fields.Length > 30 && fields[30].Trim() == "1";
             var encrypted = fields.Length > 31 && fields[31].Trim() == "1";
             products[fileName] = new S63ProductInfo(fileName, baseIssueDate, edition,
-                latestUpdateDate, updateNumber, encrypted, compressed);
+                latestUpdateDate, updateNumber, baseCellUpdateNumber, encrypted, compressed);
         }
         return products;
     }

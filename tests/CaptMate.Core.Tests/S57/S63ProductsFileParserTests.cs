@@ -20,6 +20,7 @@ GB61032A.000,20250101,2,20251115,7,725,49.0,-3.0,50.0,-2.0,,,,,,,,,,,,,,,,,,,,,1
         Assert.Equal(new DateOnly(2025, 1, 1), product.BaseIssueDate);
         Assert.Equal(new DateOnly(2025, 11, 15), product.LatestIssueDate);
         Assert.Equal((ushort)7, product.LatestUpdateNumber);
+        Assert.Equal((ushort)0, product.BaseCellUpdateNumber);
         Assert.True(product.IsCompressed);
         Assert.True(product.IsEncrypted);
     }
