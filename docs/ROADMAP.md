@@ -57,7 +57,8 @@
 - [x] Decode binary VRID/VRPT and SG2D/SG3D vector records, preserve signed raw coordinates, and apply explicit DSPM coordinate/sounding multipliers without guessing coordinate units.
 - [x] Decode binary DSPM coordinate units, COMF/SOMF, compilation scale and datum/unit codes with strict length/range validation.
 - [x] Reconstruct point features from node coordinates and line features from ordered edge/node topology, honoring edge orientation and validating connected endpoints.
-- [ ] Decode ASCII variable-width SG2D/SG3D values and DSPM metadata; reconstruct area faces/rings, curved geometry and apply ENC updates.
+- [x] Reconstruct edge-based area polygon rings in FSPT sequence, preserving exterior/interior/truncated boundary roles and requiring explicit closure.
+- [ ] Decode ASCII variable-width SG2D/SG3D values and DSPM metadata; reconstruct full-topology face boundaries and curved geometry, validate ring winding/containment, and apply ENC updates.
 - [ ] Complete S-57 format-control coverage (remaining binary and variable-width forms), attribute catalogue/domain interpretation, spatial object model, geometry reconstruction and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
