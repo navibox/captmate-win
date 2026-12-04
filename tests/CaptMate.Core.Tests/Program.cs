@@ -1541,7 +1541,7 @@ static void TestS57VectorRecord()
             new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.1\u001F55.2\u001F3.4"))
         ]), asciiVectorDdr));
 
-    AssertThrows<NotSupportedException>(() => S57VectorRecordReader.Read(new S57DataRecord(
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
     [
         new Iso8211Field("VRID", new byte[] { 130, 1, 0, 0, 0, 1, 0, 1 }),
         new Iso8211Field("ARCC", new byte[] { (byte)'C', (byte)'E', (byte)'1' })
