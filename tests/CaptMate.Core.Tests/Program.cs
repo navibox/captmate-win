@@ -178,7 +178,7 @@ static async Task TestTcpReceiverAsync()
     using var peer = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
     await using var stream = peer.GetStream();
     await stream.WriteAsync(Encoding.ASCII.GetBytes("$GPRMC,loop"));
-    await stream.WriteAsync(Encoding.ASCII.GetBytes(",tcp*00\\r\\n$GPGGA,second*00\\n"));
+    await stream.WriteAsync(Encoding.ASCII.GetBytes(",tcp*00\r\n$GPGGA,second*00\n"));
     await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
     lock (received)
@@ -221,7 +221,7 @@ static async Task TestUdpReceiverAsync()
 
     var endpoint = await listening.Task.WaitAsync(TimeSpan.FromSeconds(5));
     using var sender = new UdpClient(AddressFamily.InterNetwork);
-    var payload = Encoding.ASCII.GetBytes("$GPRMC,udp*00\\r\\n$GPGGA,udp2*00");
+    var payload = Encoding.ASCII.GetBytes("$GPRMC,udp*00\r\n$GPGGA,udp2*00");
     await sender.SendAsync(payload, endpoint);
 
     var item = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
