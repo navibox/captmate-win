@@ -46,7 +46,7 @@
 - [x] Strict ISO 8211 record framing, leader validation, directory entry parsing and field-boundary checks, with deterministic malformed/truncated-record tests.
 - [x] Parse S-57 DDR field-control hierarchy and field descriptors (controls, names, array descriptors and format strings), with hierarchy/schema-reference validation.
 - [x] Validate S-57 data-record leader constraints, required 0001 identifier field, DDR tag membership and preorder field sequence while preserving field bytes as raw data.
-- [x] Decode fixed-width ASCII S-57 A/I/R format controls, including nested repetition groups, with strict width/value checks and explicit rejection of unsupported formats.
+- [x] Decode fixed-width ASCII S-57 A/I/R and variable-width R subfields, including ISO 8211 unit terminators and nested/repeating groups, with strict value checks and explicit rejection of unsupported formats.
 - [x] Apply the supported DDR formats to all fields in a schema-validated data record while preserving repeated field occurrences.
 - [x] Expose the decoded 0001 record name and numeric record ID through a validated typed identity model.
 - [x] Decode typed S-57 FRID feature-record identity (record name/ID, primitive, group, object class code, version and update instruction) with range validation.
