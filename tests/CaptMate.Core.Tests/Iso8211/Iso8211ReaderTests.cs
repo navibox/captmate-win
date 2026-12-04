@@ -56,6 +56,19 @@ public sealed class Iso8211ReaderTests
     }
 
     [Fact]
+    public void ReadRecord_AcceptsBlankDataRecordFieldControlLength()
+    {
+        var bytes = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);
+        bytes[10] = (byte)' ';
+        bytes[11] = (byte)' ';
+
+        var record = new Iso8211Reader().ReadRecord(bytes);
+
+        Assert.Equal(0, record.FieldControlLength);
+        Assert.Equal("A", Encoding.ASCII.GetString(record.GetRequiredField("0001").Span));
+    }
+
+    [Fact]
     public void ReadRecord_RejectsInvalidTerminator()
     {
         var bytes = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);
