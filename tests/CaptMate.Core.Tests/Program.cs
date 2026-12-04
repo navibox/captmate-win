@@ -2535,7 +2535,7 @@ static void TestS57EllipsoidalArcInterpolator()
         Array.Empty<S57Coordinate2D>());
     var paths = S57EllipsoidalArcInterpolator.Interpolate(
         definition, compilationScale: 10_000,
-        coordinateMultiplier: 1_000_000, S57ReferenceEllipsoid.Wgs84);
+        coordinateMultiplier: 1_000_000, ellipsoid: S57ReferenceEllipsoid.Wgs84);
     var points = paths.Single();
     Assert(points.Count > 3000 && points.Count < 4000 &&
         points[0] == new S57GeographicCoordinate(0, 0.1) &&
