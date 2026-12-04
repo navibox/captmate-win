@@ -54,9 +54,13 @@ public static class S57VectorUpdateReader
         if ((pointerEncoding == S57PointerEncoding.Binary) !=
             (attributeEncoding == S57AttributeEncoding.Binary))
             throw new ArgumentException("S-57 vector update fields must use a consistent binary or ASCII encoding.");
+        // ATTV update values may contain lexical-level delete markers, which
+        // are valid update instructions but not ordinary base-record values.
+        var identityAndGeometryRecord = new S57DataRecord(
+            raw.Fields.Where(field => field.Tag != "ATTV").ToArray());
         var vector = pointerEncoding == S57PointerEncoding.Binary
-            ? S57VectorRecordReader.Read(raw, pointerEncoding)
-            : S57VectorRecordReader.Read(raw, ddr);
+            ? S57VectorRecordReader.Read(identityAndGeometryRecord, pointerEncoding)
+            : S57VectorRecordReader.Read(identityAndGeometryRecord, ddr);
         var recordIdentity = ReadRecordIdentity(raw.RecordIdentifier, pointerEncoding);
         if (recordIdentity.Name != vector.Identifier.RecordNameCode ||
             recordIdentity.Id != vector.Identifier.RecordId)
@@ -70,7 +74,10 @@ public static class S57VectorUpdateReader
             if (vector.Identifier.RecordVersion != 1 ||
                 raw.Fields.Any(field => field.Tag is "VRPC" or "SGCC"))
                 throw new Iso8211Exception("An inserted S-57 vector record must have RVER=1 and no update-control fields.");
-            return new S57VectorUpdate(vector.Identifier, vector,
+            var insertedVector = pointerEncoding == S57PointerEncoding.Binary
+                ? S57VectorRecordReader.Read(raw, pointerEncoding)
+                : S57VectorRecordReader.Read(raw, ddr);
+            return new S57VectorUpdate(vector.Identifier, insertedVector,
                 Array.Empty<S57AttributeUpdate>(), null,
                 Array.Empty<S57VectorPointer>(), null,
                 Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>(),
