@@ -1,5 +1,6 @@
 using System.Globalization;
 using CaptMate.Core.Models;
+using CaptMate.Core.Geo;
 
 namespace CaptMate.Core.Parsing;
 
@@ -117,7 +118,7 @@ public sealed class NmeaNavigationProcessor
     private void ProcessRot(NmeaSentence sentence, DataQuality quality)
     {
         RequireFields(sentence, 1);
-        var value = ParseOptional(sentence.Fields[0], sentence, quality);
+        var value = ParseSignedOptional(sentence.Fields[0], sentence, quality);
         if (value is null)
             throw new FormatException("ROT value is empty or invalid.");
         _state = _state with { RateOfTurnDegreesPerMinute = value };
@@ -129,7 +130,7 @@ public sealed class NmeaNavigationProcessor
             throw new FormatException($"{sentence.Formatter} sentence has fewer than {count} required fields.");
     }
 
-    private static Geo.GeoPosition ParsePosition(string latitude, string northSouth, string longitude, string eastWest)
+    private static GeoPosition ParsePosition(string latitude, string northSouth, string longitude, string eastWest)
     {
         var lat = ParseDegreesMinutes(latitude, 2);
         var lon = ParseDegreesMinutes(longitude, 3);
@@ -137,7 +138,7 @@ public sealed class NmeaNavigationProcessor
         else if (northSouth is not "N") throw new FormatException("Latitude hemisphere must be N or S.");
         if (eastWest is "W") lon = -lon;
         else if (eastWest is not "E") throw new FormatException("Longitude hemisphere must be E or W.");
-        try { return new Geo.GeoPosition(lat, lon); }
+        try { return new GeoPosition(lat, lon); }
         catch (ArgumentOutOfRangeException exception)
         {
             throw new FormatException("NMEA position is outside geographic limits.", exception);
@@ -168,13 +169,22 @@ public sealed class NmeaNavigationProcessor
         return Value(value, sentence, quality);
     }
 
+    private static DataValue<double>? ParseSignedOptional(string text, NmeaSentence sentence, DataQuality quality)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+            !double.IsFinite(value))
+            throw new FormatException("NMEA numeric value is invalid.");
+        return Value(value, sentence, quality);
+    }
+
     private static DataValue<double>? ParseBearing(string text, NmeaSentence sentence, DataQuality quality)
     {
         var value = ParseOptional(text, sentence, quality);
         if (value is null) return null;
-        if (value.Value.Value > 360)
+        if (value.Value > 360)
             throw new FormatException("NMEA bearing must be within 0..360 degrees.");
-        return value with { Value = Geo.NavigationMath.NormalizeBearing(value.Value.Value) };
+        return value with { Value = NavigationMath.NormalizeBearing(value.Value) };
     }
 
     private static DataValue<double> Value(double value, NmeaSentence sentence, DataQuality quality) =>
