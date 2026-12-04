@@ -169,6 +169,7 @@ public static class S57FeatureGeometryBuilder
 
         if (rings.Count == 0 || rings[0].Usage == S57PointerUsage.Interior)
             throw new Iso8211Exception("An S-57 area must encode an exterior boundary before interior boundaries.");
+        ValidatePolygonRings(rings);
 
         var coordinates = rings.SelectMany(ring => ring.Coordinates).ToArray();
         return new S57FeatureGeometry(S57FeatureGeometryKind.Polygon,
@@ -285,6 +286,128 @@ public static class S57FeatureGeometryBuilder
         {
             destination.AddRange(path);
         }
+    }
+
+    private static void ValidatePolygonRings(IReadOnlyList<S57GeometryRing> rings)
+    {
+        var exteriors = new List<(S57GeometryRing Ring, Point2[] Points)>();
+        var interiors = new List<(S57GeometryRing Ring, Point2[] Points)>();
+        foreach (var ring in rings)
+        {
+            var points = Unwrap(ring.Coordinates);
+            var area = SignedArea(points);
+            if (!double.IsFinite(area) || Math.Abs(area) < 1e-12)
+                throw new Iso8211Exception("An S-57 polygon ring has zero or invalid signed area.");
+            ValidateSimpleRing(points);
+            if (ring.Usage == S57PointerUsage.Interior)
+                interiors.Add((ring, points));
+            else
+                exteriors.Add((ring, points));
+        }
+
+        foreach (var interior in interiors)
+        {
+            var contained = exteriors.Any(exterior =>
+            {
+                var aligned = AlignLongitudes(interior.Points, exterior.Points);
+                return !RingsIntersect(exterior.Points, aligned) &&
+                    PointInRing(aligned[0], exterior.Points);
+            });
+            if (!contained)
+                throw new Iso8211Exception("An S-57 interior boundary must be fully contained by a non-intersecting exterior boundary.");
+        }
+    }
+
+    private readonly record struct Point2(double X, double Y);
+
+    private static Point2[] Unwrap(IReadOnlyList<GeoPosition> coordinates)
+    {
+        var result = new Point2[coordinates.Count];
+        result[0] = new Point2(coordinates[0].LongitudeDegrees, coordinates[0].LatitudeDegrees);
+        for (var i = 1; i < coordinates.Count; i++)
+        {
+            var longitude = coordinates[i].LongitudeDegrees;
+            while (longitude - result[i - 1].X > 180) longitude -= 360;
+            while (longitude - result[i - 1].X < -180) longitude += 360;
+            result[i] = new Point2(longitude, coordinates[i].LatitudeDegrees);
+        }
+        return result;
+    }
+
+    private static Point2[] AlignLongitudes(Point2[] candidate, Point2[] reference)
+    {
+        var candidateMean = candidate.Take(candidate.Length - 1).Average(point => point.X);
+        var referenceMean = reference.Take(reference.Length - 1).Average(point => point.X);
+        var shift = 360 * Math.Round((referenceMean - candidateMean) / 360);
+        return candidate.Select(point => new Point2(point.X + shift, point.Y)).ToArray();
+    }
+
+    private static double SignedArea(IReadOnlyList<Point2> points)
+    {
+        var area = 0d;
+        for (var i = 0; i < points.Count - 1; i++)
+            area += points[i].X * points[i + 1].Y - points[i + 1].X * points[i].Y;
+        return area / 2;
+    }
+
+    private static void ValidateSimpleRing(IReadOnlyList<Point2> points)
+    {
+        var edgeCount = points.Count - 1;
+        for (var i = 0; i < edgeCount; i++)
+        {
+            for (var j = i + 1; j < edgeCount; j++)
+            {
+                if (j == i + 1 || (i == 0 && j == edgeCount - 1))
+                    continue;
+                if (SegmentsIntersect(points[i], points[i + 1], points[j], points[j + 1]))
+                    throw new Iso8211Exception("An S-57 polygon ring self-intersects.");
+            }
+        }
+    }
+
+    private static bool RingsIntersect(IReadOnlyList<Point2> first, IReadOnlyList<Point2> second)
+    {
+        for (var i = 0; i < first.Count - 1; i++)
+        for (var j = 0; j < second.Count - 1; j++)
+            if (SegmentsIntersect(first[i], first[i + 1], second[j], second[j + 1]))
+                return true;
+        return false;
+    }
+
+    private static bool PointInRing(Point2 point, IReadOnlyList<Point2> ring)
+    {
+        var inside = false;
+        for (var i = 0; i < ring.Count - 1; i++)
+        {
+            var a = ring[i];
+            var b = ring[i + 1];
+            if ((a.Y > point.Y) != (b.Y > point.Y) &&
+                point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X)
+                inside = !inside;
+        }
+        return inside;
+    }
+
+    private static bool SegmentsIntersect(Point2 a, Point2 b, Point2 c, Point2 d)
+    {
+        const double epsilon = 1e-12;
+        static double Cross(Point2 p, Point2 q, Point2 r) =>
+            (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+        static bool OnSegment(Point2 p, Point2 q, Point2 r) =>
+            q.X >= Math.Min(p.X, r.X) - epsilon && q.X <= Math.Max(p.X, r.X) + epsilon &&
+            q.Y >= Math.Min(p.Y, r.Y) - epsilon && q.Y <= Math.Max(p.Y, r.Y) + epsilon;
+
+        var abC = Cross(a, b, c);
+        var abD = Cross(a, b, d);
+        var cdA = Cross(c, d, a);
+        var cdB = Cross(c, d, b);
+        if (((abC > epsilon && abD < -epsilon) || (abC < -epsilon && abD > epsilon)) &&
+            ((cdA > epsilon && cdB < -epsilon) || (cdA < -epsilon && cdB > epsilon)))
+            return true;
+        return Math.Abs(abC) <= epsilon && OnSegment(a, c, b) ||
+            Math.Abs(abD) <= epsilon && OnSegment(a, d, b) ||
+            Math.Abs(cdA) <= epsilon && OnSegment(c, a, d) ||
+            Math.Abs(cdB) <= epsilon && OnSegment(c, b, d);
     }
 
     private static S57GeometryRing FinalizeRing(
