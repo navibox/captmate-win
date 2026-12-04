@@ -20,7 +20,7 @@ public static class S57ObjectCatalogueReader
     private sealed record AttributeDefinition(int Code, S57AttributeSet Set, string Acronym,
         string Label, string Definition, string Agency);
     private sealed record DomainDefinition(int AttributeCode, string Type, string Unit,
-        string Format, string Agency, IReadOnlyList<(string Kind, string Value, string Description)> Values);
+        string Format, string Agency, IReadOnlyList<(string Kind, string Value, string Description, string Definition, string Agency)> Values);
 
     public static S57ObjectCatalogueImportResult Read(Stream stream, string fileName, bool leaveOpen = false)
     {
@@ -90,9 +90,16 @@ public static class S57ObjectCatalogueReader
                 "S" => S57AttributeValueType.Text,
                 _ => throw new Iso8211Exception($"OCDD attribute {attribute.Acronym} has unknown ATDO '{domain.Type}'.")
             };
+            var valueEntries = domain.Values.Where(value => value.Kind == "V").ToArray();
             var enumValues = valueType is S57AttributeValueType.Enumeration or S57AttributeValueType.List
-                ? domain.Values.Where(value => value.Kind == "V").ToDictionary(value => value.Value,
+                ? valueEntries.ToDictionary(value => value.Value,
                     value => string.IsNullOrWhiteSpace(value.Description) ? value.Value : value.Description, StringComparer.Ordinal)
+                : null;
+            var enumDefinitions = valueType is S57AttributeValueType.Enumeration or S57AttributeValueType.List
+                ? valueEntries.ToDictionary(value => value.Value, value => value.Definition, StringComparer.Ordinal)
+                : null;
+            var enumAgencies = valueType is S57AttributeValueType.Enumeration or S57AttributeValueType.List
+                ? valueEntries.ToDictionary(value => value.Value, value => value.Agency, StringComparer.Ordinal)
                 : null;
             if (valueType is S57AttributeValueType.Enumeration or S57AttributeValueType.List &&
                 (enumValues is null || enumValues.Count == 0))
@@ -109,7 +116,8 @@ public static class S57ObjectCatalogueReader
                 throw new Iso8211Exception($"OCDD real attribute {attribute.Acronym} has an invalid numeric range.");
             attributeDefinitions.Add(new S57AttributeDefinition(attribute.Set, attribute.Code,
                 attribute.Acronym, valueType, enumValues, attribute.Label, attribute.Definition,
-                domain.Unit, domain.Format, minimum, maximum, attribute.Agency));
+                domain.Unit, domain.Format, minimum, maximum, attribute.Agency,
+                enumDefinitions, enumAgencies));
         }
 
         var objectDefinitions = new List<S57ObjectClassDefinition>(objects.Count);
@@ -188,7 +196,9 @@ public static class S57ObjectCatalogueReader
             var domain = Decode(field, ddr);
             var rangeKind = Text(domain, 0, "DDOM RAVA");
             if (rangeKind is not ("M" or "N" or "V")) throw new Iso8211Exception($"OCDD DDOM for attribute {code} has invalid RAVA '{rangeKind}'.");
-            domainValues.Add((rangeKind, Text(domain, 1, "DDOM DVAL"), Text(domain, 2, "DDOM DVSD")));
+            domainValues.Add((rangeKind, Text(domain, 1, "DDOM DVAL"),
+                Text(domain, 2, "DDOM DVSD"), Text(domain, 3, "DDOM DEFN"),
+                Text(domain, 4, "DDOM AUTH")));
         }
         var definition = new DomainDefinition(code, type, Text(values, 4, "DDDI ADMU"),
             Text(values, 5, "DDDI ADFT"), Text(values, 6, "DDDI AUTH"), domainValues.AsReadOnly());
@@ -212,7 +222,8 @@ public static class S57ObjectCatalogueReader
             var group = Text(schema, 1, "DDSC ASET");
             if (attributeCode is < 1 or > 65535 || group is not ("A" or "B" or "C"))
                 throw new Iso8211Exception("OCDD DDSC contains an invalid ATLB or ASET.");
-            references.Add(new S57ObjectClassAttributeReference(S57AttributeSet.Feature, attributeCode, AttributeGroup: group));
+            references.Add(new S57ObjectClassAttributeReference(S57AttributeSet.Feature,
+                attributeCode, AttributeGroup: group, AuthorizingAgency: Text(schema, 2, "DDSC AUTH")));
         }
         if (!schemas.TryAdd(objectCode, references)) throw new Iso8211Exception($"Duplicate OCDD schema record for object class {objectCode}.");
     }
