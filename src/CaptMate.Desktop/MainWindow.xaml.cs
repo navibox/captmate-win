@@ -373,10 +373,30 @@ public partial class MainWindow : Window
             if (layer.Kind == ChartLayerKind.RasterTiles)
             {
                 var opacityRow = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
-                opacityRow.Children.Add(new TextBlock { Text = $"Opacity {layer.Opacity:P0}", Width = 75, FontSize = 10, Foreground = System.Windows.Media.Brushes.LightGray, VerticalAlignment = VerticalAlignment.Center });
+                var opacityLabel = new TextBlock
+                {
+                    Text = $"Opacity {layer.Opacity:P0}",
+                    Width = 75,
+                    FontSize = 10,
+                    Foreground = System.Windows.Media.Brushes.LightGray,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
                 var opacity = new Slider { Minimum = 0, Maximum = 1, Value = layer.Opacity };
-                opacity.ValueChanged += (_, args) => { if (args.NewValue != args.OldValue) UpdateLayer(layer.Id, item => item with { Opacity = args.NewValue }, refresh: false); };
-                opacityRow.Children.Add(opacity); stack.Children.Add(opacityRow);
+                opacity.ValueChanged += (_, args) =>
+                {
+                    if (args.NewValue == args.OldValue) return;
+                    var index = _layers.FindIndex(item => item.Id == layer.Id);
+                    if (index < 0) return;
+                    _layers[index] = _layers[index] with { Opacity = args.NewValue };
+                    opacityLabel.Text = $"Opacity {args.NewValue:P0}";
+                    RenderVisibleTiles();
+                };
+                // Persist once after a pointer drag or keyboard adjustment, not on every slider tick.
+                opacity.PreviewMouseLeftButtonUp += async (_, _) => await SaveSettingsAsync();
+                opacity.KeyUp += async (_, _) => await SaveSettingsAsync();
+                opacityRow.Children.Add(opacityLabel);
+                opacityRow.Children.Add(opacity);
+                stack.Children.Add(opacityRow);
             }
             if (!string.IsNullOrWhiteSpace(layer.Attribution)) stack.Children.Add(new TextBlock { Text = layer.Attribution, FontSize = 9, Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
             container.Child = stack; LayerPanel.Children.Add(container);
