@@ -35,7 +35,14 @@ public partial class MainWindow : Window
                 .GroupBy(feature => feature.Frid.ObjectClass).OrderBy(group => group.Key)
                 .Select(group => new EncLayerViewModel(group.Key, $"Object class {group.Key} ({group.Count()})", ChartView))
                 .ToArray();
+            var validation = EncChartValidator.Validate(_chart);
             StatusText.Text = $"{Path.GetFileName(dialog.FileName)} · {_chart.Features.Count} features · {_chart.SpatialObjects.Count} spatial";
+            if (!validation.IsValid || validation.Warnings.Count > 0)
+            {
+                var details = string.Join(Environment.NewLine, validation.Errors.Concat(validation.Warnings));
+                MessageBox.Show(this, details, "ENC validation", MessageBoxButton.OK,
+                    validation.IsValid ? MessageBoxImage.Warning : MessageBoxImage.Error);
+            }
             InspectorPanel.Children.Clear();
             InspectorPanel.Children.Add(new TextBlock { Text = "Chart loaded. Click a feature to inspect it.", TextWrapping = TextWrapping.Wrap });
         }
