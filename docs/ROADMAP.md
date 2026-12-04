@@ -1,14 +1,16 @@
 # Windows development roadmap
 
-## Stage 1 — Foundation (current)
+## Stage 1 — Foundation (completed)
 - Establish the WPF solution and project.
 - Create the initial desktop shell and visual layout.
 - Add repository working rules, architecture notes and a Windows CI build.
 - Acceptance: GitHub Actions restores and builds the WPF project on Windows.
 
-## Stage 2 — Core domain and test foundation
-- Define vessel state, source quality/freshness, units and navigation data contracts.
-- Add unit-test project and deterministic test data.
+## Stage 2 — Core domain and test foundation (implemented; CI verification pending)
+- Add platform-independent core domain project.
+- Define vessel state, data quality/freshness, NMEA sentence envelope and AIS target model.
+- Add geographic coordinate validation and navigation calculations.
+- Add deterministic, dependency-free core checks.
 - No live device connection until the data contracts are reviewed.
 
 ## Stage 3 — NMEA/AIS connectivity
