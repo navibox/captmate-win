@@ -11,4 +11,7 @@
     <Version>0.1.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CaptMate.Core/CaptMate.Core.csproj" />
+  </ItemGroup>
 </Project>
