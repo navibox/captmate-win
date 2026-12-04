@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private Point? _dragOrigin;
     private GeoPosition _dragCenter;
     private bool _closing;
+    private bool _shutdownPrepared;
     private int _renderVersion;
 
     public MainWindow()
@@ -162,23 +163,38 @@ public partial class MainWindow : Window
 
     private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        if (_shutdownPrepared)
+            return;
+
+        e.Cancel = true;
+        if (_closing)
+            return;
+
         _closing = true;
         _diagnosticHistoryTimer?.Stop();
         _renderCancellation?.Cancel();
-        await _nmeaSources.DisposeAsync();
-        if (_recordingWriter is not null)
+        try
         {
-            await _recordingWriter.DisposeAsync();
-            _recordingWriter = null;
+            await _nmeaSources.DisposeAsync();
+            if (_recordingWriter is not null)
+            {
+                await _recordingWriter.DisposeAsync();
+                _recordingWriter = null;
+            }
         }
-        _tileLoader.Dispose();
-        var readers = new HashSet<MbTilesReader>(_layerReaders.Values);
-        if (_mbTilesReader is not null) readers.Add(_mbTilesReader);
-        foreach (var reader in _retiredReaders) readers.Add(reader);
-        foreach (var reader in readers) reader.Dispose();
-        _layerReaders.Clear();
-        _retiredReaders.Clear();
-        _mbTilesReader = null;
+        finally
+        {
+            _tileLoader.Dispose();
+            var readers = new HashSet<MbTilesReader>(_layerReaders.Values);
+            if (_mbTilesReader is not null) readers.Add(_mbTilesReader);
+            foreach (var reader in _retiredReaders) readers.Add(reader);
+            foreach (var reader in readers) reader.Dispose();
+            _layerReaders.Clear();
+            _retiredReaders.Clear();
+            _mbTilesReader = null;
+            _shutdownPrepared = true;
+            Close();
+        }
     }
 
     private void ChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RenderVisibleTiles();
