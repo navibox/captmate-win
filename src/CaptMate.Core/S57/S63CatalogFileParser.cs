@@ -78,6 +78,9 @@ public static class S63CatalogFileParser
             updateApplicationDate = parsedUpdateDate;
         }
 
+        if (updateApplicationDate is { } applied && applied > issueDate)
+            throw new InvalidDataException("CATD-COMT UADT cannot be later than ISDT.");
+
         var normalizedFileName = Path.GetFileName(fileName.Trim());
         var extension = Path.GetExtension(normalizedFileName);
         if (extension.Equals(".000", StringComparison.OrdinalIgnoreCase) && updateApplicationDate is null)
