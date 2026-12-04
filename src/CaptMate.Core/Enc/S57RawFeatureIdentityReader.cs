@@ -24,10 +24,20 @@ public static class S57RawFeatureIdentityReader
         if (!Enum.IsDefined(encoding))
             throw new ArgumentOutOfRangeException(nameof(encoding));
 
+        var identity = DecodeFeatureRecordIdentity(record, encoding);
+        var objectIdentifier = DecodeFoid(GetSingle(record, "FOID"), encoding);
+        return new S57DecodedDataRecord(identity.Fields.Append(objectIdentifier).ToArray());
+    }
+
+    public static S57DecodedDataRecord DecodeFeatureRecordIdentity(
+        S57DataRecord record, S57IdentityEncoding encoding = S57IdentityEncoding.Binary)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (!Enum.IsDefined(encoding))
+            throw new ArgumentOutOfRangeException(nameof(encoding));
         var recordIdentifier = DecodeRecordIdentifier(GetSingle(record, "0001"), encoding);
         var featureIdentifier = DecodeFrid(GetSingle(record, "FRID"), encoding);
-        var objectIdentifier = DecodeFoid(GetSingle(record, "FOID"), encoding);
-        return new S57DecodedDataRecord([recordIdentifier, featureIdentifier, objectIdentifier]);
+        return new S57DecodedDataRecord([recordIdentifier, featureIdentifier]);
     }
 
     private static S57DecodedField DecodeRecordIdentifier(Iso8211Field field, S57IdentityEncoding encoding)
