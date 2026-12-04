@@ -54,6 +54,8 @@
 - [x] Decode ATTF/NATF attribute field occurrences (binary ATTL and terminated ASCII ATVL), preserving empty values and rejecting malformed/duplicate attribute codes.
 - [x] Assemble a typed feature-object model linking 0001, FRID, FOID, ATTF and NATF with record-identity consistency checks.
 - [x] Decode FSPT feature-to-spatial pointers in binary and ASCII forms, with typed orientation/usage/masking indicators and primitive-specific point/no-geometry constraints.
+- [x] Decode binary VRID/VRPT and SG2D/SG3D vector records, preserve signed raw coordinates, and apply explicit DSPM coordinate/sounding multipliers without guessing coordinate units.
+- [ ] Decode ASCII variable-width SG2D/SG3D values, DSPM metadata, complete spatial topology and edge/face geometry reconstruction.
 - [ ] Complete S-57 format-control coverage (remaining binary and variable-width forms), attribute catalogue/domain interpretation, spatial object model, geometry reconstruction and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
