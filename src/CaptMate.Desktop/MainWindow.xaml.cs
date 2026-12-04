@@ -407,7 +407,7 @@ public partial class MainWindow : Window
     {
         await Dispatcher.InvokeAsync(() =>
         {
-            NmeaStatusText.Text = $"{status.State} · {status.Message}";
+            NmeaStatusText.Text = $"{status.State} · {status.Detail}";
         });
     }
 
