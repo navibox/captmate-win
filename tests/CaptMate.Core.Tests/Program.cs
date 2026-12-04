@@ -1927,6 +1927,7 @@ static void TestS57ObjectCatalogueReader()
         bytes.AddRange(Encoding.ASCII.GetBytes(type + definition));
         bytes.Add(0x1F);
         bytes.AddRange(Encoding.ASCII.GetBytes("US"));
+        bytes.AddRange(Encoding.ASCII.GetBytes("definition comment"));
         return bytes.ToArray();
     }
     static byte[] DomainIdentifier(int id, int code, string type, string unit = "", string format = "")
@@ -1937,6 +1938,7 @@ static void TestS57ObjectCatalogueReader()
         bytes.AddRange(Encoding.ASCII.GetBytes(format));
         bytes.Add(0x1F);
         bytes.AddRange(Encoding.ASCII.GetBytes("US"));
+        bytes.AddRange(Encoding.ASCII.GetBytes("domain comment"));
         return bytes.ToArray();
     }
     static byte[] DomainValue(string kind, string value, string description)
