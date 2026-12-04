@@ -1,0 +1,41 @@
+# Windows development roadmap
+
+## Stage 1 — Foundation (current)
+- Establish the WPF solution and project.
+- Create the initial desktop shell and visual layout.
+- Add repository working rules, architecture notes and a Windows CI build.
+- Acceptance: GitHub Actions restores and builds the WPF project on Windows.
+
+## Stage 2 — Core domain and test foundation
+- Define vessel state, source quality/freshness, units and navigation data contracts.
+- Add unit-test project and deterministic test data.
+- No live device connection until the data contracts are reviewed.
+
+## Stage 3 — NMEA/AIS connectivity
+- TCP client, UDP listener and connection lifecycle.
+- NMEA 0183 validation/parsing and AIS decoding.
+- Reconnect behavior, diagnostics and recording/replay.
+
+## Stage 4 — Chart foundation
+- Chart viewport, coordinate/projection services and layer model.
+- Raster tiles and MBTiles.
+- Online tile source configuration and attribution.
+
+## Stage 5 — ENC and chart presentation
+- S-57 ENC data loading and object model.
+- S-52 portrayal rules and safety-related symbol validation.
+- Scale-dependent rendering, decluttering and chart settings.
+
+## Stage 6 — Navigation and AIS UI
+- Own-ship display, AIS targets, vectors, target details and alarms.
+- Route import/planning, waypoint monitoring, ETA and XTE.
+
+## Stage 7 — DOCK and vessel motion
+- Berth/shoreline tools, ROT, lateral motion and prediction.
+- Sensor integrations and data quality presentation.
+
+## Stage 8 — Weather, tides, recording and packaging
+- Weather/current/tide layers and route forecasts.
+- Log recording/replay, settings migration, installer and release checks.
+
+The order may be adjusted after each stage review. Do not treat roadmap entries as implemented features.

@@ -1,0 +1,42 @@
+# CaptMate Windows architecture
+
+## Baseline
+- Runtime/UI: C# on .NET 8, WPF.
+- Desktop project: `src/CaptMate.Desktop`.
+- The Windows application is independent of the Android application and has its own release/build pipeline.
+- Initial implementation uses only the .NET and WPF frameworks. Any additional package needs a clear reason and owner approval.
+
+## Intended layers
+
+```text
+CaptMate.Desktop (WPF views, view models, application composition)
+        |
+        +-- Navigation.Core (vessel state, routes, units, calculations)
+        +-- Data.Nmea (NMEA 0183 parsing, AIS decoding, source lifecycle)
+        +-- Charts.Core (chart model, projections, layers, rendering contracts)
+        +-- Charts.Enc (S-57/S-52 ENC import and presentation)
+        +-- Weather (weather, currents and tides providers)
+        +-- Storage (settings, chart catalogue, routes, recordings)
+```
+
+The first stage creates only the desktop shell. Additional projects are introduced when their first real implementation is ready, rather than creating empty projects prematurely.
+
+## Design principles
+1. Keep parsing and navigation calculations independent of WPF.
+2. Use asynchronous I/O and cancellation for network and serial data sources.
+3. Keep the UI responsive; parsing and chart preparation must not block the dispatcher.
+4. Model data freshness, source identity and validity explicitly.
+5. Keep chart rendering behind a well-defined interface so chart formats and rendering backends can evolve.
+6. Store user settings and imported data in per-user application data, not beside the executable.
+7. Never bundle or display chart data without checking its licence and attribution requirements.
+
+## Android feature migration
+The Android repository is a reference for product behavior and domain rules, not a source tree to copy wholesale. Port features in slices:
+- NMEA/AIS domain models and parsing.
+- Data-source management and reconnect lifecycle.
+- Vessel state and navigation calculations.
+- Chart source abstraction and raster/vector tile rendering.
+- S-57 ENC parsing and S-52 presentation.
+- Routes, DOCK mode, weather/current/tide layers, recording and replay.
+
+Each slice needs independent tests and a review before the next one starts.
