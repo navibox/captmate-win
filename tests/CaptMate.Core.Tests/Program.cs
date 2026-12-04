@@ -1245,7 +1245,7 @@ static void TestS57GeometryBuilder()
         new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 10),
             S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null),
         new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 11),
-            S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null)
+            S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
     ]);
     var lineStore = new S57VectorRecordStore([node1, node2, node3, edge1, edge2]);
     var line = S57FeatureGeometryBuilder.Build(lineFeature, lineStore, multipliers);
