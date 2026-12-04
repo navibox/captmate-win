@@ -31,6 +31,37 @@ public static class NavigationMath
     public static double DistanceNauticalMiles(GeoPosition from, GeoPosition to) =>
         DistanceMeters(from, to) / MetersPerNauticalMile;
 
+    /// <summary>
+    /// Signed cross-track distance from the great-circle leg. Positive values
+    /// indicate a position to starboard of the leg's initial course.
+    /// </summary>
+    public static double CrossTrackErrorNauticalMiles(
+        GeoPosition legStart, GeoPosition legEnd, GeoPosition position)
+    {
+        var legLength = DistanceMeters(legStart, legEnd) / EarthMeanRadiusMeters;
+        if (legLength < 1e-12) return 0;
+        var startToPosition = DistanceMeters(legStart, position) / EarthMeanRadiusMeters;
+        var course = DegreesToRadians(InitialBearingDegrees(legStart, legEnd));
+        var bearingToPosition = DegreesToRadians(InitialBearingDegrees(legStart, position));
+        var angularError = Math.Asin(Math.Clamp(
+            Math.Sin(startToPosition) * Math.Sin(bearingToPosition - course), -1, 1));
+        return angularError * EarthMeanRadiusMeters / MetersPerNauticalMile;
+    }
+
+    public static double AlongTrackDistanceNauticalMiles(
+        GeoPosition legStart, GeoPosition legEnd, GeoPosition position)
+    {
+        var legLength = DistanceMeters(legStart, legEnd) / EarthMeanRadiusMeters;
+        if (legLength < 1e-12) return 0;
+        var startToPosition = DistanceMeters(legStart, position) / EarthMeanRadiusMeters;
+        var course = DegreesToRadians(InitialBearingDegrees(legStart, legEnd));
+        var bearingToPosition = DegreesToRadians(InitialBearingDegrees(legStart, position));
+        var alongTrack = Math.Atan2(
+            Math.Sin(startToPosition) * Math.Cos(bearingToPosition - course),
+            Math.Cos(startToPosition));
+        return alongTrack * EarthMeanRadiusMeters / MetersPerNauticalMile;
+    }
+
     public static double InitialBearingDegrees(GeoPosition from, GeoPosition to)
     {
         var lat1 = DegreesToRadians(from.LatitudeDegrees);
