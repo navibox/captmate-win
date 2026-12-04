@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     private NmeaRecordingWriter? _recordingWriter;
     private bool _replayRunning;
     private RoutePlan? _selectedRoute;
+    private int _activeRouteLegIndex;
     private readonly Dictionary<string, MbTilesReader> _layerReaders = new(StringComparer.Ordinal);
     private readonly List<MbTilesReader> _retiredReaders = new();
     private MbTilesReader? _mbTilesReader;
@@ -645,6 +646,7 @@ public partial class MainWindow : Window
             }
             RefreshAisPanel();
             RenderOwnShipMotionOverlay();
+            RefreshRouteNavigation();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
         });
     }
@@ -693,12 +695,19 @@ public partial class MainWindow : Window
         if (_selectedRoute is null)
         {
             RouteSummaryText.Text = "No route selected.";
+            RouteLegBox.ItemsSource = null;
+            _activeRouteLegIndex = 0;
         }
         else
         {
             RouteSummaryText.Text = $"{_selectedRoute.Waypoints.Count} waypoints · {_selectedRoute.TotalDistanceNauticalMiles:F1} NM planned distance";
+            RouteLegBox.ItemsSource = Enumerable.Range(0, _selectedRoute.LegCount).Select(index =>
+                $"Leg {index + 1}: {_selectedRoute.Waypoints[index].Name} → {_selectedRoute.Waypoints[index + 1].Name}").ToArray();
+            RouteLegBox.SelectedIndex = 0;
+            _activeRouteLegIndex = 0;
         }
         RenderSelectedRouteOverlay();
+        RefreshRouteNavigation();
     }
 
     private async void ExportSelectedRoute_Click(object sender, RoutedEventArgs e)
@@ -727,6 +736,51 @@ public partial class MainWindow : Window
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             ChartMessage.Text = $"GPX export failed: {exception.Message}";
+        }
+    }
+
+    private void RouteLegBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (RouteLegBox.SelectedIndex >= 0)
+        {
+            _activeRouteLegIndex = RouteLegBox.SelectedIndex;
+            RefreshRouteNavigation();
+        }
+    }
+
+    private void RefreshRouteNavigation()
+    {
+        if (_selectedRoute is null)
+        {
+            RouteProgressText.Text = "Route monitoring unavailable · no route selected.";
+            return;
+        }
+
+        var state = _navigationProcessors.Values
+            .Select(item => item.Snapshot)
+            .FirstOrDefault(item => item.HasUsablePosition);
+        if (state is null || !state.HasUsablePosition)
+        {
+            RouteProgressText.Text = "Route monitoring unavailable · own-ship position missing.";
+            return;
+        }
+
+        var position = new GeoPosition(state.LatitudeDegrees!.Value, state.LongitudeDegrees!.Value);
+        try
+        {
+            var result = RouteNavigation.Calculate(_selectedRoute, _activeRouteLegIndex,
+                position, state.SpeedOverGroundKnots, DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(15));
+            RouteProgressText.Text =
+                $"BRG {result.LegBearingTrueDegrees:F1}° · WP {result.DistanceToWaypointNauticalMiles:F1} NM · " +
+                $"XTE {result.CrossTrackErrorNauticalMiles:+0.00;-0.00;0.00} NM · Remaining {result.RemainingRouteDistanceNauticalMiles:F1} NM · " +
+                (result.EstimatedArrivalAt is { } eta
+                    ? $"ETA {eta.ToLocalTime():HH:mm}"
+                    : "ETA unavailable · fresh valid SOG required");
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            RouteProgressText.Text = $"Route monitoring unavailable · {exception.Message}";
         }
     }
 
