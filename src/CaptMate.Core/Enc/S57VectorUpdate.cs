@@ -21,9 +21,9 @@ public sealed record S57CurveCoordinateUpdate(
     string FieldTag, IReadOnlyList<S57Coordinate2D> Coordinates);
 
 /// <summary>
-/// Parses S-57 vector-record updates for the currently supported VRPT,
-/// ATTV, SG2D and SG3D update subset. Curve-coordinate updates are rejected
-/// until their control-point and curve topology semantics are implemented.
+/// Parses S-57 vector-record updates for ATTV, VRPT, SG2D, SG3D, AR2D and
+/// EL2D. CT2D spline-control updates and ASCII curve-coordinate updates are
+/// explicitly rejected rather than interpreted as ordinary coordinates.
 /// </summary>
 public static class S57VectorUpdateReader
 {
