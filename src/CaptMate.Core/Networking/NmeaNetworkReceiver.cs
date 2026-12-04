@@ -64,7 +64,7 @@ public static class NmeaNetworkReceiver
         ValidatePort(port);
 
         if (multicastGroup is not null &&
-            (!multicastGroup.IsIPv4Multicast || multicastGroup.AddressFamily != AddressFamily.InterNetwork))
+            (!IsIpv4Multicast(multicastGroup) || multicastGroup.AddressFamily != AddressFamily.InterNetwork))
             throw new ArgumentException("Only IPv4 multicast groups are supported.", nameof(multicastGroup));
 
         using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
@@ -86,8 +86,8 @@ public static class NmeaNetworkReceiver
             var sender = result.RemoteEndPoint.ToString() ?? "unknown";
             var receivedAt = DateTimeOffset.UtcNow;
             var framer = new NmeaLineFramer();
-            var datagram = buffer.AsSpan(0, result.ReceivedBytes);
-            var lines = framer.Feed(datagram).Concat(framer.CompletePendingLine());
+            var lines = framer.Feed(buffer.AsMemory(0, result.ReceivedBytes).ToArray()).ToList();
+            lines.AddRange(framer.CompletePendingLine());
 
             foreach (var line in lines)
             {
@@ -95,6 +95,12 @@ public static class NmeaNetworkReceiver
                 await onLine(new NmeaReceivedLine(line, sourceId, receivedAt, sender)).ConfigureAwait(false);
             }
         }
+    }
+
+    private static bool IsIpv4Multicast(IPAddress address)
+    {
+        var firstOctet = address.GetAddressBytes()[0];
+        return firstOctet is >= 224 and <= 239;
     }
 
     private static void ValidatePort(int port)
