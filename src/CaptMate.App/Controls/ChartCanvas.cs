@@ -11,7 +11,8 @@ public sealed class ChartCanvas : FrameworkElement
     private Point _dragStart;
     private bool _dragging;
     private double _zoom = 1;
-    private GeoBounds _bounds = new(-180, -85, 180, 85);
+    private double _minX = -20037508.34, _maxX = 20037508.34;
+    private double _minY = -20037508.34, _maxY = 20037508.34;
 
     public static readonly DependencyProperty ChartProperty =
         DependencyProperty.Register(nameof(Chart), typeof(ChartDataset), typeof(ChartCanvas),
@@ -37,7 +38,17 @@ public sealed class ChartCanvas : FrameworkElement
         control._zoom = 1;
         control._pan = new Point();
         if (control.Chart is not null)
-            control._bounds = GeoBounds.FromPoints(control.Chart.SpatialObjects.Values.SelectMany(s => s.Coordinates));
+        {
+            var projected = control.Chart.SpatialObjects.Values.SelectMany(s => s.Coordinates)
+                .Select(CoordinateTransform.ToWebMercator).ToArray();
+            if (projected.Length > 0)
+            {
+                control._minX = projected.Min(p => p.X); control._maxX = projected.Max(p => p.X);
+                control._minY = projected.Min(p => p.Y); control._maxY = projected.Max(p => p.Y);
+                if (Math.Abs(control._maxX - control._minX) < 1) { control._minX -= 500; control._maxX += 500; }
+                if (Math.Abs(control._maxY - control._minY) < 1) { control._minY -= 500; control._maxY += 500; }
+            }
+        }
         control.InvalidateVisual();
     }
 
@@ -61,7 +72,7 @@ public sealed class ChartCanvas : FrameworkElement
             var geometry = new StreamGeometry();
             using (var ctx = geometry.Open())
             {
-                ctx.BeginFigure(screen[0], feature.Frid.Primitive == 3, false);
+                ctx.BeginFigure(screen[0], feature.Frid.Primitive == 3, feature.Frid.Primitive == 3);
                 if (screen.Length > 1) ctx.PolyLineTo(screen.Skip(1).ToArray(), true, true);
             }
             geometry.Freeze();
@@ -87,11 +98,12 @@ public sealed class ChartCanvas : FrameworkElement
     {
         var width = Math.Max(ActualWidth, 1);
         var height = Math.Max(ActualHeight, 1);
-        var spanX = Math.Max(_bounds.MaxLongitude - _bounds.MinLongitude, 0.01);
-        var spanY = Math.Max(_bounds.MaxLatitude - _bounds.MinLatitude, 0.01);
+        var projected = CoordinateTransform.ToWebMercator(coordinate);
+        var spanX = Math.Max(_maxX - _minX, 1);
+        var spanY = Math.Max(_maxY - _minY, 1);
         var scale = Math.Min(width / spanX, height / spanY) * 0.9 * _zoom;
-        var x = (coordinate.Longitude - (_bounds.MinLongitude + _bounds.MaxLongitude) / 2) * scale + width / 2 + _pan.X;
-        var y = -((coordinate.Latitude - (_bounds.MinLatitude + _bounds.MaxLatitude) / 2) * scale) + height / 2 + _pan.Y;
+        var x = (projected.X - (_minX + _maxX) / 2) * scale + width / 2 + _pan.X;
+        var y = -((projected.Y - (_minY + _maxY) / 2) * scale) + height / 2 + _pan.Y;
         return new Point(x, y);
     }
 
