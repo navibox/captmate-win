@@ -1917,23 +1917,39 @@ static void TestS57ObjectCatalogueReader()
     }
     static byte[] Field(string name, string array, string format) =>
         Encoding.ASCII.GetBytes("0100;&   " + name + "\u001F" + array + "\u001F" + format);
-    static byte[] Text(params string[] values)
+    static byte[] Identity(string name, int id) => Encoding.ASCII.GetBytes(name + id.ToString("D10", System.Globalization.CultureInfo.InvariantCulture));
+    static byte[] Definition(int id, string objectOrAttribute, string acronym, int code, string label, string type, string definition)
     {
         var bytes = new List<byte>();
-        for (var i = 0; i < values.Length; i++)
-        {
-            bytes.AddRange(Encoding.ASCII.GetBytes(values[i]));
-            if (i < values.Length - 1) bytes.Add(0x1F);
-        }
+        bytes.AddRange(Encoding.ASCII.GetBytes("ID" + id.ToString("D10") + objectOrAttribute +
+            acronym.PadRight(6) + code.ToString("D5") + label));
+        bytes.Add(0x1F);
+        bytes.AddRange(Encoding.ASCII.GetBytes(type + definition));
+        bytes.Add(0x1F);
+        bytes.AddRange(Encoding.ASCII.GetBytes("IHO"));
         return bytes.ToArray();
     }
-    static byte[] Identity(string name, int id) => Encoding.ASCII.GetBytes(name + id.ToString("D10", System.Globalization.CultureInfo.InvariantCulture));
-    static byte[] Definition(int id, string objectOrAttribute, string acronym, int code, string label, string type, string definition) =>
-        Text("ID", id.ToString("D10"), objectOrAttribute, acronym, code.ToString("D5"), label, type, definition, "IHO", "");
-    static byte[] DomainIdentifier(int id, int code, string type, string unit = "", string format = "") =>
-        Text("IO", id.ToString("D10"), code.ToString("D5"), type, unit, format, "IHO", "");
-    static byte[] DomainValue(string kind, string value, string description) =>
-        Text(kind, value, description, "", "IHO");
+    static byte[] DomainIdentifier(int id, int code, string type, string unit = "", string format = "")
+    {
+        var bytes = new List<byte>();
+        bytes.AddRange(Encoding.ASCII.GetBytes("IO" + id.ToString("D10") + code.ToString("D5") + type + unit));
+        bytes.Add(0x1F);
+        bytes.AddRange(Encoding.ASCII.GetBytes(format));
+        bytes.Add(0x1F);
+        bytes.AddRange(Encoding.ASCII.GetBytes("IHO"));
+        return bytes.ToArray();
+    }
+    static byte[] DomainValue(string kind, string value, string description)
+    {
+        var bytes = new List<byte>();
+        bytes.AddRange(Encoding.ASCII.GetBytes(kind + value));
+        bytes.Add(0x1F);
+        bytes.AddRange(Encoding.ASCII.GetBytes(description));
+        bytes.Add(0x1F);
+        bytes.Add(0x1F);
+        bytes.AddRange(Encoding.ASCII.GetBytes("IHO"));
+        return bytes.ToArray();
+    }
     static byte[] SchemaIdentifier(int id, int objectCode) =>
         Encoding.ASCII.GetBytes("IS" + id.ToString("D10") + objectCode.ToString("D5"));
     static byte[] SchemaAttribute(int code, string group) =>
