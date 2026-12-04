@@ -25,53 +25,79 @@ public static class S57FormatControlDecoder
         if (!string.Equals(field.Tag, definition.Tag, StringComparison.Ordinal))
             throw new ArgumentException("Field tag does not match its DDR definition.", nameof(definition));
 
-        var parser = new FormatParser(definition.FormatControls);
-        var formats = parser.Parse();
-        var values = new List<S57DecodedValue>(formats.Count);
+        var formats = new FormatParser(definition.FormatControls).Parse();
+        var values = new List<S57DecodedValue>();
         var offset = 0;
-        foreach (var format in formats)
+        while (offset < field.Data.Length)
         {
-            if (offset + format.Width > field.Data.Length)
-                throw new Iso8211Exception($"S-57 field '{field.Tag}' is shorter than its declared format controls.");
-            var bytes = field.Data.AsSpan(offset, format.Width);
-            foreach (var value in bytes)
-                if (value < 0x20 || value > 0x7E)
-                    throw new Iso8211Exception($"S-57 field '{field.Tag}' contains non-printable or non-ASCII data.");
-            var raw = Encoding.ASCII.GetString(bytes);
-            offset += format.Width;
-            if (raw.Any(character => character > 0x7F || character < 0x20))
-                throw new Iso8211Exception($"S-57 field '{field.Tag}' contains non-printable or non-ASCII data.");
-            var trimmed = raw.Trim();
-            if (trimmed.Length == 0)
-                throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an empty {format.Code} value.");
-
-            switch (format.Code)
+            var groupStart = offset;
+            foreach (var format in formats)
             {
-                case 'A':
-                    values.Add(new S57DecodedValue(S57DecodedValueKind.Text, raw.TrimEnd()));
-                    break;
-                case 'I':
-                    if (!long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer))
-                        throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an invalid integer value '{trimmed}'.");
-                    values.Add(new S57DecodedValue(S57DecodedValueKind.Integer, integer));
-                    break;
-                case 'R':
-                    if (!decimal.TryParse(trimmed, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                        CultureInfo.InvariantCulture, out var real))
-                        throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an invalid real value '{trimmed}'.");
-                    values.Add(new S57DecodedValue(S57DecodedValueKind.Real, real));
-                    break;
-                default:
-                    throw new Iso8211Exception($"S-57 format code '{format.Code}' is not supported.");
+                if (offset >= field.Data.Length)
+                    throw new Iso8211Exception($"S-57 field '{field.Tag}' ends in the middle of a repeated format group.");
+
+                string raw;
+                if (format.Width is int width)
+                {
+                    if (offset + width > field.Data.Length)
+                        throw new Iso8211Exception($"S-57 field '{field.Tag}' is shorter than its declared format controls.");
+                    var bytes = field.Data.AsSpan(offset, width);
+                    ValidateAscii(field.Tag, bytes);
+                    raw = Encoding.ASCII.GetString(bytes);
+                    offset += width;
+                }
+                else
+                {
+                    var delimiter = Array.IndexOf(field.Data, (byte)0x1F, offset);
+                    var end = delimiter < 0 ? field.Data.Length : delimiter;
+                    if (end == offset)
+                        throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an empty variable-length {format.Code} value.");
+                    var bytes = field.Data.AsSpan(offset, end - offset);
+                    ValidateAscii(field.Tag, bytes);
+                    raw = Encoding.ASCII.GetString(bytes);
+                    offset = delimiter < 0 ? end : delimiter + 1;
+                    if (offset == field.Data.Length && delimiter >= 0)
+                        throw new Iso8211Exception($"S-57 field '{field.Tag}' ends with a unit terminator and an empty final subfield.");
+                }
+
+                var trimmed = raw.Trim();
+                if (trimmed.Length == 0)
+                    throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an empty {format.Code} value.");
+
+                switch (format.Code)
+                {
+                    case 'A':
+                        values.Add(new S57DecodedValue(S57DecodedValueKind.Text, raw.TrimEnd()));
+                        break;
+                    case 'I':
+                        if (!long.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer))
+                            throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an invalid integer value '{trimmed}'.");
+                        values.Add(new S57DecodedValue(S57DecodedValueKind.Integer, integer));
+                        break;
+                    case 'R':
+                        if (!decimal.TryParse(trimmed, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint |
+                            NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var real))
+                            throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an invalid real value '{trimmed}'.");
+                        values.Add(new S57DecodedValue(S57DecodedValueKind.Real, real));
+                        break;
+                    default:
+                        throw new Iso8211Exception($"S-57 format code '{format.Code}' is not supported.");
+                }
             }
+
+            if (offset <= groupStart)
+                throw new Iso8211Exception($"S-57 field '{field.Tag}' format controls did not consume data.");
         }
 
-        if (offset != field.Data.Length)
-            throw new Iso8211Exception($"S-57 field '{field.Tag}' has {field.Data.Length - offset} trailing byte(s) beyond its declared format.");
         return values;
     }
 
-    private sealed record FormatItem(char Code, int Width);
+    private static void ValidateAscii(string tag, ReadOnlySpan<byte> bytes)
+    {
+        foreach (var value in bytes)
+            if (value < 0x20 || value > 0x7E)
+                throw new Iso8211Exception($"S-57 field '{tag}' contains non-printable or non-ASCII data.");
+    }
 
     private sealed class FormatParser
     {
@@ -113,23 +139,35 @@ public static class S57FormatControlDecoder
                 }
                 else
                 {
-                    if (repeat is not null) throw Error("A repetition count must be followed by a parenthesized group");
                     if (_position >= _text.Length) throw Error("Missing format code");
                     var code = char.ToUpperInvariant(_text[_position++]);
                     if (code is not ('A' or 'I' or 'R'))
                         throw Error($"Format code '{code}' is unsupported; only A, I and R are supported");
                     SkipWhitespace();
-                    if (!Consume('(')) throw Error("A fixed-width format code must include a width");
-                    var width = ReadRequiredNumber();
-                    SkipWhitespace();
-                    if (Consume('.'))
+                    int? width = null;
+                    if (Consume('('))
                     {
-                        _ = ReadRequiredNumber(); // Decimal precision is metadata; the encoded value includes its own decimal point.
                         SkipWhitespace();
+                        if (!Consume(')'))
+                        {
+                            width = ReadRequiredNumber();
+                            SkipWhitespace();
+                            if (Consume('.'))
+                            {
+                                _ = ReadRequiredNumber(); // Decimal precision is metadata; encoded real values carry their own decimal point.
+                                SkipWhitespace();
+                            }
+                            if (!Consume(')')) throw Error("Format width is missing ')'");
+                            if (width <= 0) throw Error("Format width must be positive");
+                        }
                     }
-                    if (!Consume(')')) throw Error("Format width is missing ')'");
-                    if (width <= 0) throw Error("Format width must be positive");
-                    AddRepeated([new FormatItem(code, width)], 1);
+                    else if (code != 'R')
+                    {
+                        throw Error("A and I format codes must specify a width; only R may be variable-width");
+                    }
+                    if (width is null && code != 'R')
+                        throw Error("Only real format controls may omit a field width");
+                    AddRepeated([new FormatItem(code, width)], repeat ?? 1);
                 }
 
                 SkipWhitespace();
