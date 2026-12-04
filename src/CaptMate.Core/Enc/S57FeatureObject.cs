@@ -94,6 +94,17 @@ public static class S57AttributeFieldReader
 public static class S57FeatureObjectReader
 {
     public static S57FeatureObject Read(
+        S57DataRecord raw,
+        S57IdentityEncoding identityEncoding = S57IdentityEncoding.Binary,
+        S57AttributeEncoding attributeEncoding = S57AttributeEncoding.Binary,
+        S57PointerEncoding pointerEncoding = S57PointerEncoding.Binary)
+    {
+        ArgumentNullException.ThrowIfNull(raw);
+        var decodedIdentity = S57RawFeatureIdentityReader.Decode(raw, identityEncoding);
+        return Read(decodedIdentity, raw, attributeEncoding, pointerEncoding);
+    }
+
+    public static S57FeatureObject Read(
         S57DecodedDataRecord decoded, S57DataRecord raw,
         S57AttributeEncoding attributeEncoding = S57AttributeEncoding.Binary,
         S57PointerEncoding pointerEncoding = S57PointerEncoding.Binary)
