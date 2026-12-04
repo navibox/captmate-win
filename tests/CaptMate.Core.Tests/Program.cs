@@ -20,6 +20,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 DDR field definition parsing", TestS57DataDescriptiveRecord),
     ("S-57 data-record DDR schema validation", TestS57DataRecord),
     ("S-57 fixed-width ASCII format-control decoding", TestS57FormatControlDecoder),
+    ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -903,6 +904,44 @@ static void TestS57FormatControlDecoder()
     AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5 ")),
         definition with { FormatControls = "(A(*))" }));
+}
+
+static void TestS57FeatureIdentity()
+{
+    static S57DecodedValue Text(string value) => new(S57DecodedValueKind.Text, value);
+    static S57DecodedValue Integer(long value) => new(S57DecodedValueKind.Integer, value);
+
+    var record = new S57DecodedDataRecord(
+    [
+        new S57DecodedField("FRID",
+        [
+            Text("FE"), Integer(1234), Integer(3), Integer(1),
+            Integer(42), Integer(2), Integer(1)
+        ]),
+        new S57DecodedField("FOID",
+        [
+            Integer(123), Integer(987654), Integer(12)
+        ])
+    ]);
+
+    var frid = S57FeatureIdentityReader.ReadFrid(record);
+    Assert(frid == new S57FeatureRecordIdentifier("FE", 1234,
+        S57FeaturePrimitive.Area, 1, 42, 2, S57RecordUpdateInstruction.Insert),
+        "FRID should map record identity, primitive, grouping, object class, version and update instruction.");
+    var foid = S57FeatureIdentityReader.ReadFoid(record);
+    Assert(foid == new S57FeatureObjectIdentifier(123, 987654, 12),
+        "FOID should expose agency, feature ID and subdivision.");
+
+    AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFrid(
+        record with { Fields = [record.Fields[0] with { Values = [Text("FE"), Integer(1)] }] }));
+    AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFrid(
+        record with { Fields = [record.Fields[0] with { Values =
+        [Text("FE"), Integer(1), Integer(9), Integer(1), Integer(42), Integer(1), Integer(1)] }] }));
+    AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFoid(
+        record with { Fields = [record.Fields[1] with { Values =
+        [Integer(100000), Integer(1), Integer(1)] }] }));
+    AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFoid(
+        new S57DecodedDataRecord([record.Fields[0]])));
 }
 
 static void TestGeographicBounds()
