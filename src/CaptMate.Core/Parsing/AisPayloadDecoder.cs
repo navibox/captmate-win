@@ -8,7 +8,7 @@ namespace CaptMate.Core.Parsing;
 /// </summary>
 public static class AisPayloadDecoder
 {
-    private const string SixBitTextTable = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^- !\"#$%&'()*+,-./0123456789:;<=>?";
+    private const string SixBitTextTable = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./0123456789:;<=>?";
 
     public static bool TryDecode(
         AisAssembledMessage message,
