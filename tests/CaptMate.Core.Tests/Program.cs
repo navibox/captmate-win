@@ -882,6 +882,10 @@ static void TestS57FormatControlDecoder()
         decodedRecord.FindFields("FRID").Single().Values.SequenceEqual(decoded),
         "The record decoder should apply DDR formats to each schema-validated field.");
 
+    var identity = S57RecordIdentityReader.Read(decodedRecord);
+    Assert(identity == new S57RecordIdentity("FE", 12),
+        "The decoded 0001 field should expose its record name and numeric ID.");
+
     var repeated = definition with { FormatControls = "(2(A(1),I(2)))" };
     var repeatedValues = S57FormatControlDecoder.Decode(
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("A01B02")), repeated);
