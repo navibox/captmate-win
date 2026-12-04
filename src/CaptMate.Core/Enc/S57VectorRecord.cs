@@ -130,9 +130,10 @@ public sealed record S57VectorRecord(
 }
 
 /// <summary>
-/// Decodes VRID and VRPT in binary or ASCII forms, plus binary or
-/// variable-width ASCII SG2D/SG3D coordinates. Arc/curve fields, spatial
-/// attributes and update application are separate stages.
+/// Decodes VRID and VRPT in binary or ASCII forms, binary and variable-width
+/// ASCII SG2D/SG3D coordinates, and binary ARCC curve definitions with their
+/// AR2D/EL2D/CT2D coordinate data. Curve interpolation and update application
+/// remain separate stages.
 /// </summary>
 public static class S57VectorRecordReader
 {
