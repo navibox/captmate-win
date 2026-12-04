@@ -62,7 +62,28 @@ public static class S57FeatureGeometryBuilder
     public static S57FeatureGeometry Build(
         S57FeatureObject feature,
         S57VectorRecordStore spatialRecords,
-        S57CoordinateMultipliers multipliers)
+        S57CoordinateMultipliers multipliers) =>
+        BuildCore(feature, spatialRecords, multipliers, null, null);
+
+    public static S57FeatureGeometry Build(
+        S57FeatureObject feature,
+        S57VectorRecordStore spatialRecords,
+        S57DataSetParameters dataSetParameters,
+        S57ReferenceEllipsoid referenceEllipsoid)
+    {
+        ArgumentNullException.ThrowIfNull(dataSetParameters);
+        ArgumentNullException.ThrowIfNull(referenceEllipsoid);
+        return BuildCore(feature, spatialRecords,
+            dataSetParameters.CoordinateMultipliers,
+            dataSetParameters.CompilationScale, referenceEllipsoid);
+    }
+
+    private static S57FeatureGeometry BuildCore(
+        S57FeatureObject feature,
+        S57VectorRecordStore spatialRecords,
+        S57CoordinateMultipliers multipliers,
+        long? compilationScale,
+        S57ReferenceEllipsoid? referenceEllipsoid)
     {
         ArgumentNullException.ThrowIfNull(feature);
         ArgumentNullException.ThrowIfNull(spatialRecords);
@@ -74,8 +95,10 @@ public static class S57FeatureGeometryBuilder
         {
             S57FeaturePrimitive.NoGeometry => BuildNoGeometry(feature),
             S57FeaturePrimitive.Point => BuildPoint(feature, spatialRecords, multipliers),
-            S57FeaturePrimitive.Line => BuildLine(feature, spatialRecords, multipliers),
-            S57FeaturePrimitive.Area => BuildArea(feature, spatialRecords, multipliers),
+            S57FeaturePrimitive.Line => BuildLine(feature, spatialRecords, multipliers,
+                compilationScale, referenceEllipsoid),
+            S57FeaturePrimitive.Area => BuildArea(feature, spatialRecords, multipliers,
+                compilationScale, referenceEllipsoid),
             _ => throw new Iso8211Exception("Unsupported S-57 feature geometric primitive.")
         };
     }
@@ -139,7 +162,8 @@ public static class S57FeatureGeometryBuilder
     }
 
     private static S57FeatureGeometry BuildLine(
-        S57FeatureObject feature, S57VectorRecordStore store, S57CoordinateMultipliers multipliers)
+        S57FeatureObject feature, S57VectorRecordStore store, S57CoordinateMultipliers multipliers,
+        long? compilationScale, S57ReferenceEllipsoid? referenceEllipsoid)
     {
         if (feature.SpatialPointers.Count == 0)
             throw new Iso8211Exception("An S-57 line feature must reference at least one edge.");
@@ -149,7 +173,8 @@ public static class S57FeatureGeometryBuilder
             if (featurePointer.Target.RecordNameCode != 130)
                 throw new Iso8211Exception("An S-57 line feature must reference edge records.");
             var edgeCoordinates = BuildEdgeCoordinates(
-                store.Get(featurePointer.Target), store, multipliers);
+                store.Get(featurePointer.Target), store, multipliers,
+                compilationScale, referenceEllipsoid);
             ApplyOrientation(edgeCoordinates, featurePointer.Orientation);
             AppendConnectedPath(coordinates, edgeCoordinates, "line");
         }
@@ -161,7 +186,8 @@ public static class S57FeatureGeometryBuilder
     }
 
     private static S57FeatureGeometry BuildArea(
-        S57FeatureObject feature, S57VectorRecordStore store, S57CoordinateMultipliers multipliers)
+        S57FeatureObject feature, S57VectorRecordStore store, S57CoordinateMultipliers multipliers,
+        long? compilationScale, S57ReferenceEllipsoid? referenceEllipsoid)
     {
         if (feature.SpatialPointers.Count == 0)
             throw new Iso8211Exception("An S-57 area feature must reference at least one edge or face.");
@@ -181,7 +207,8 @@ public static class S57FeatureGeometryBuilder
 
                 var edgePointers = face.Pointers.Select(pointer => new S57FeatureSpatialPointer(
                     pointer.Target, pointer.Orientation, pointer.Usage, pointer.Masking)).ToArray();
-                faceRings.AddRange(BuildEdgeRings(edgePointers, store, multipliers));
+                faceRings.AddRange(BuildEdgeRings(edgePointers, store, multipliers,
+                    compilationScale, referenceEllipsoid));
             }
             rings = faceRings;
         }
@@ -189,7 +216,8 @@ public static class S57FeatureGeometryBuilder
         {
             if (feature.SpatialPointers.Any(pointer => pointer.Target.RecordNameCode != 130))
                 throw new Iso8211Exception("An edge-based S-57 area feature must reference only edge records.");
-            rings = BuildEdgeRings(feature.SpatialPointers, store, multipliers);
+            rings = BuildEdgeRings(feature.SpatialPointers, store, multipliers,
+                compilationScale, referenceEllipsoid);
         }
 
         if (rings.Count == 0 || rings[0].Usage == S57PointerUsage.Interior)
@@ -204,7 +232,9 @@ public static class S57FeatureGeometryBuilder
     private static IReadOnlyList<S57GeometryRing> BuildEdgeRings(
         IReadOnlyList<S57FeatureSpatialPointer> edgePointers,
         S57VectorRecordStore store,
-        S57CoordinateMultipliers multipliers)
+        S57CoordinateMultipliers multipliers,
+        long? compilationScale,
+        S57ReferenceEllipsoid? referenceEllipsoid)
     {
         if (edgePointers.Count == 0)
             throw new Iso8211Exception("An S-57 area boundary must contain edge pointers.");
@@ -224,7 +254,8 @@ public static class S57FeatureGeometryBuilder
                 throw new Iso8211Exception("An S-57 area edge pointer must specify exterior, interior or truncated-exterior usage.");
 
             var edgeCoordinates = BuildEdgeCoordinates(
-                store.Get(featurePointer.Target), store, multipliers);
+                store.Get(featurePointer.Target), store, multipliers,
+                compilationScale, referenceEllipsoid);
             ApplyOrientation(edgeCoordinates, featurePointer.Orientation);
 
             if (current.Count == 0)
@@ -251,14 +282,34 @@ public static class S57FeatureGeometryBuilder
     }
 
     private static List<GeoPosition> BuildEdgeCoordinates(
-        S57VectorRecord edge, S57VectorRecordStore store, S57CoordinateMultipliers multipliers)
+        S57VectorRecord edge, S57VectorRecordStore store, S57CoordinateMultipliers multipliers,
+        long? compilationScale, S57ReferenceEllipsoid? referenceEllipsoid)
     {
-        if (edge.ArcCurves.Count != 0)
-            throw new NotSupportedException("S-57 ARCC definitions are parsed and retained, but curve densification and construction-surface transformation are not yet enabled; refusing to replace them with straight segments.");
         if (edge.Identifier.RecordNameCode != 130 ||
             edge.Coordinates3D.Count != 0 || edge.RealCoordinates3D.Count != 0 ||
             edge.Coordinates2D.Count != 0 && edge.RealCoordinates2D.Count != 0)
             throw new Iso8211Exception("An S-57 boundary must resolve to a 2-D edge vector record with one coordinate encoding.");
+
+        if (edge.ArcCurves.Count != 0)
+        {
+            var curveCoordinates = BuildEllipsoidalCurveCoordinates(
+                edge, multipliers, compilationScale, referenceEllipsoid);
+            if (edge.Pointers.Count == 0)
+                return curveCoordinates;
+            var curveBeginnings = edge.Pointers.Where(pointer =>
+                pointer.Topology == S57TopologyIndicator.BeginningNode).ToArray();
+            var curveEndings = edge.Pointers.Where(pointer =>
+                pointer.Topology == S57TopologyIndicator.EndNode).ToArray();
+            if (curveBeginnings.Length != 1 || curveEndings.Length != 1)
+                throw new Iso8211Exception("A curved S-57 edge must reference exactly one beginning and one end node.");
+            var curvedPath = new List<GeoPosition>
+            {
+                GetConnectedNodePosition(store.Get(curveBeginnings[0].Target), multipliers)
+            };
+            curvedPath.AddRange(curveCoordinates);
+            curvedPath.Add(GetConnectedNodePosition(store.Get(curveEndings[0].Target), multipliers));
+            return curvedPath;
+        }
 
         if (edge.Pointers.Count == 0)
         {
@@ -298,6 +349,48 @@ public static class S57FeatureGeometryBuilder
         }
         coordinates.Add(GetConnectedNodePosition(endNode, multipliers));
         return coordinates;
+    }
+
+    private static List<GeoPosition> BuildEllipsoidalCurveCoordinates(
+        S57VectorRecord edge,
+        S57CoordinateMultipliers multipliers,
+        long? compilationScale,
+        S57ReferenceEllipsoid? referenceEllipsoid)
+    {
+        if (compilationScale is null || referenceEllipsoid is null)
+            throw new NotSupportedException("S-57 ellipsoidal curve geometry requires DSPM compilation scale and an explicit reference ellipsoid.");
+        if (referenceEllipsoid != S57ReferenceEllipsoid.Wgs84)
+            throw new NotSupportedException("GeoPosition output currently requires an explicitly confirmed WGS 84 source datum; transform other datums before geometry construction.");
+        var result = new List<GeoPosition>();
+        foreach (var definition in edge.ArcCurves)
+        {
+            if (definition.Type != S57ArcCurveType.ArcThreePointCentre ||
+                definition.Surface != S57ConstructionSurface.Ellipsoidal)
+                throw new NotSupportedException("Geometry construction currently supports only ellipsoidal three-point circular arcs; planar curves require a projection pipeline.");
+            var paths = S57EllipsoidalArcInterpolator.Interpolate(
+                definition, compilationScale.Value,
+                multipliers.CoordinateMultiplier, referenceEllipsoid);
+            foreach (var path in paths)
+            {
+                var converted = path.Select(point =>
+                    new GeoPosition(point.LatitudeDegrees, point.LongitudeDegrees)).ToArray();
+                if (converted.Length < 2)
+                    throw new Iso8211Exception("An S-57 curve segment must contain at least two interpolated coordinates.");
+                if (result.Count != 0)
+                {
+                    if (result[^1] != converted[0])
+                        throw new Iso8211Exception("Consecutive S-57 curve segments do not share a common endpoint.");
+                    result.AddRange(converted.Skip(1));
+                }
+                else
+                {
+                    result.AddRange(converted);
+                }
+            }
+        }
+        if (result.Count < 2)
+            throw new Iso8211Exception("An S-57 curved edge must contain at least two coordinates.");
+        return result;
     }
 
     private static GeoPosition GetConnectedNodePosition(
