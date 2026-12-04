@@ -32,12 +32,12 @@ public partial class MainWindow : Window
             var selectedCells = EncCellFileSequenceValidator.ValidateAndOrder(dialog.FileNames);
             using (var baseStream = File.OpenRead(selectedCells[0]))
                 _chart = new EncChartReader().Read(baseStream, Path.GetFileName(selectedCells[0]));
-            for (var index = 1; index < selectedCells.Length; index++)
+            for (var index = 1; index < selectedCells.Count; index++)
             {
                 using var updateStream = File.OpenRead(selectedCells[index]);
                 new EncUpdateApplier().Apply(_chart, updateStream);
             }
-            DisplayChart(_chart, Path.GetFileName(selectedCells[0]), selectedCells.Length - 1);
+            DisplayChart(_chart, Path.GetFileName(selectedCells[0]), selectedCells.Count - 1);
         }
         catch (Exception ex)
         {
@@ -171,12 +171,12 @@ public partial class MainWindow : Window
             var baseIsOutOfDate = baseCatalogInfo.Edition < product.BaseEdition ||
                 (baseCatalogInfo.Edition == product.BaseEdition &&
                  baseCatalogInfo.UpdateNumber < product.BaseCellUpdateNumber);
-            if (baseIsOutOfDate && selectedCells.Length > 1)
+            if (baseIsOutOfDate && selectedCells.Count > 1)
                 throw new InvalidDataException("The selected base cell is older than the latest re-issue. Load the current base cell before applying updates.");
 
             var currentEdition = baseCatalogInfo.Edition;
             var currentUpdateNumber = baseCatalogInfo.UpdateNumber;
-            for (var index = 0; index < selectedCells.Length; index++)
+            for (var index = 0; index < selectedCells.Count; index++)
             {
                 var cellPath = selectedCells[index];
                 var fileName = Path.GetFileName(cellPath);
@@ -228,7 +228,7 @@ public partial class MainWindow : Window
             }
             if (!baseIsOutOfDate && product.LatestUpdateNumber is { } newest && currentUpdateNumber > newest)
                 throw new InvalidDataException("PRODUCTS.TXT is older than the selected update cells.");
-            DisplayChart(_chart!, Path.GetFileName(selectedCells[0]) + " · S-63", selectedCells.Length - 1);
+            DisplayChart(_chart!, Path.GetFileName(selectedCells[0]) + " · S-63", selectedCells.Count - 1);
             if (permit.ServiceLevelIndicator == 0)
             {
                 var expiry = DateOnly.ParseExact(permit.ExpiryDate, "yyyyMMdd");
