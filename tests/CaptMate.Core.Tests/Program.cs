@@ -22,6 +22,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 fixed and variable-width ASCII format-control decoding", TestS57FormatControlDecoder),
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
+    ("S-57 FFPT feature relationship decoding", TestS57FeatureFeaturePointers),
     ("S-57 attribute update and delete markers", TestS57AttributeUpdateReader),
     ("S-57 transactional feature update application", TestS57FeatureUpdateTransaction),
     ("S-57 transactional vector update application", TestS57VectorUpdateTransaction),
@@ -1114,6 +1115,83 @@ static void TestS57FeatureObject()
         raw with { Fields = raw.Fields.Append(new Iso8211Field("ATTF", new byte[] { 42 })).ToArray() }));
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
         raw with { Fields = raw.Fields.Where(field => field.Tag != "0001").ToArray() }));
+}
+
+static void TestS57FeatureFeaturePointers()
+{
+    static byte[] BinaryPointer(ushort agency, uint featureId, ushort subdivision,
+        byte relationship, string comment)
+    {
+        var bytes = new List<byte>();
+        var agencyBytes = new byte[2];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(agencyBytes, agency);
+        bytes.AddRange(agencyBytes);
+        var featureBytes = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(featureBytes, featureId);
+        bytes.AddRange(featureBytes);
+        var subdivisionBytes = new byte[2];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(subdivisionBytes, subdivision);
+        bytes.AddRange(subdivisionBytes);
+        bytes.Add(relationship);
+        bytes.AddRange(Encoding.ASCII.GetBytes(comment));
+        return bytes.ToArray();
+    }
+
+    var binary = S57FeatureFeaturePointerReader.Read(
+        new Iso8211Field("FFPT", BinaryPointer(840, 987654, 12, 1, "master")),
+        S57PointerEncoding.Binary);
+    Assert(binary.Target.AgencyCode == "840" &&
+        binary.Target.FeatureId == 987654 &&
+        binary.Target.SubdivisionCode == 12 &&
+        binary.RelationshipCode == 1 && binary.Comment == "master",
+        "Binary FFPT should decode LNAM, relationship code and comment.");
+
+    var ascii = S57FeatureFeaturePointerReader.Read(
+        new Iso8211Field("FFPT", Encoding.ASCII.GetBytes("US000098765400012Mpeer")),
+        S57PointerEncoding.Ascii);
+    Assert(ascii.Target == new S57FeatureObjectIdentifier("US", 987654, 12) &&
+        ascii.RelationshipCode == 1 && ascii.Comment == "peer",
+        "ASCII FFPT should normalize M/S/P relationship indicators and decode LNAM.");
+
+    var collection = new S57FeatureObject(
+        new S57RecordIdentity("FE", 100),
+        new S57FeatureRecordIdentifier("FE", 100, S57FeaturePrimitive.NoGeometry,
+            1, 900, 1, S57RecordUpdateInstruction.Insert),
+        new S57FeatureObjectIdentifier("US", 100, 1),
+        Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureAttribute>(),
+        Array.Empty<S57FeatureSpatialPointer>())
+    {
+        FeaturePointers =
+        [
+            new S57FeatureFeaturePointer(new S57FeatureObjectIdentifier("US", 101, 1), 1, ""),
+            new S57FeatureFeaturePointer(new S57FeatureObjectIdentifier("US", 102, 1), 2, "")
+        ]
+    };
+    S57FeatureRelationshipValidator.Validate(collection);
+    S57FeatureRelationshipValidator.ValidateCollectionFeature(collection);
+    var peers = collection with
+    {
+        FeaturePointers = collection.FeaturePointers
+            .Select(pointer => pointer with { RelationshipCode = 3 }).ToArray()
+    };
+    S57FeatureRelationshipValidator.ValidateCollectionFeature(peers);
+    AssertThrows<Iso8211Exception>(() =>
+        S57FeatureRelationshipValidator.ValidateCollectionFeature(collection with
+        {
+            FeaturePointers =
+            [
+                collection.FeaturePointers[0],
+                collection.FeaturePointers[1] with { RelationshipCode = 3 }
+            ]
+        }));
+    AssertThrows<Iso8211Exception>(() =>
+        S57FeatureRelationshipValidator.Validate(collection with
+        {
+            FeaturePointers =
+            [
+                new S57FeatureFeaturePointer(collection.FeatureIdentifier, 1, "")
+            ]
+        }));
 }
 
 static void TestS57AttributeUpdateReader()
