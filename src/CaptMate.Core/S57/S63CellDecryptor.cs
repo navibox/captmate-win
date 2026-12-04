@@ -20,7 +20,8 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
         hwId.CopyTo(hwId6, 0);
         hwId6[^1] = hwId[0];
 
-        ValidateChecksum(permit, hwId6);
+        if (!ValidateChecksum(permit, hwId6))
+            throw new InvalidDataException("S-63 cell permit checksum is invalid for this hardware ID.");
 
         var key1 = DecryptCellKey(permit.EncryptedCellKey1, hwId6);
         var key2 = DecryptCellKey(permit.EncryptedCellKey2, hwId6);
@@ -42,12 +43,17 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
 
     public static byte[] DecryptCellKey(string encryptedCellKey, string hardwareId)
     {
-        if (encryptedCellKey.Length != 16 || !encryptedCellKey.All(Uri.IsHexDigit))
-            throw new InvalidDataException("Encrypted S-63 cell key must be 16 hexadecimal characters.");
         var hwId = ParseHardwareId(hardwareId);
         var hwId6 = new byte[hwId.Length + 1];
         hwId.CopyTo(hwId6, 0);
         hwId6[^1] = hwId[0];
+        return DecryptCellKey(encryptedCellKey, hwId6);
+    }
+
+    private static byte[] DecryptCellKey(string encryptedCellKey, byte[] hwId6)
+    {
+        if (encryptedCellKey.Length != 16 || !encryptedCellKey.All(Uri.IsHexDigit))
+            throw new InvalidDataException("Encrypted S-63 cell key must be 16 hexadecimal characters.");
         var key = BlowfishEcbCipher.DecryptPadded(Convert.FromHexString(encryptedCellKey), hwId6);
         if (key.Length != 5)
             throw new InvalidDataException("Decrypted S-63 cell key must contain five bytes.");
@@ -63,7 +69,7 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
         return ValidateChecksum(permit, hwId6);
     }
 
-    private static void ValidateChecksum(S63Permit permit, byte[] hwId6)
+    private static bool ValidateChecksum(S63Permit permit, byte[] hwId6)
     {
         var prefix = permit.CellName + permit.ExpiryDate +
                      permit.EncryptedCellKey1 + permit.EncryptedCellKey2;
@@ -80,12 +86,11 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
 
         var expectedBig = BlowfishEcbCipher.EncryptPadded(bigEndian, hwId6);
         var expectedLittle = BlowfishEcbCipher.EncryptPadded(littleEndian, hwId6);
-        if (!CryptographicOperations.FixedTimeEquals(expectedBig, encryptedChecksum) &&
-            !CryptographicOperations.FixedTimeEquals(expectedLittle, encryptedChecksum))
-            throw new InvalidDataException("S-63 cell permit checksum is invalid for this hardware ID.");
+        return CryptographicOperations.FixedTimeEquals(expectedBig, encryptedChecksum) ||
+               CryptographicOperations.FixedTimeEquals(expectedLittle, encryptedChecksum);
     }
 
-    private static byte[] DecryptAndUnzip(byte[] encrypted, byte[] cellKey)
+    private static Stream DecryptAndUnzip(byte[] encrypted, byte[] cellKey)
     {
         var zipBytes = BlowfishEcbCipher.DecryptPadded(encrypted, cellKey);
         using var archiveStream = new MemoryStream(zipBytes);
