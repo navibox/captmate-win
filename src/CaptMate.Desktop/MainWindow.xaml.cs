@@ -470,7 +470,7 @@ public partial class MainWindow : Window
         {
             _navigationProcessors[profile.Id] = new NmeaNavigationProcessor();
             _aisProcessors[profile.Id] = new AisNmeaProcessor();
-            await _nmeaSources.StartAsync(profile, HandleNmeaLineAsync, HandleNmeaStatusAsync);
+            await _nmeaSources.StartAsync(profile, line => HandleNmeaLineAsync(line), HandleNmeaStatusAsync);
             NmeaStatusText.Text = $"Starting {profile.Name}…";
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
