@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using Microsoft.Win32;
 using CaptMate.Core.Charts;
 using CaptMate.Core.Geo;
 
@@ -15,6 +16,7 @@ public partial class MainWindow : Window
 {
     private readonly TileLoader _tileLoader;
     private readonly ChartSettingsStore _settingsStore;
+    private MbTilesReader? _mbTilesReader;
     private CancellationTokenSource? _renderCancellation;
     private TileSourceDefinition? _source;
     private GeoPosition _center = new(0, 0);
@@ -72,12 +74,16 @@ public partial class MainWindow : Window
         _closing = true;
         _renderCancellation?.Cancel();
         _tileLoader.Dispose();
+        _mbTilesReader?.Dispose();
+        _mbTilesReader = null;
     }
 
     private void ChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RenderVisibleTiles();
 
     private async void ApplySource_Click(object sender, RoutedEventArgs e)
     {
+        _mbTilesReader?.Dispose();
+        _mbTilesReader = null;
         var urlTemplate = UrlTemplateBox.Text.Trim();
         var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
             ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
@@ -99,6 +105,52 @@ public partial class MainWindow : Window
         EmptyState.Visibility = Visibility.Collapsed;
         await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
+    }
+
+    private async void OpenMbTiles_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Open offline MBTiles chart",
+            Filter = "MBTiles databases (*.mbtiles)|*.mbtiles|SQLite databases (*.sqlite;*.db)|*.sqlite;*.db|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var candidate = MbTilesReader.Open(dialog.FileName);
+            _mbTilesReader?.Dispose();
+            _mbTilesReader = candidate;
+            _source = null;
+            var metadata = candidate.Metadata;
+            SourceNameBox.Text = metadata.Name;
+            AttributionBox.Text = metadata.Attribution;
+            AttributionText.Text = metadata.Attribution;
+            SourceStatusText.Text = $"Offline MBTiles · {metadata.Name}\n{metadata.Format.ToUpperInvariant()} · {metadata.Scheme} · Zoom {metadata.MinimumZoom}–{metadata.MaximumZoom}\n{dialog.FileName}";
+            ConnectionStatus.Text = "OFFLINE MBTILES OPEN";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+            EmptyState.Visibility = Visibility.Collapsed;
+
+            if (metadata.CenterLatitude is double latitude && metadata.CenterLongitude is double longitude)
+                _center = new GeoPosition(latitude, longitude);
+            if (metadata.CenterZoom is int centerZoom)
+                _zoom = Math.Clamp(centerZoom, metadata.MinimumZoom, metadata.MaximumZoom);
+            else
+                _zoom = Math.Clamp(_zoom, metadata.MinimumZoom, metadata.MaximumZoom);
+
+            UpdateCenterFields();
+            UpdateZoomLabel();
+            await RenderVisibleTilesAsync();
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not open MBTiles: {exception.Message}";
+            ConnectionStatus.Text = "MBTILES OPEN ERROR";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+        }
     }
 
     private async void GoToView_Click(object sender, RoutedEventArgs e)
@@ -219,7 +271,7 @@ public partial class MainWindow : Window
 
     private async Task RenderVisibleTilesAsync()
     {
-        if (_closing || _source is null || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+        if (_closing || (_source is null && _mbTilesReader is null) || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
             return;
 
         _renderCancellation?.Cancel();
@@ -228,7 +280,7 @@ public partial class MainWindow : Window
         var token = _renderCancellation.Token;
         var version = ++_renderVersion;
         var source = _source;
-        var tileSize = source.TileSize;
+        var tileSize = source?.TileSize ?? 256;
         var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
         var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
         var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
@@ -250,10 +302,25 @@ public partial class MainWindow : Window
         }
 
         ChartCanvas.Children.Clear();
-        ChartMessage.Text = $"Loading {requests.Count} visible tiles…";
+        ChartMessage.Text = _mbTilesReader is null
+            ? $"Loading {requests.Count} online tiles…"
+            : $"Reading {requests.Count} offline MBTiles…";
         var tasks = requests.Select(async request =>
         {
-            var result = await _tileLoader.LoadAsync(source, request.Tile, token);
+            if (_mbTilesReader is not null)
+            {
+                var offline = _mbTilesReader.ReadTile(request.Tile);
+                var status = offline.Status switch
+                {
+                    MbTilesTileStatus.Loaded => TileLoadStatus.Downloaded,
+                    MbTilesTileStatus.NotFound => TileLoadStatus.NotFound,
+                    _ => TileLoadStatus.InvalidSource
+                };
+                return (request, new TileLoadResult(status, offline.Content,
+                    offline.ContentType, offline.Attribution, offline.Error));
+            }
+
+            var result = await _tileLoader.LoadAsync(source!, request.Tile, token);
             return (request, result);
         }).ToArray();
 
@@ -299,6 +366,8 @@ public partial class MainWindow : Window
             ChartMessage.Text = failed == 0
                 ? $"Tiles displayed: {loaded} · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
+            if (_mbTilesReader is not null && failed > 0)
+                ChartMessage.Text += " · Offline coverage may be incomplete";
             ConnectionIndicator.Fill = loaded > 0
                 ? System.Windows.Media.Brushes.SeaGreen : System.Windows.Media.Brushes.DarkOrange;
             ConnectionStatus.Text = loaded > 0 ? "CHART TILES LOADED" : "NO TILES AVAILABLE";
