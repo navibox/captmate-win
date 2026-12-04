@@ -1316,7 +1316,7 @@ static void TestS57GeometryBuilder()
 
     AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
         lineFeature, new S57VectorRecordStore([node1, node2, edge1]), multipliers));
-    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+    AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
         Feature(S57FeaturePrimitive.Area, Array.Empty<S57FeatureSpatialPointer>()),
         lineStore, multipliers));
     AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
