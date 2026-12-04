@@ -15,6 +15,8 @@ public sealed class FeatureObjectBuilder
 
     public FeatureObjectBuilder WithFoid(FeatureObjectIdentifier? foid)
     {
+        if (_foid is not null && foid is not null && _foid != foid)
+            throw new InvalidOperationException("A feature object cannot be assigned conflicting FOID values.");
         _foid = foid;
         return this;
     }
