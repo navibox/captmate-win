@@ -21,7 +21,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 data-record DDR schema validation", TestS57DataRecord),
     ("S-57 fixed-width ASCII format-control decoding", TestS57FormatControlDecoder),
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
-    ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
+    ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),\n    ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -993,7 +993,8 @@ static void TestS57FeatureObject()
         new Iso8211Field("FOID", Array.Empty<byte>()),
         new Iso8211Field("ATTF", Attribute(42, "DEPARE")),
         new Iso8211Field("ATTF", Attribute(43, "")),
-        new Iso8211Field("NATF", Attribute(100, "LOCAL-NAME"))
+        new Iso8211Field("NATF", Attribute(100, "LOCAL-NAME")),
+        new Iso8211Field("FSPT", new byte[] { 130, 1, 0, 0, 0, 1, 1, 2 })
     ]);
 
     var feature = S57FeatureObjectReader.Read(decoded, raw);
@@ -1009,6 +1010,8 @@ static void TestS57FeatureObject()
     Assert(feature.NationalAttributes.Single() ==
         new S57FeatureAttribute(S57AttributeSet.National, 100, "LOCAL-NAME"),
         "NATF should remain separate from ordinary feature attributes.");
+    Assert(feature.SpatialPointers.Single().Target == new S57SpatialRecordReference(130, 1),
+        "Feature object assembly should attach FSPT spatial references.");
 
     var asciiAttribute = S57AttributeFieldReader.Read(
         new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\x1F")),
@@ -1022,6 +1025,34 @@ static void TestS57FeatureObject()
         raw with { Fields = raw.Fields.Append(new Iso8211Field("ATTF", new byte[] { 42 })).ToArray() }));
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
         raw with { Fields = raw.Fields.Where(field => field.Tag != "0001").ToArray() }));
+}
+
+static void TestS57SpatialPointers()
+{
+    var binary = new Iso8211Field("FSPT", new byte[]
+    {
+        130, 1, 0, 0, 0, 1, 1, 2
+    });
+    var decoded = S57FeatureSpatialPointerReader.Read(binary);
+    Assert(decoded.Target == new S57SpatialRecordReference(130, 1) &&
+        decoded.Target.RecordName == "VE" &&
+        decoded.Orientation == S57PointerOrientation.Forward &&
+        decoded.Usage == S57PointerUsage.Exterior &&
+        decoded.Masking == S57PointerMasking.Show,
+        "Binary FSPT should decode the target NAME and all three indicators.");
+
+    var ascii = new Iso8211Field("FSPT", Encoding.ASCII.GetBytes("VE0000000001FES"));
+    var asciiDecoded = S57FeatureSpatialPointerReader.Read(ascii, S57PointerEncoding.Ascii);
+    Assert(asciiDecoded == decoded,
+        "ASCII FSPT should decode to the same typed pointer as its binary representation.");
+
+    AssertThrows<Iso8211Exception>(() => S57FeatureSpatialPointerReader.Read(
+        new Iso8211Field("FSPT", new byte[] { 130, 1, 0 })));
+    AssertThrows<Iso8211Exception>(() => S57FeatureSpatialPointerReader.Read(
+        new Iso8211Field("FSPT", new byte[] { 130, 1, 0, 0, 0, 9, 1, 2 })));
+    AssertThrows<Iso8211Exception>(() => S57FeatureSpatialPointerReader.Read(
+        new Iso8211Field("FSPT", Encoding.ASCII.GetBytes("XX0000000001FES")),
+        S57PointerEncoding.Ascii));
 }
 
 static void TestGeographicBounds()
