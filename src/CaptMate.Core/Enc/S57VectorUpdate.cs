@@ -228,8 +228,8 @@ public static class S57VectorUpdateReader
 
 /// <summary>
 /// Applies vector insert/delete/modify operations to a copied collection.
-/// Supports ATTV, VRPT and straight SG2D/SG3D coordinate updates. Curve
-/// coordinate controls and projection transformations remain unsupported.
+/// Supports ATTV, VRPT, SG2D/SG3D and AR2D/EL2D coordinate updates.
+/// CT2D spline-control updates and projection transformations remain unsupported.
 /// </summary>
 public static class S57VectorUpdateTransaction
 {
@@ -443,8 +443,10 @@ public static class S57VectorUpdateTransaction
         }
 
         var control = update.CoordinateControl;
-        if (control.Index > int.MaxValue || control.Count > int.MaxValue)
-            throw new Iso8211Exception("S-57 SGCC index/count exceeds supported limits.");
+        if (control.Index == 0 || control.Count == 0 ||
+            control.Index > int.MaxValue || control.Count > int.MaxValue ||
+            (ulong)control.Index + control.Count - 1 > uint.MaxValue)
+            throw new Iso8211Exception("S-57 SGCC index/count is invalid or exceeds supported limits.");
         var index = (int)control.Index - 1;
         var count = (int)control.Count;
         var replacements = updates.SelectMany(item => item.Coordinates.Select(point =>
