@@ -23,10 +23,11 @@
 - [x] Multi-source connection lifecycle and per-source NMEA diagnostics counters.
 - [x] NMEA recording/replay core with JSONL storage, receive-time playback and cancellation; persistent diagnostic history remains planned.
 
-## Stage 4 — Chart foundation
-- Chart viewport, coordinate/projection services and layer model.
-- Raster tiles and MBTiles.
-- Online tile source configuration and attribution.
+## Stage 4 — Chart foundation (in progress)
+- [x] Chart viewport state, screen-to-position conversion and base chart-layer metadata.
+- [x] Web Mercator projection and XYZ tile addressing (raster/vector tile foundation only; not an ENC geodetic projection).
+- [ ] Raster tile loading and MBTiles support.
+- [ ] Online tile source configuration, URL validation and attribution handling.
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
