@@ -58,7 +58,8 @@ public static class NmeaNetworkReceiver
         string sourceId,
         CancellationToken cancellationToken,
         IPAddress? localAddress = null,
-        IPAddress? multicastGroup = null)
+        IPAddress? multicastGroup = null,
+        Func<IPEndPoint, ValueTask>? onListening = null)
     {
         ArgumentNullException.ThrowIfNull(onLine);
         ValidatePort(port);
@@ -74,6 +75,9 @@ public static class NmeaNetworkReceiver
         if (multicastGroup is not null)
             socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership,
                 new MulticastOption(multicastGroup, localAddress ?? IPAddress.Any));
+
+        if (onListening is not null)
+            await onListening((IPEndPoint)socket.LocalEndPoint!).ConfigureAwait(false);
 
         var buffer = new byte[ReadBufferSize];
         EndPoint remote = new IPEndPoint(IPAddress.Any, 0);
