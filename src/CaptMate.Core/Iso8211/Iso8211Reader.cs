@@ -34,9 +34,7 @@ public sealed class Iso8211Reader
         if (recordLength > _maximumRecordLength || recordLength > source.Length ||
             recordLength < LeaderLength + 1)
             throw new InvalidDataException("ISO 8211 record length is outside the permitted buffer bounds.");
-        if (fieldControlLength < 0 || LeaderLength + fieldControlLength >= baseAddress - 1)
-            throw new InvalidDataException("ISO 8211 field control length is invalid.");
-        if (baseAddress < LeaderLength + fieldControlLength + 1 || baseAddress >= recordLength)
+        if (baseAddress < LeaderLength + 1 || baseAddress >= recordLength)
             throw new InvalidDataException("ISO 8211 base address is invalid.");
         if (source[baseAddress - 1] != FieldTerminator)
             throw new InvalidDataException("ISO 8211 directory terminator is missing.");
@@ -48,7 +46,7 @@ public sealed class Iso8211Reader
         var lengthWidth = ParseWidth(entryMap[1], "field length");
         var positionWidth = ParseWidth(entryMap[2], "field position");
         var entryWidth = checked(tagWidth + lengthWidth + positionWidth);
-        var directoryStart = LeaderLength + fieldControlLength;
+        var directoryStart = LeaderLength;
         var directoryBytes = source.Slice(directoryStart, baseAddress - directoryStart - 1);
         if (directoryBytes.Length % entryWidth != 0)
             throw new InvalidDataException("ISO 8211 directory has a partial entry.");
@@ -145,7 +143,7 @@ public sealed class Iso8211Reader
     {
         var fieldControlLength = ParseNumber(leader.Slice(10, 2), "field control length");
         var baseAddress = ParseNumber(leader.Slice(12, 5), "base address");
-        var directoryStart = LeaderLength + fieldControlLength;
+        var directoryStart = LeaderLength;
         if (directoryStart >= directory.Length || directory[^1] != FieldTerminator)
             throw new InvalidDataException("ISO 8211 extended record directory terminator is missing.");
 
