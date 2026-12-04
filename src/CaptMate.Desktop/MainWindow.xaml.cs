@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly List<ChartLayerSourceSettings> _layerSources = new();
     private readonly List<RoutePlan> _routes = new();
     private readonly NmeaSourceManager _nmeaSources = new();
+    private readonly NmeaConnectionProfileStore _nmeaProfileStore;
     private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
     private readonly Dictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
@@ -55,6 +56,9 @@ public partial class MainWindow : Window
         _settingsStore = new ChartSettingsStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "chart-settings.json"));
+        _nmeaProfileStore = new NmeaConnectionProfileStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "nmea-sources.json"));
         UpdateZoomLabel();
     }
 
@@ -90,6 +94,18 @@ public partial class MainWindow : Window
         else if (loaded.Status is ChartSettingsLoadStatus.Invalid or ChartSettingsLoadStatus.IoError)
         {
             SourceStatusText.Text = $"Saved chart settings could not be loaded: {loaded.Error}";
+        }
+
+        try
+        {
+            _nmeaProfiles.AddRange(await _nmeaProfileStore.LoadAsync());
+            NmeaProfileListBox.ItemsSource = _nmeaProfiles.ToArray();
+            if (_nmeaProfiles.Count > 0)
+                NmeaProfileListBox.SelectedIndex = 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            NmeaStatusText.Text = $"Saved NMEA profiles could not be loaded: {exception.Message}";
         }
 
         EnsureBaseLayer();
@@ -296,7 +312,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AddNmeaProfile_Click(object sender, RoutedEventArgs e)
+    private async void AddNmeaProfile_Click(object sender, RoutedEventArgs e)
     {
         var id = NmeaSourceIdBox.Text.Trim();
         var name = NmeaSourceNameBox.Text.Trim();
@@ -328,7 +344,15 @@ public partial class MainWindow : Window
         NmeaProfileListBox.ItemsSource = null;
         NmeaProfileListBox.ItemsSource = _nmeaProfiles.ToArray();
         NmeaProfileListBox.SelectedItem = profile;
-        NmeaStatusText.Text = $"Added {protocol} profile '{name}'.";
+        try
+        {
+            await _nmeaProfileStore.SaveAsync(_nmeaProfiles);
+            NmeaStatusText.Text = $"Added and saved {protocol} profile '{name}'.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            NmeaStatusText.Text = $"Profile added for this session but could not be saved: {exception.Message}";
+        }
     }
 
     private void NmeaProfileListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
