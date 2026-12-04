@@ -39,7 +39,7 @@ public sealed class NmeaSourceManager : IAsyncDisposable
             var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var session = new SourceSession(profile, linked);
             _sessions.Add(profile.Id, session);
-            session.RunTask = RunSessionAsync(session, onLine, onStatus);
+            session.RunTask = Task.Run(() => RunSessionAsync(session, onLine, onStatus));
         }
         finally
         {
