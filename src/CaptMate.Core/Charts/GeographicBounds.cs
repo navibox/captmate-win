@@ -1,3 +1,5 @@
+using CaptMate.Core.Geo;
+
 namespace CaptMate.Core.Charts;
 
 /// <summary>
@@ -29,7 +31,7 @@ public sealed record GeographicBounds
     public double North { get; }
     public bool CrossesAntimeridian => West > East;
 
-    public bool Contains(Geo.GeoPosition position)
+    public bool Contains(GeoPosition position)
     {
         if (position.LatitudeDegrees < South || position.LatitudeDegrees > North)
             return false;
