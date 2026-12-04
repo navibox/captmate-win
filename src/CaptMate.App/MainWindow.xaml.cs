@@ -118,6 +118,22 @@ public partial class MainWindow : Window
                 fallbackPermits.Length == 1 ? fallbackPermits[0] :
                 throw new InvalidDataException($"No unique permit for {cellName} and Data Server {serial.DataServerId} was found.");
 
+            var catalogDialog = new OpenFileDialog
+            {
+                Title = "Select CATALOG.031 file(s) for DSID and update validation",
+                Filter = "S-57 catalogue (CATALOG.031)|CATALOG.031|All files (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = true
+            };
+            if (catalogDialog.ShowDialog(this) != true) return;
+            var catalogCells = new Dictionary<string, S63CatalogCellInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (var catalogPath in catalogDialog.FileNames)
+            {
+                using var catalogStream = File.OpenRead(catalogPath);
+                foreach (var pair in S63CatalogFileParser.Parse(catalogStream))
+                    catalogCells[pair.Key] = pair.Value;
+            }
+
             var certificateDialog = new OpenFileDialog
             {
                 Title = "Select independently installed IHO.CRT",
@@ -143,14 +159,28 @@ public partial class MainWindow : Window
                 new S63CellDecryptor(),
                 new S63SignatureVerifier(File.ReadAllBytes(certificateDialog.FileName)));
             _chart = null;
+            var currentUpdateNumber = product.BaseCellUpdateNumber;
             for (var index = 0; index < selectedCells.Length; index++)
             {
                 var cellPath = selectedCells[index];
+                var fileName = Path.GetFileName(cellPath);
                 var extension = Path.GetExtension(cellPath);
                 var isUpdate = !string.Equals(extension, ".000", StringComparison.OrdinalIgnoreCase);
-                var issueDate = isUpdate
-                    ? product.LatestUpdateIssueDate ?? throw new InvalidDataException("PRODUCTS.TXT has no issue date for updates.")
-                    : product.BaseIssueDate;
+                if (!catalogCells.TryGetValue(fileName, out var catalogInfo))
+                    throw new InvalidDataException($"CATALOG.031 does not contain the DSID record for {fileName}.");
+                if (catalogInfo.Edition != product.BaseEdition)
+                    throw new InvalidDataException($"CATALOG.031 edition for {fileName} does not match PRODUCTS.TXT.");
+                if (isUpdate)
+                {
+                    if (!ushort.TryParse(extension.AsSpan(1), out var updateNumber) ||
+                        catalogInfo.UpdateNumber != updateNumber ||
+                        updateNumber != currentUpdateNumber + 1)
+                        throw new InvalidDataException($"ENC update {fileName} is not the next sequential update.");
+                }
+                else if (catalogInfo.UpdateNumber != product.BaseCellUpdateNumber)
+                {
+                    throw new InvalidDataException("Base cell DSID update number does not match PRODUCTS.TXT re-issue metadata.");
+                }
 
                 var signatureName = S63SignatureFileName.FromCellFileName(cellPath);
                 var signaturePath = Path.Combine(Path.GetDirectoryName(cellPath)!, signatureName);
@@ -170,13 +200,17 @@ public partial class MainWindow : Window
                 using var encryptedCell = File.OpenRead(cellPath);
                 using var signatureFile = File.OpenRead(signaturePath);
                 var loadedCell = loader.Load(encryptedCell, signatureFile, permit, hardwareId,
-                    cellName, issueDate, _chart?.DisplayParameters, isUpdate, serial.DataServerId);
+                    cellName, catalogInfo, _chart?.DisplayParameters, isUpdate, serial.DataServerId);
                 if (_chart is null)
                     _chart = loadedCell;
                 else
                     new EncUpdateApplier().Apply(_chart, loadedCell);
+                if (isUpdate)
+                    currentUpdateNumber = catalogInfo.UpdateNumber;
             }
 
+            if (product.LatestUpdateNumber is { } latestUpdate && currentUpdateNumber < latestUpdate)
+                _chart!.AddSecurityWarning($"SSE 27 — ENC {cellName} is not up to date. Missing update(s) through {latestUpdate}; it MUST NOT be used for Primary NAVIGATION.");
             DisplayChart(_chart!, Path.GetFileName(selectedCells[0]) + " · S-63", selectedCells.Length - 1);
             if (permit.ServiceLevelIndicator == 0)
             {
