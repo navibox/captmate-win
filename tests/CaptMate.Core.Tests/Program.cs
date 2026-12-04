@@ -230,6 +230,7 @@ var tests = new (string Name, Action Run)[]
         TestTcpReconnectAsync().GetAwaiter().GetResult()),
     ("UDP receiver loopback integration", () =>
         TestUdpReceiverAsync().GetAwaiter().GetResult()),
+    ("NMEA connection profile persistence", () => TestNmeaProfileStoreAsync().GetAwaiter().GetResult()),
     ("Multiple NMEA source lifecycle", () =>
         TestMultipleNmeaSourcesAsync().GetAwaiter().GetResult()),
     ("Vessel position availability", () =>
@@ -1300,6 +1301,39 @@ static async Task TestUdpReceiverAsync()
     await AssertCanceledAsync(receiver);
 }
 
+
+static async Task TestNmeaProfileStoreAsync()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "CaptMateNmeaProfiles", Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(directory, "sources.json");
+    try
+    {
+        var store = new NmeaConnectionProfileStore(path);
+        var profiles = new[]
+        {
+            new NmeaConnectionProfile("gps-tcp", "GPS TCP", NmeaTransportProtocol.TcpClient,
+                10110, Host: "192.168.1.10"),
+            new NmeaConnectionProfile("ais-udp", "AIS UDP", NmeaTransportProtocol.UdpListener,
+                10111, LocalAddress: "0.0.0.0", AutoReconnect: false)
+        };
+        await store.SaveAsync(profiles);
+        var loaded = await store.LoadAsync();
+        Assert(loaded.Count == 2 && loaded[0].Id == "gps-tcp" &&
+            loaded[1].Protocol == NmeaTransportProtocol.UdpListener,
+            "NMEA TCP/UDP profile configuration should round-trip.");
+
+        await AssertThrowsAsync<ArgumentException>(() => store.SaveAsync(
+            [profiles[0], profiles[0] with { Name = "Duplicate ID" }]));
+        await File.WriteAllTextAsync(path, "{invalid json");
+        await AssertThrowsAsync<InvalidDataException>(() => store.LoadAsync());
+        var missing = await new NmeaConnectionProfileStore(Path.Combine(directory, "missing.json")).LoadAsync();
+        Assert(missing.Count == 0, "A missing NMEA profile file should load as an empty list.");
+    }
+    finally
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+    }
+}
 
 static async Task TestMultipleNmeaSourcesAsync()
 {
