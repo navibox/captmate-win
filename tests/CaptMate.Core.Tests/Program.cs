@@ -1946,6 +1946,7 @@ static void TestS57ObjectCatalogueReader()
         bytes.Add(0x1F);
         bytes.AddRange(Encoding.ASCII.GetBytes(description));
         bytes.Add(0x1F);
+        bytes.AddRange(Encoding.ASCII.GetBytes(description + " domain definition"));
         bytes.Add(0x1F);
         bytes.AddRange(Encoding.ASCII.GetBytes("US"));
         return bytes.ToArray();
