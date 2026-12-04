@@ -107,6 +107,28 @@
                         <ListBox x:Name="RouteListBox" DisplayMemberPath="Name" SelectionChanged="RouteListBox_SelectionChanged" MinHeight="72" MaxHeight="150" Margin="0,8,0,6"/>
                         <TextBlock x:Name="RouteSummaryText" Text="No route selected." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <Button Content="Export selected route…" Click="ExportSelectedRoute_Click" Padding="8"/>
+                        <TextBlock Text="NMEA / AIS DATA" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Transport" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="NmeaTransportBox" SelectedIndex="0" Padding="6" Margin="0,0,0,8">
+                            <ComboBoxItem Content="TCP client" Tag="TcpClient"/>
+                            <ComboBoxItem Content="UDP listener" Tag="UdpListener"/>
+                        </ComboBox>
+                        <TextBlock Text="Source ID / display name" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="NmeaSourceIdBox" Text="nmea-1" Padding="6" Margin="0,0,0,6"/>
+                        <TextBox x:Name="NmeaSourceNameBox" Text="NMEA source 1" Padding="6" Margin="0,0,0,8"/>
+                        <TextBlock Text="TCP host (UDP listens on all interfaces)" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="NmeaHostBox" Text="127.0.0.1" Padding="6" Margin="0,0,0,6"/>
+                        <TextBlock Text="Port" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="NmeaPortBox" Text="10110" Padding="6" Margin="0,0,0,8"/>
+                        <Button Content="Add source profile" Click="AddNmeaProfile_Click" Padding="7"/>
+                        <ListBox x:Name="NmeaProfileListBox" DisplayMemberPath="Name" SelectionChanged="NmeaProfileListBox_SelectionChanged" MinHeight="60" MaxHeight="110" Margin="0,8,0,6"/>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button Content="Start selected" Click="StartNmeaSource_Click" Padding="7" Margin="0,0,6,0"/>
+                            <Button Content="Stop selected" Click="StopNmeaSource_Click" Padding="7"/>
+                        </DockPanel>
+                        <TextBlock x:Name="NmeaStatusText" Text="No NMEA sources configured." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="OwnShipDataText" Text="Own ship: no valid position." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="LatitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>
