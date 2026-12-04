@@ -122,7 +122,10 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
         if (string.IsNullOrWhiteSpace(hardwareId) || hardwareId.Length != 10 ||
             !hardwareId.All(Uri.IsHexDigit))
             throw new InvalidDataException("S-63 hardware ID must be a ten-character hexadecimal representation of five bytes.");
-        return Convert.FromHexString(hardwareId);
+        var bytes = Convert.FromHexString(hardwareId);
+        if (bytes.Any(value => !Uri.IsHexDigit((char)value)))
+            throw new InvalidDataException("S-63 HW_ID must be five ASCII hexadecimal characters.");
+        return bytes;
     }
 
     private static class Crc32

@@ -27,14 +27,14 @@ NO4D061320000830BEB9BFE3C7C6CE68B16411FD09F96982795C77B204F54D48,0,,PM,Test perm
     public void ValidatePermit_AcceptsMatchingUnexpiredPermit()
     {
         var permit = new S63Permit("GB123456", "20991231");
-        Assert.True(S63CellValidator.ValidatePermit(permit, "GB123456", new DateOnly(2026, 1, 1)).IsValid);
+        Assert.True(S63CellValidator.ValidatePermit(permit, "GB123456").IsValid);
     }
 
     [Fact]
     public void ValidatePermit_RejectsDataServerMismatch()
     {
         var permit = new S63Permit("GB123456", "20991231", ServiceLevelIndicator: 0, DataServerId: "PM");
-        var result = S63CellValidator.ValidatePermit(permit, "GB123456", new DateOnly(2026, 1, 1), "PR");
+        var result = S63CellValidator.ValidatePermit(permit, "GB123456", "PR");
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, error => error.Contains("Data Server ID"));
     }
@@ -43,7 +43,7 @@ NO4D061320000830BEB9BFE3C7C6CE68B16411FD09F96982795C77B204F54D48,0,,PM,Test perm
     public void ValidatePermit_RejectsCellMismatchAndExpiredPermit()
     {
         var permit = new S63Permit("GB123456", "20200101");
-        var result = S63CellValidator.ValidatePermit(permit, "US123456", new DateOnly(2026, 1, 1));
+        var result = S63CellValidator.ValidatePermit(permit, "US123456");
         Assert.False(result.IsValid);
         Assert.Collection(result.Errors, _ => { }, _ => { });
     }

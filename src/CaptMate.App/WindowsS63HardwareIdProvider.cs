@@ -33,11 +33,13 @@ public sealed class WindowsS63HardwareIdProvider : IS63HardwareIdProvider
             try
             {
                 if (output.Length != 5)
-                    throw new InvalidDataException("OEM-provisioned S-63 HW_ID must contain exactly five bytes.");
+                    throw new InvalidDataException("OEM-provisioned S-63 HW_ID must contain exactly five ASCII hexadecimal characters.");
                 var hardwareId = new byte[output.Length];
                 try
                 {
                     Marshal.Copy(output.Data, hardwareId, 0, output.Length);
+                    if (hardwareId.Any(value => !Uri.IsHexDigit((char)value)))
+                        throw new InvalidDataException("OEM-provisioned S-63 HW_ID contains non-hexadecimal characters.");
                     return Convert.ToHexString(hardwareId);
                 }
                 finally

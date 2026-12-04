@@ -60,7 +60,7 @@ public sealed class S63ChartLoader(IS63CellDecryptor decryptor, IS63SignatureVer
             throw new InvalidDataException("CATALOG.031 cell name does not match the encrypted ENC cell.");
         if (catalogInfo.IsCancelled)
             throw new InvalidDataException($"ENC cell '{expectedCellName}' has been cancelled in CATALOG.031.");
-        var validation = S63CellValidator.ValidatePermit(permit, expectedCellName, catalogInfo.IssueDate, expectedDataServerId);
+        var validation = S63CellValidator.ValidatePermit(permit, expectedCellName, expectedDataServerId);
         if (!validation.IsValid)
             throw new InvalidDataException(string.Join(Environment.NewLine, validation.Errors));
 
@@ -82,17 +82,18 @@ public sealed class S63ChartLoader(IS63CellDecryptor decryptor, IS63SignatureVer
             if (!chartValidation.IsValid)
                 throw new InvalidDataException(string.Join(Environment.NewLine, chartValidation.Errors));
         }
-        if (!isUpdate && permit.ServiceLevelIndicator == 0)
+        if (!isUpdate)
         {
             var expiry = DateOnly.ParseExact(permit.ExpiryDate, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
             var daysRemaining = expiry.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
             if (daysRemaining < 0)
             {
-                chart.AddSecurityWarning("SSE 15 — Subscription service has expired. Contact the data supplier to renew the licence.");
-                chart.AddSecurityWarning("SSE 25 — The ENC permit has expired. This cell may be out of date and MUST NOT be used for NAVIGATION.");
+                if (permit.ServiceLevelIndicator == 0)
+                    chart.AddSecurityWarning("SSE 15 — Subscription service has expired. Contact the data supplier to renew the licence.");
+                chart.AddSecurityWarning($"SSE 25 — The permit for ENC {expectedCellName} has expired. This cell may be out of date and MUST NOT be used for Primary NAVIGATION.");
             }
-            else if (daysRemaining <= 30)
-                chart.AddSecurityWarning($"SSE 20 — The ENC subscription expires in {daysRemaining} day(s). Contact the data supplier to renew it.");
+            else if (permit.ServiceLevelIndicator == 0 && daysRemaining <= 30)
+                chart.AddSecurityWarning($"SSE 20 — Subscription service will expire in {daysRemaining} day(s). Contact the data supplier to renew the licence.");
         }
         return chart;
     }
