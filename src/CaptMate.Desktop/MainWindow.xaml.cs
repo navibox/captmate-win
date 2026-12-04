@@ -175,10 +175,13 @@ public partial class MainWindow : Window
         _renderCancellation?.Cancel();
         try
         {
-            await _nmeaSources.DisposeAsync();
+            try { await _nmeaSources.DisposeAsync(); }
+            catch (Exception exception) { NmeaStatusText.Text = $"NMEA shutdown warning: {exception.Message}"; }
+
             if (_recordingWriter is not null)
             {
-                await _recordingWriter.DisposeAsync();
+                try { await _recordingWriter.DisposeAsync(); }
+                catch (Exception exception) { RecordingStatusText.Text = $"Recording shutdown warning: {exception.Message}"; }
                 _recordingWriter = null;
             }
         }
