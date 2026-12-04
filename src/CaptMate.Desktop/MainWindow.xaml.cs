@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 {
     private readonly TileLoader _tileLoader;
     private readonly ChartSettingsStore _settingsStore;
+    private readonly List<ChartLayer> _layers = new();
     private MbTilesReader? _mbTilesReader;
     private string? _offlineMbTilesPath;
     private CancellationTokenSource? _renderCancellation;
@@ -47,6 +48,7 @@ public partial class MainWindow : Window
             _center = loaded.Settings.Center;
             _zoom = loaded.Settings.Zoom;
             _source = loaded.Settings.TileSource;
+            _layers.AddRange(loaded.Settings.Layers);
             UpdateCenterFields();
             UpdateZoomLabel();
             if (!string.IsNullOrWhiteSpace(loaded.Settings.OfflineMbTilesPath))
@@ -71,6 +73,8 @@ public partial class MainWindow : Window
             SourceStatusText.Text = $"Saved chart settings could not be loaded: {loaded.Error}";
         }
 
+        EnsureBaseLayer();
+        RefreshLayerPanel();
         await RenderVisibleTilesAsync();
     }
 
@@ -104,6 +108,8 @@ public partial class MainWindow : Window
         _mbTilesReader = null;
         _source = candidate;
         _offlineMbTilesPath = null;
+        EnsureBaseLayer(candidate.Name, candidate.Attribution);
+        RefreshLayerPanel();
         _zoom = GetZoomRange().Clamp(_zoom);
         UpdateZoomLabel();
         ConnectionStatus.Text = "CHART SOURCE CONFIGURED";
@@ -140,6 +146,8 @@ public partial class MainWindow : Window
             _source = null;
             _offlineMbTilesPath = Path.GetFullPath(dialog.FileName);
             _mbTilesReader = candidate;
+            EnsureBaseLayer(metadata.Name, metadata.Attribution);
+            RefreshLayerPanel();
             _zoom = GetZoomRange().Clamp(_zoom);
             SourceNameBox.Text = metadata.Name;
             AttributionBox.Text = metadata.Attribution;
@@ -292,6 +300,8 @@ public partial class MainWindow : Window
             _mbTilesReader?.Dispose();
             _mbTilesReader = candidate;
             _offlineMbTilesPath = fullPath;
+            EnsureBaseLayer(candidate.Metadata.Name, candidate.Metadata.Attribution);
+            RefreshLayerPanel();
             var metadata = candidate.Metadata;
             SourceNameBox.Text = metadata.Name;
             AttributionBox.Text = metadata.Attribution;
@@ -331,6 +341,67 @@ public partial class MainWindow : Window
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
     }
 
+    private void EnsureBaseLayer(string? name = null, string? attribution = null)
+    {
+        var existingIndex = _layers.FindIndex(layer => layer.Id == "base-raster");
+        var current = existingIndex >= 0 ? _layers[existingIndex] : null;
+        var replacement = new ChartLayer("base-raster", name ?? current?.Name ?? "Raster base",
+            ChartLayerKind.RasterTiles, current?.IsVisible ?? true, current?.Opacity ?? 1.0,
+            current?.ZIndex ?? 0, attribution ?? current?.Attribution);
+        if (existingIndex >= 0) _layers[existingIndex] = replacement;
+        else _layers.Add(replacement);
+    }
+
+    private void RefreshLayerPanel()
+    {
+        LayerPanel.Children.Clear();
+        foreach (var layer in _layers.OrderBy(item => item.ZIndex).ThenBy(item => item.Id, StringComparer.Ordinal))
+        {
+            var container = new Border { BorderBrush = System.Windows.Media.Brushes.Gray, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 7, 0, 7), Margin = new Thickness(0, 0, 0, 3) };
+            var stack = new StackPanel();
+            var header = new DockPanel();
+            var visibility = new CheckBox { Content = layer.Name, IsChecked = layer.IsVisible, Foreground = System.Windows.Media.Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{layer.Kind} · Z {layer.ZIndex}" };
+            visibility.Checked += (_, _) => UpdateLayer(layer.Id, item => item with { IsVisible = true });
+            visibility.Unchecked += (_, _) => UpdateLayer(layer.Id, item => item with { IsVisible = false });
+            header.Children.Add(visibility);
+            var moveUp = new Button { Content = "↑", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0) };
+            var moveDown = new Button { Content = "↓", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0) };
+            moveUp.Click += (_, _) => MoveLayer(layer.Id, -1);
+            moveDown.Click += (_, _) => MoveLayer(layer.Id, 1);
+            DockPanel.SetDock(moveDown, Dock.Right); DockPanel.SetDock(moveUp, Dock.Right);
+            header.Children.Add(moveDown); header.Children.Add(moveUp); stack.Children.Add(header);
+            if (layer.Kind == ChartLayerKind.RasterTiles)
+            {
+                var opacityRow = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
+                opacityRow.Children.Add(new TextBlock { Text = $"Opacity {layer.Opacity:P0}", Width = 75, FontSize = 10, Foreground = System.Windows.Media.Brushes.LightGray, VerticalAlignment = VerticalAlignment.Center });
+                var opacity = new Slider { Minimum = 0, Maximum = 1, Value = layer.Opacity };
+                opacity.ValueChanged += (_, args) => { if (args.NewValue != args.OldValue) UpdateLayer(layer.Id, item => item with { Opacity = args.NewValue }, refresh: false); };
+                opacityRow.Children.Add(opacity); stack.Children.Add(opacityRow);
+            }
+            if (!string.IsNullOrWhiteSpace(layer.Attribution)) stack.Children.Add(new TextBlock { Text = layer.Attribution, FontSize = 9, Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
+            container.Child = stack; LayerPanel.Children.Add(container);
+        }
+        if (_layers.Count == 0) LayerPanel.Children.Add(new TextBlock { Text = "No chart layers configured.", FontSize = 10, Foreground = System.Windows.Media.Brushes.Gray });
+    }
+
+    private void UpdateLayer(string id, Func<ChartLayer, ChartLayer> update, bool refresh = true)
+    {
+        var index = _layers.FindIndex(layer => layer.Id == id);
+        if (index < 0) return;
+        _layers[index] = update(_layers[index]);
+        if (refresh) RefreshLayerPanel();
+        _ = SaveSettingsAsync(); RenderVisibleTiles();
+    }
+
+    private void MoveLayer(string id, int direction)
+    {
+        var ordered = _layers.OrderBy(layer => layer.ZIndex).ThenBy(layer => layer.Id, StringComparer.Ordinal).ToList();
+        var index = ordered.FindIndex(layer => layer.Id == id); var target = index + direction;
+        if (index < 0 || target < 0 || target >= ordered.Count) return;
+        (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
+        for (var i = 0; i < ordered.Count; i++) { var originalIndex = _layers.FindIndex(layer => layer.Id == ordered[i].Id); _layers[originalIndex] = ordered[i] with { ZIndex = i }; }
+        RefreshLayerPanel(); _ = SaveSettingsAsync();
+    }
     private async Task SaveSettingsAsync()
     {
         try
@@ -339,6 +410,7 @@ public partial class MainWindow : Window
             {
                 TileSource = _source,
                 OfflineMbTilesPath = _offlineMbTilesPath,
+                Layers = _layers.OrderBy(layer => layer.ZIndex).ToArray(),
                 Center = _center,
                 Zoom = _zoom
             });
@@ -360,6 +432,14 @@ public partial class MainWindow : Window
         var token = _renderCancellation.Token;
         var version = ++_renderVersion;
         var source = _source;
+        var baseLayer = _layers.FirstOrDefault(layer => layer.Kind == ChartLayerKind.RasterTiles);
+        if (baseLayer is { IsVisible: false } || baseLayer is { Opacity: <= 0 })
+        {
+            ChartCanvas.Children.Clear();
+            ChartMessage.Text = "Raster base layer is hidden.";
+            return;
+        }
+        var layerOpacity = baseLayer?.Opacity ?? 1.0;
         var tileSize = source?.TileSize ?? 256;
         var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
         var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
@@ -431,7 +511,7 @@ public partial class MainWindow : Window
                     var image = new Image
                     {
                         Source = bitmap, Width = tileSize, Height = tileSize,
-                        Stretch = System.Windows.Media.Stretch.Fill, SnapsToDevicePixels = true
+                        Stretch = System.Windows.Media.Stretch.Fill, SnapsToDevicePixels = true, Opacity = layerOpacity
                     };
                     Canvas.SetLeft(image, item.request.Left);
                     Canvas.SetTop(image, item.request.Top);
