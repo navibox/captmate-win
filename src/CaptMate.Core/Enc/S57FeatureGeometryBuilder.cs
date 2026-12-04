@@ -6,6 +6,7 @@ public enum S57FeatureGeometryKind
 {
     None,
     Point,
+    MultiPoint,
     LineString,
     Polygon
 }
@@ -100,14 +101,16 @@ public static class S57FeatureGeometryBuilder
             return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
                 [node.Coordinates2D[0].ToGeographicPosition(multipliers)],
                 Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
-        if (node.Coordinates3D.Count == 1 && node.Coordinates2D.Count == 0)
+        if (node.Coordinates3D.Count > 0 && node.Coordinates2D.Count == 0)
         {
-            var scaled = node.Coordinates3D[0].Scale(multipliers);
-            return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
-                [new GeoPosition(scaled.Y, scaled.X)], [scaled.ThirdCoordinate],
+            var scaled = node.Coordinates3D.Select(coordinate => coordinate.Scale(multipliers)).ToArray();
+            var positions = scaled.Select(coordinate => new GeoPosition(coordinate.Y, coordinate.X)).ToArray();
+            return new S57FeatureGeometry(
+                positions.Length == 1 ? S57FeatureGeometryKind.Point : S57FeatureGeometryKind.MultiPoint,
+                positions, scaled.Select(coordinate => coordinate.ThirdCoordinate).ToArray(),
                 Array.Empty<S57GeometryRing>());
         }
-        throw new Iso8211Exception("A point feature node must contain exactly one SG2D or SG3D coordinate.");
+        throw new Iso8211Exception("A point feature node must contain one SG2D coordinate or one or more SG3D sounding coordinates.");
     }
 
     private static S57FeatureGeometry BuildLine(
