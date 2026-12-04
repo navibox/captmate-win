@@ -23,6 +23,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
+    ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
     ("S-57 DSPM coordinate multiplier decoding", TestS57DataSetParameters),
@@ -1181,6 +1182,94 @@ static void TestS57AttributeCatalogue()
     AssertThrows<ArgumentException>(() => new S57AttributeCatalogue(
         [new S57ObjectClassDefinition(1, "BAD", [new S57ObjectClassAttributeReference(S57AttributeSet.Feature, 9)])],
         Array.Empty<S57AttributeDefinition>()));
+}
+
+static void TestS57ExchangeSetReader()
+{
+    static byte[] BuildRecord(char level, char identifier, int fieldControlLength,
+        params (string Tag, byte[] Data)[] fields)
+    {
+        const int tagWidth = 4, lengthWidth = 3, positionWidth = 4;
+        var directory = new List<byte>();
+        var payload = new List<byte>();
+        var position = 0;
+        foreach (var field in fields)
+        {
+            var length = field.Data.Length + 1;
+            directory.AddRange(Encoding.ASCII.GetBytes(field.Tag));
+            directory.AddRange(Encoding.ASCII.GetBytes(length.ToString("D3",
+                System.Globalization.CultureInfo.InvariantCulture)));
+            directory.AddRange(Encoding.ASCII.GetBytes(position.ToString("D4",
+                System.Globalization.CultureInfo.InvariantCulture)));
+            payload.AddRange(field.Data);
+            payload.Add(0x1E);
+            position += length;
+        }
+        var baseAddress = 24 + directory.Count + 1;
+        var recordLength = baseAddress + payload.Count + 1;
+        var leader = Enumerable.Repeat((byte)'0', 24).ToArray();
+        Encoding.ASCII.GetBytes(recordLength.ToString("D5",
+            System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 0);
+        leader[5] = (byte)level;
+        leader[6] = (byte)identifier;
+        Encoding.ASCII.GetBytes(fieldControlLength.ToString("D2",
+            System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 10);
+        Encoding.ASCII.GetBytes(baseAddress.ToString("D5",
+            System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 12);
+        leader[20] = (byte)'3';
+        leader[21] = (byte)'4';
+        leader[23] = (byte)'4';
+        var result = new List<byte>(recordLength);
+        result.AddRange(leader);
+        result.AddRange(directory);
+        result.Add(0x1E);
+        result.AddRange(payload);
+        result.Add(0x1D);
+        return result.ToArray();
+    }
+
+    static byte[] RecordNameAndId(byte name, uint id)
+    {
+        var bytes = new byte[5];
+        bytes[0] = name;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), id);
+        return bytes;
+    }
+
+    static byte[] Dspm()
+    {
+        var bytes = new byte[24];
+        bytes[0] = 20;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), 50_000);
+        bytes[15] = 1;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(16), 10_000_000);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(20), 10);
+        return bytes;
+    }
+
+    var ddr = BuildRecord('3', 'L', 9,
+        ("0000", Encoding.ASCII.GetBytes("0000;&   \u001F0001DSPM")),
+        ("0001", Encoding.ASCII.GetBytes("0100;&   Record identifier\u001FRCNM!RCID\u001F(A(2),I(10))")),
+        ("DSPM", Encoding.ASCII.GetBytes("1600;&   Dataset parameters\u001FRCNM!RCID!HDAT!VDAT!SDAT!CSCL!DUNI!HUNI!PUNI!COUN!COMF!SOMF\u001F(b11,b14)")));
+    var dspmRecord = BuildRecord(' ', 'D', 0,
+        ("0001", RecordNameAndId(20, 1)),
+        ("DSPM", Dspm()));
+    var metadataRecord = BuildRecord(' ', 'D', 0,
+        ("0001", RecordNameAndId(10, 2)));
+    var exchangeBytes = ddr.Concat(dspmRecord).Concat(metadataRecord).ToArray();
+    using var stream = new MemoryStream(exchangeBytes);
+    var exchange = S57ExchangeSetReader.Read(stream, leaveOpen: true);
+    Assert(exchange.DataRecordCount == 2 &&
+        exchange.DataSetParameters.RecordId == 1 &&
+        exchange.DataSetParameters.CompilationScale == 50_000 &&
+        exchange.DataSetParameters.CoordinateMultiplier == 10_000_000,
+        "Binary exchange-set import should parse its DDR, DSPM and dataset parameters.");
+    Assert(exchange.UnclassifiedRecords.Single().RecordNameCode == 10 &&
+        exchange.UnclassifiedRecords.Single().RecordId == 2 && stream.CanRead,
+        "Unclassified metadata records should be preserved and leaveOpen should be honored.");
+    AssertThrows<Iso8211Exception>(() =>
+        S57ExchangeSetReader.Read(new MemoryStream(ddr.Concat(metadataRecord).ToArray())));
 }
 
 static void TestS57SpatialPointers()
