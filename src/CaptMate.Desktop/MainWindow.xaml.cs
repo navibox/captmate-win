@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private readonly List<RoutePlan> _routes = new();
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
+    private readonly RouteLibraryStore _routeLibraryStore;
     private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
     private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
@@ -64,6 +65,9 @@ public partial class MainWindow : Window
         _nmeaProfileStore = new NmeaConnectionProfileStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "nmea-sources.json"));
+        _routeLibraryStore = new RouteLibraryStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Routes"));
         UpdateZoomLabel();
     }
 
@@ -99,6 +103,20 @@ public partial class MainWindow : Window
         else if (loaded.Status is ChartSettingsLoadStatus.Invalid or ChartSettingsLoadStatus.IoError)
         {
             SourceStatusText.Text = $"Saved chart settings could not be loaded: {loaded.Error}";
+        }
+
+        try
+        {
+            var routeEntries = await _routeLibraryStore.LoadAllAsync();
+            _routes.AddRange(routeEntries.Where(item => item.IsValid).Select(item => item.Route!));
+            RouteListBox.ItemsSource = _routes.ToArray();
+            var invalidRouteFiles = routeEntries.Count(item => !item.IsValid);
+            if (invalidRouteFiles > 0)
+                ChartMessage.Text = $"{invalidRouteFiles} saved GPX route file(s) could not be loaded.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ChartMessage.Text = $"Saved route library could not be loaded: {exception.Message}";
         }
 
         try
@@ -676,6 +694,8 @@ public partial class MainWindow : Window
             foreach (var path in dialog.FileNames)
                 imported.AddRange(await GpxRouteStore.ReadRoutesAsync(path));
 
+            foreach (var route in imported)
+                await _routeLibraryStore.AddAsync(route);
             _routes.AddRange(imported);
             RouteListBox.ItemsSource = null;
             RouteListBox.ItemsSource = _routes.ToArray();
