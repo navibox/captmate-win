@@ -30,6 +30,19 @@ public sealed class SpatialRecordDecoderTests
     }
 
     [Fact]
+    public void DecodeVrpt_PreservesRecordIdentityAndTopology()
+    {
+        byte[] data = new byte[9];
+        data[0] = 120;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(1, 4), 77);
+        data[5] = 1; data[6] = 2; data[7] = 1; data[8] = 0;
+        var reference = Assert.Single(SpatialRecordDecoder.DecodeConnectedNodeReferences(data));
+        Assert.Equal((byte)120, reference.RecordName);
+        Assert.Equal((uint)77, reference.RecordId);
+        Assert.Equal((byte)1, reference.Topology);
+    }
+
+    [Fact]
     public void CoordinateTransform_RoundTrips()
     {
         var original = new GeoCoordinate(55.27, 25.2);

@@ -18,15 +18,27 @@ public sealed class ChartDataset
         var result = new List<GeoCoordinate>();
         foreach (var reference in feature.SpatialReferences)
         {
-            if (!_spatialObjects.TryGetValue(new SpatialObjectKey(reference.RecordName, reference.RecordId), out var spatial))
-                continue;
-            var points = spatial.Coordinates;
-            if (reference.Orientation == 2)
-            {
-                for (var i = points.Count - 1; i >= 0; i--) result.Add(points[i]);
-            }
-            else result.AddRange(points);
+            var points = BuildSpatialGeometry(new SpatialObjectKey(reference.RecordName, reference.RecordId), new HashSet<SpatialObjectKey>());
+            if (reference.Orientation == 2) points.Reverse();
+            result.AddRange(points);
         }
+        return result;
+    }
+
+    private List<GeoCoordinate> BuildSpatialGeometry(SpatialObjectKey key, HashSet<SpatialObjectKey> visited)
+    {
+        var result = new List<GeoCoordinate>();
+        if (!visited.Add(key) || !_spatialObjects.TryGetValue(key, out var spatial))
+            return result;
+
+        foreach (var reference in spatial.ConnectedReferences.OrderBy(r => r.Topology))
+        {
+            var linked = BuildSpatialGeometry(new SpatialObjectKey(reference.RecordName, reference.RecordId), visited);
+            if (reference.Orientation == 2) linked.Reverse();
+            result.AddRange(linked);
+        }
+        result.AddRange(spatial.Coordinates);
+        visited.Remove(key);
         return result;
     }
 

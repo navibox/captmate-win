@@ -22,10 +22,12 @@ public sealed record FeatureSpatialReference(byte RecordName, uint RecordId, byt
 
 public readonly record struct SpatialObjectKey(byte RecordName, uint RecordId);
 
+public sealed record SpatialNodeReference(byte RecordName, uint RecordId, byte Orientation, byte Usage, byte Topology, byte Mask);
+
 public sealed record SpatialObject(
     SpatialRecordIdentifier Identifier,
     IReadOnlyList<GeoCoordinate> Coordinates,
-    IReadOnlyList<uint> ConnectedNodes);
+    IReadOnlyList<SpatialNodeReference> ConnectedReferences);
 
 public static class SpatialCoordinateDecoder
 {

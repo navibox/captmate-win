@@ -41,7 +41,7 @@ public sealed class EncChartReader
             {
                 var identifier = SpatialRecordDecoder.DecodeVrid(vridField.Span);
                 var coordinates = new List<GeoCoordinate>();
-                var nodes = new List<uint>();
+                var nodes = new List<SpatialNodeReference>();
                 if (record.TryGetField("SG2D", out var sg2d))
                     coordinates.AddRange(SpatialCoordinateDecoder.Decode2D(
                         sg2d.Span, chart.DisplayParameters.CoordinateMultiplier));

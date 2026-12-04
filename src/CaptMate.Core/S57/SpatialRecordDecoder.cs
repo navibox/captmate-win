@@ -36,16 +36,16 @@ public static class SpatialRecordDecoder
         return result;
     }
 
-    public static IReadOnlyList<uint> DecodeConnectedNodeReferences(ReadOnlySpan<byte> data)
+    public static IReadOnlyList<SpatialNodeReference> DecodeConnectedNodeReferences(ReadOnlySpan<byte> data)
     {
         const int referenceLength = 9; // NAME(5) + ORNT + USAG + TOPI + MASK
         if (data.Length % referenceLength != 0)
             throw new InvalidDataException("VRPT node reference array must contain nine-byte entries.");
-        var result = new uint[data.Length / referenceLength];
+        var result = new SpatialNodeReference[data.Length / referenceLength];
         for (var i = 0; i < result.Length; i++)
         {
             var item = data.Slice(i * referenceLength, referenceLength);
-            result[i] = BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4));
+            result[i] = new SpatialNodeReference(item[0], BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4)), item[5], item[6], item[7], item[8]);
         }
         return result;
     }
