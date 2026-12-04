@@ -27,7 +27,7 @@ public sealed class S63CatalogFileParserTests
             payload.Add(0x1F);
         }
         payload.RemoveAt(payload.Count - 1);
-        using var stream = new MemoryStream(BuildRecord(payload, 'D').Concat(BuildRecord(payload, 'L')).ToArray());
+        using var stream = new MemoryStream(BuildRecord(payload, 'L').Concat(BuildRecord(payload, 'D')).ToArray());
         var cell = Assert.Single(S63CatalogFileParser.Parse(stream)).Value;
         Assert.Equal("GB61032A", cell.CellName);
     }

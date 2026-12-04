@@ -25,7 +25,7 @@ public static class S63CatalogFileParser
         var reader = new Iso8211Reader();
         foreach (var record in reader.ReadRecords(stream))
         {
-            if (record.LeaderIdentifier == 'D')
+            if (record.LeaderIdentifier == 'L')
                 continue;
             if (!record.TryGetField("CATD", out var catd))
                 continue;
