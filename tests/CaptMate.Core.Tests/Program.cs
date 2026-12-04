@@ -1573,7 +1573,12 @@ static void TestS57UpdateTransaction()
     var parameters = new S57DataSetParameters(
         1, 0, 0, 0, 50_000, 0, 0, 0,
         S57CoordinateUnits.Geographic, 10_000_000, 10);
-    var baseCell = new S57ExchangeSet(ddr, parameters,
+    var identification = new S57DataSetIdentification(1,
+        S57ExchangePurpose.NewDataset, 4, "TEST.000", "1", 0, null,
+        new DateOnly(2026, 12, 4), "03.1", 1, "", "2.0", 1, 840, "");
+    var structure = new S57DataSetStructureInformation(2, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0);
+    var baseCell = new S57ExchangeSet(ddr, identification, structure, parameters,
         [feature], [node1, node2, edge3], Array.Empty<S57UnclassifiedRecord>(), 5);
 
     var featureUpdate = new S57FeatureUpdate(
