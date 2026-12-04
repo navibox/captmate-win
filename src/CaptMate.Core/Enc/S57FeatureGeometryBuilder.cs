@@ -6,13 +6,19 @@ public enum S57FeatureGeometryKind
 {
     None,
     Point,
-    LineString
+    LineString,
+    Polygon
 }
+
+public sealed record S57GeometryRing(
+    S57PointerUsage Usage,
+    IReadOnlyList<GeoPosition> Coordinates);
 
 public sealed record S57FeatureGeometry(
     S57FeatureGeometryKind Kind,
     IReadOnlyList<GeoPosition> Coordinates,
-    IReadOnlyList<decimal> ScaledThirdCoordinates);
+    IReadOnlyList<decimal> ScaledThirdCoordinates,
+    IReadOnlyList<S57GeometryRing> Rings);
 
 /// <summary>
 /// Immutable lookup of decoded vector records by their S-57 spatial record key.
@@ -46,9 +52,9 @@ public sealed class S57VectorRecordStore
 }
 
 /// <summary>
-/// Reconstructs point and line feature geometry from FSPT references and
-/// vector records. Area/face topology, curved geometry and non-geographic
-/// coordinate systems are explicitly unsupported in this first reconstruction slice.
+/// Reconstructs points, lines and edge-based area rings from FSPT references
+/// and vector records. Full-topology face references, curved edges and
+/// non-geographic coordinate systems are explicitly unsupported.
 /// </summary>
 public static class S57FeatureGeometryBuilder
 {
@@ -68,8 +74,7 @@ public static class S57FeatureGeometryBuilder
             S57FeaturePrimitive.NoGeometry => BuildNoGeometry(feature),
             S57FeaturePrimitive.Point => BuildPoint(feature, spatialRecords, multipliers),
             S57FeaturePrimitive.Line => BuildLine(feature, spatialRecords, multipliers),
-            S57FeaturePrimitive.Area => throw new NotSupportedException(
-                "Area geometry requires face/edge ring reconstruction and is not yet implemented."),
+            S57FeaturePrimitive.Area => BuildArea(feature, spatialRecords, multipliers),
             _ => throw new Iso8211Exception("Unsupported S-57 feature geometric primitive.")
         };
     }
@@ -78,7 +83,8 @@ public static class S57FeatureGeometryBuilder
     {
         if (feature.SpatialPointers.Count != 0)
             throw new Iso8211Exception("An S-57 feature with PRIM=N cannot have spatial pointers.");
-        return new S57FeatureGeometry(S57FeatureGeometryKind.None, Array.Empty<GeoPosition>(), Array.Empty<decimal>());
+        return new S57FeatureGeometry(S57FeatureGeometryKind.None,
+            Array.Empty<GeoPosition>(), Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
     }
 
     private static S57FeatureGeometry BuildPoint(
@@ -92,12 +98,14 @@ public static class S57FeatureGeometryBuilder
         var node = store.Get(target);
         if (node.Coordinates2D.Count == 1 && node.Coordinates3D.Count == 0)
             return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
-                [node.Coordinates2D[0].ToGeographicPosition(multipliers)], Array.Empty<decimal>());
+                [node.Coordinates2D[0].ToGeographicPosition(multipliers)],
+                Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
         if (node.Coordinates3D.Count == 1 && node.Coordinates2D.Count == 0)
         {
             var scaled = node.Coordinates3D[0].Scale(multipliers);
             return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
-                [new GeoPosition(scaled.Y, scaled.X)], [scaled.ThirdCoordinate]);
+                [new GeoPosition(scaled.Y, scaled.X)], [scaled.ThirdCoordinate],
+                Array.Empty<S57GeometryRing>());
         }
         throw new Iso8211Exception("A point feature node must contain exactly one SG2D or SG3D coordinate.");
     }
@@ -115,47 +123,140 @@ public static class S57FeatureGeometryBuilder
             if (featurePointer.Orientation == S57PointerOrientation.Null)
                 throw new Iso8211Exception("A line feature edge pointer must specify forward or reverse orientation.");
 
-            var edge = store.Get(featurePointer.Target);
-            if (edge.Identifier.RecordNameCode != 130 || edge.Coordinates3D.Count != 0)
-                throw new Iso8211Exception("A line feature edge must be a 2-D edge vector record.");
-            var beginnings = edge.Pointers.Where(pointer =>
-                pointer.Topology == S57TopologyIndicator.BeginningNode).ToArray();
-            var endings = edge.Pointers.Where(pointer =>
-                pointer.Topology == S57TopologyIndicator.EndNode).ToArray();
-            if (beginnings.Length != 1 || endings.Length != 1)
-                throw new Iso8211Exception("An S-57 edge must reference exactly one beginning and one end node.");
-
-            var startNode = store.Get(beginnings[0].Target);
-            var endNode = store.Get(endings[0].Target);
-            if (startNode.Identifier.RecordNameCode != 120 || endNode.Identifier.RecordNameCode != 120 ||
-                startNode.Coordinates2D.Count != 1 || endNode.Coordinates2D.Count != 1)
-                throw new Iso8211Exception("An S-57 edge endpoint must resolve to one connected-node SG2D coordinate.");
-
-            var edgeCoordinates = new List<GeoPosition>
-            {
-                startNode.Coordinates2D[0].ToGeographicPosition(multipliers)
-            };
-            edgeCoordinates.AddRange(edge.Coordinates2D.Select(
-                coordinate => coordinate.ToGeographicPosition(multipliers)));
-            edgeCoordinates.Add(endNode.Coordinates2D[0].ToGeographicPosition(multipliers));
-
-            if (featurePointer.Orientation == S57PointerOrientation.Reverse)
-                edgeCoordinates.Reverse();
-
-            if (coordinates.Count != 0)
-            {
-                if (coordinates[^1] != edgeCoordinates[0])
-                    throw new Iso8211Exception("Adjacent S-57 line edges do not share a matching endpoint.");
-                coordinates.AddRange(edgeCoordinates.Skip(1));
-            }
-            else
-            {
-                coordinates.AddRange(edgeCoordinates);
-            }
+            var edgeCoordinates = BuildEdgeCoordinates(
+                store.Get(featurePointer.Target), store, multipliers);
+            ApplyOrientation(edgeCoordinates, featurePointer.Orientation);
+            AppendConnectedPath(coordinates, edgeCoordinates, "line");
         }
 
         if (coordinates.Count < 2)
             throw new Iso8211Exception("An S-57 line geometry must contain at least two coordinates.");
-        return new S57FeatureGeometry(S57FeatureGeometryKind.LineString, coordinates, Array.Empty<decimal>());
+        return new S57FeatureGeometry(S57FeatureGeometryKind.LineString,
+            coordinates, Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
+    }
+
+    private static S57FeatureGeometry BuildArea(
+        S57FeatureObject feature, S57VectorRecordStore store, S57CoordinateMultipliers multipliers)
+    {
+        if (feature.SpatialPointers.Count == 0)
+            throw new Iso8211Exception("An S-57 area feature must reference at least one edge or face.");
+        if (feature.SpatialPointers.Any(pointer => pointer.Target.RecordNameCode == 140))
+            throw new NotSupportedException("Full-topology area faces require face-to-edge ring decoding, which is not yet implemented.");
+        if (feature.SpatialPointers.Any(pointer => pointer.Target.RecordNameCode != 130))
+            throw new Iso8211Exception("An edge-based S-57 area feature must reference only edge records.");
+
+        var rings = new List<S57GeometryRing>();
+        var current = new List<GeoPosition>();
+        S57PointerUsage? currentUsage = null;
+
+        foreach (var featurePointer in feature.SpatialPointers)
+        {
+            if (featurePointer.Orientation == S57PointerOrientation.Null)
+                throw new Iso8211Exception("An S-57 area edge pointer must specify forward or reverse orientation.");
+            if (featurePointer.Usage is not (S57PointerUsage.Exterior or
+                S57PointerUsage.Interior or S57PointerUsage.ExteriorTruncated))
+                throw new Iso8211Exception("An S-57 area edge pointer must specify exterior, interior or truncated-exterior usage.");
+
+            var edgeCoordinates = BuildEdgeCoordinates(
+                store.Get(featurePointer.Target), store, multipliers);
+            ApplyOrientation(edgeCoordinates, featurePointer.Orientation);
+
+            if (current.Count == 0)
+            {
+                currentUsage = featurePointer.Usage;
+                current.AddRange(edgeCoordinates);
+                continue;
+            }
+
+            if (featurePointer.Usage != currentUsage || current[^1] == current[0])
+            {
+                rings.Add(FinalizeRing(currentUsage!.Value, current));
+                current = new List<GeoPosition>(edgeCoordinates);
+                currentUsage = featurePointer.Usage;
+                continue;
+            }
+
+            AppendConnectedPath(current, edgeCoordinates, "area boundary");
+        }
+
+        if (current.Count != 0)
+            rings.Add(FinalizeRing(currentUsage!.Value, current));
+        if (rings.Count == 0 || rings[0].Usage == S57PointerUsage.Interior)
+            throw new Iso8211Exception("An S-57 area must encode an exterior boundary before interior boundaries.");
+
+        var coordinates = rings.SelectMany(ring => ring.Coordinates).ToArray();
+        return new S57FeatureGeometry(S57FeatureGeometryKind.Polygon,
+            coordinates, Array.Empty<decimal>(), rings);
+    }
+
+    private static List<GeoPosition> BuildEdgeCoordinates(
+        S57VectorRecord edge, S57VectorRecordStore store, S57CoordinateMultipliers multipliers)
+    {
+        if (edge.Identifier.RecordNameCode != 130 || edge.Coordinates3D.Count != 0)
+            throw new Iso8211Exception("An S-57 boundary must resolve to a 2-D edge vector record.");
+
+        if (edge.Pointers.Count == 0)
+        {
+            if (edge.Coordinates2D.Count < 2)
+                throw new Iso8211Exception("A spaghetti edge must contain at least two SG2D coordinates.");
+            return edge.Coordinates2D.Select(coordinate =>
+                coordinate.ToGeographicPosition(multipliers)).ToList();
+        }
+
+        var beginnings = edge.Pointers.Where(pointer =>
+            pointer.Topology == S57TopologyIndicator.BeginningNode).ToArray();
+        var endings = edge.Pointers.Where(pointer =>
+            pointer.Topology == S57TopologyIndicator.EndNode).ToArray();
+        if (beginnings.Length != 1 || endings.Length != 1)
+            throw new Iso8211Exception("An S-57 edge must reference exactly one beginning and one end node.");
+
+        var startNode = store.Get(beginnings[0].Target);
+        var endNode = store.Get(endings[0].Target);
+        if (startNode.Identifier.RecordNameCode != 120 || endNode.Identifier.RecordNameCode != 120 ||
+            startNode.Coordinates2D.Count != 1 || startNode.Coordinates3D.Count != 0 ||
+            endNode.Coordinates2D.Count != 1 || endNode.Coordinates3D.Count != 0)
+            throw new Iso8211Exception("An S-57 edge endpoint must resolve to one connected-node SG2D coordinate.");
+
+        var coordinates = new List<GeoPosition>
+        {
+            startNode.Coordinates2D[0].ToGeographicPosition(multipliers)
+        };
+        coordinates.AddRange(edge.Coordinates2D.Select(
+            coordinate => coordinate.ToGeographicPosition(multipliers)));
+        coordinates.Add(endNode.Coordinates2D[0].ToGeographicPosition(multipliers));
+        return coordinates;
+    }
+
+    private static void ApplyOrientation(List<GeoPosition> coordinates, S57PointerOrientation orientation)
+    {
+        if (orientation == S57PointerOrientation.Reverse)
+            coordinates.Reverse();
+        else if (orientation != S57PointerOrientation.Forward)
+            throw new Iso8211Exception("S-57 edge orientation must be forward or reverse.");
+    }
+
+    private static void AppendConnectedPath(
+        List<GeoPosition> destination, IReadOnlyList<GeoPosition> path, string geometryName)
+    {
+        if (path.Count < 2)
+            throw new Iso8211Exception($"An S-57 {geometryName} edge must contain at least two coordinates.");
+        if (destination.Count != 0)
+        {
+            if (destination[^1] != path[0])
+                throw new Iso8211Exception($"Adjacent S-57 {geometryName} edges do not share a matching endpoint.");
+            destination.AddRange(path.Skip(1));
+        }
+        else
+        {
+            destination.AddRange(path);
+        }
+    }
+
+    private static S57GeometryRing FinalizeRing(
+        S57PointerUsage usage, IReadOnlyList<GeoPosition> coordinates)
+    {
+        if (coordinates.Count < 4 || coordinates[0] != coordinates[^1])
+            throw new Iso8211Exception("S-57 area boundaries must be explicitly closed and contain at least three distinct vertices.");
+        return new S57GeometryRing(usage, coordinates.ToArray());
     }
 }
