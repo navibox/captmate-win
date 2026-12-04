@@ -25,7 +25,7 @@ public static class S57ExchangeSetReader
     public static S57ExchangeSet Read(Stream stream, bool leaveOpen = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var reader = new Iso8211Reader(stream, leaveOpen: true);
+        using var reader = new Iso8211Reader(stream, leaveOpen);
         var first = reader.ReadNext() ??
             throw new Iso8211Exception("S-57 exchange set is empty; a DDR is required.");
         var ddr = S57DataDescriptiveRecordReader.Read(first);
@@ -90,9 +90,6 @@ public static class S57ExchangeSetReader
             foreach (var pointer in feature.SpatialPointers)
                 _ = spatialStore.Get(pointer.Target);
 
-        if (!leaveOpen)
-            stream.Dispose();
-
         return new S57ExchangeSet(ddr, parameters, features, spatial,
             unclassified, recordCount);
     }
@@ -103,8 +100,7 @@ public static class S57ExchangeSetReader
             throw new Iso8211Exception("Binary S-57 0001 must contain exactly five bytes.");
         var name = data[0];
         var id = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(1, 4));
-        if (name is not (20 or 100 or 110 or 120 or 130 or 140) ||
-            id is 0 or uint.MaxValue)
+        if (name is 0 or 255 || id is 0 or uint.MaxValue)
             throw new Iso8211Exception("S-57 0001 contains an unsupported record name or invalid RCID.");
         return (name, id);
     }
