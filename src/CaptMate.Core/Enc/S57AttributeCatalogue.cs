@@ -43,13 +43,16 @@ public sealed record S57AttributeDefinition(
     string? Format = null,
     string? MinimumValue = null,
     string? MaximumValue = null,
-    string? AuthorizingAgency = null);
+    string? AuthorizingAgency = null,
+    IReadOnlyDictionary<string, string>? EnumeratedValueDefinitions = null,
+    IReadOnlyDictionary<string, string>? EnumeratedValueAgencies = null);
 
 public sealed record S57ObjectClassAttributeReference(
     S57AttributeSet Set,
     int Code,
     bool IsMandatory = false,
-    string? AttributeGroup = null);
+    string? AttributeGroup = null,
+    string? AuthorizingAgency = null);
 
 public sealed record S57ObjectClassDefinition(
     int Code,
@@ -141,7 +144,15 @@ public sealed class S57AttributeCatalogue
                 EnumeratedValues = item.EnumeratedValues is null
                     ? null
                     : new ReadOnlyDictionary<string, string>(
-                        new Dictionary<string, string>(item.EnumeratedValues, StringComparer.Ordinal))
+                        new Dictionary<string, string>(item.EnumeratedValues, StringComparer.Ordinal)),
+                EnumeratedValueDefinitions = item.EnumeratedValueDefinitions is null
+                    ? null
+                    : new ReadOnlyDictionary<string, string>(
+                        new Dictionary<string, string>(item.EnumeratedValueDefinitions, StringComparer.Ordinal)),
+                EnumeratedValueAgencies = item.EnumeratedValueAgencies is null
+                    ? null
+                    : new ReadOnlyDictionary<string, string>(
+                        new Dictionary<string, string>(item.EnumeratedValueAgencies, StringComparer.Ordinal))
             };
             if (!attributeMap.TryAdd((item.Set, item.Code), immutableAttribute))
                 throw new ArgumentException($"Duplicate S-57 attribute definition {item.Set}/{item.Code}.", nameof(attributes));
