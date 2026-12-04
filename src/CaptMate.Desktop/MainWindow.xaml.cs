@@ -813,6 +813,9 @@ public partial class MainWindow : Window
                     continue;
                 }
 
+                if (reader?.Metadata.CoverageBounds is { } coverage && !coverage.Contains(_center))
+                    layerErrors.Add($"{layer.Name}: current chart center is outside the dataset's declared geographic coverage");
+
                 var tileSize = source?.TileSize ?? 256;
                 var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
                 var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
