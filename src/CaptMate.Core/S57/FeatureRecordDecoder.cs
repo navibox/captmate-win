@@ -33,10 +33,11 @@ public sealed record ChartDisplayParameters(int CoordinateMultiplier, int Soundi
 {
     public static ChartDisplayParameters DecodeDspm(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 30)
+        // RCNM/RCID, datums, CSCL, units and COUN precede COMF/SOMF.
+        if (data.Length < 24)
             throw new InvalidDataException("DSPM field is truncated.");
-        var coordinate = BinaryPrimitives.ReadInt32BigEndian(data.Slice(22, 4));
-        var sounding = BinaryPrimitives.ReadInt32BigEndian(data.Slice(26, 4));
+        var coordinate = BinaryPrimitives.ReadInt32BigEndian(data.Slice(16, 4));
+        var sounding = BinaryPrimitives.ReadInt32BigEndian(data.Slice(20, 4));
         if (coordinate == 0 || sounding == 0)
             throw new InvalidDataException("DSPM coordinate multipliers cannot be zero.");
         return new ChartDisplayParameters(coordinate, sounding);
