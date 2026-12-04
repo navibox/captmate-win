@@ -1294,6 +1294,29 @@ static void TestS57GeometryBuilder()
         sounding.ScaledThirdCoordinates[1] == -15.4m,
         "Grouped SG3D soundings should preserve all positions and SOMF-scaled values without assigning an unverified physical unit.");
 
+    var asciiPointFeature = Feature(S57FeaturePrimitive.Point,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(110, 1),
+            S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
+    ]);
+    var asciiPointGeometry = S57FeatureGeometryBuilder.Build(
+        asciiPointFeature, new S57VectorRecordStore([asciiPointVector]), multipliers);
+    Assert(asciiPointGeometry.Kind == S57FeatureGeometryKind.Point,
+        "ASCII SG2D coordinates should participate in feature point reconstruction.");
+    AssertNear(25.123456, asciiPointGeometry.Coordinates.Single().LatitudeDegrees, 1e-9);
+    AssertNear(55.654321, asciiPointGeometry.Coordinates.Single().LongitudeDegrees, 1e-9);
+
+    var asciiSoundingFeature = Feature(S57FeaturePrimitive.Point,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(110, 2),
+            S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
+    ]);
+    var asciiSoundingGeometry = S57FeatureGeometryBuilder.Build(
+        asciiSoundingFeature, new S57VectorRecordStore([asciiSoundingVector]), multipliers);
+    Assert(asciiSoundingGeometry.Kind == S57FeatureGeometryKind.MultiPoint &&
+        asciiSoundingGeometry.ScaledThirdCoordinates.SequenceEqual(new[] { -12.3m, -15.4m }),
+        "ASCII SG3D sounding arrays should reconstruct multipoints while retaining direct real values.");
+
     var node1 = Node(120, 1, 10_000_000, 20_000_000);
     var node2 = Node(120, 2, 11_000_000, 21_000_000);
     var node3 = Node(120, 3, 12_000_000, 22_000_000);
