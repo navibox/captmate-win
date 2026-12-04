@@ -1,0 +1,241 @@
+using System.Globalization;
+
+namespace CaptMate.Core.Enc;
+
+public enum S57AttributeValueType
+{
+    Text,
+    Integer,
+    Real,
+    Enumeration
+}
+
+public enum S57AttributeInterpretationStatus
+{
+    Recognized,
+    UnknownAttribute,
+    NotAllowedForObjectClass,
+    InvalidValue,
+    MissingRequiredAttribute
+}
+
+public sealed record S57AttributeDefinition(
+    S57AttributeSet Set,
+    int Code,
+    string Acronym,
+    S57AttributeValueType ValueType,
+    IReadOnlyDictionary<string, string>? EnumeratedValues = null);
+
+public sealed record S57ObjectClassAttributeReference(
+    S57AttributeSet Set,
+    int Code,
+    bool IsMandatory = false);
+
+public sealed record S57ObjectClassDefinition(
+    int Code,
+    string Acronym,
+    IReadOnlyList<S57ObjectClassAttributeReference> Attributes);
+
+public sealed record S57InterpretedAttribute(
+    S57AttributeSet Set,
+    int Code,
+    string? Acronym,
+    string? RawValue,
+    object? Value,
+    string? DisplayValue,
+    S57AttributeInterpretationStatus Status,
+    string? Diagnostic);
+
+public sealed record S57FeatureAttributeInterpretation(
+    int ObjectClassCode,
+    string? ObjectClassAcronym,
+    IReadOnlyList<S57InterpretedAttribute> Attributes,
+    IReadOnlyList<S57InterpretedAttribute> Diagnostics)
+{
+    public bool IsValid => Diagnostics.Count == 0;
+}
+
+/// <summary>
+/// Immutable, caller-supplied S-57 object/attribute catalogue. The core does
+/// not ship invented catalogue codes: applications must load a trusted,
+/// edition-matched IHO or national catalogue before interpreting values.
+/// </summary>
+public sealed class S57AttributeCatalogue
+{
+    private readonly IReadOnlyDictionary<int, S57ObjectClassDefinition> _objects;
+    private readonly IReadOnlyDictionary<(S57AttributeSet Set, int Code), S57AttributeDefinition> _attributes;
+
+    public S57AttributeCatalogue(
+        IEnumerable<S57ObjectClassDefinition> objectClasses,
+        IEnumerable<S57AttributeDefinition> attributes)
+    {
+        ArgumentNullException.ThrowIfNull(objectClasses);
+        ArgumentNullException.ThrowIfNull(attributes);
+
+        var objectMap = new Dictionary<int, S57ObjectClassDefinition>();
+        foreach (var item in objectClasses)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            if (item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym))
+                throw new ArgumentException("S-57 object-class definitions require a valid code and acronym.", nameof(objectClasses));
+            if (!objectMap.TryAdd(item.Code, item))
+                throw new ArgumentException($"Duplicate S-57 object-class code {item.Code}.", nameof(objectClasses));
+            if (item.Attributes.Select(attribute => (attribute.Set, attribute.Code)).Distinct().Count() != item.Attributes.Count)
+                throw new ArgumentException($"S-57 object class {item.Code} contains duplicate attribute references.", nameof(objectClasses));
+            if (item.Attributes.Any(attribute => attribute.Code is < 1 or > 65535 || !Enum.IsDefined(attribute.Set)))
+                throw new ArgumentException($"S-57 object class {item.Code} contains an invalid attribute reference.", nameof(objectClasses));
+        }
+
+        var attributeMap = new Dictionary<(S57AttributeSet Set, int Code), S57AttributeDefinition>();
+        foreach (var item in attributes)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            if (!Enum.IsDefined(item.Set) || !Enum.IsDefined(item.ValueType) ||
+                item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym))
+                throw new ArgumentException("S-57 attribute definitions require valid set, code, type and acronym.", nameof(attributes));
+            if (item.ValueType == S57AttributeValueType.Enumeration &&
+                (item.EnumeratedValues is null || item.EnumeratedValues.Count == 0))
+                throw new ArgumentException($"Enumerated S-57 attribute {item.Acronym} requires a non-empty value domain.", nameof(attributes));
+            if (item.ValueType != S57AttributeValueType.Enumeration && item.EnumeratedValues is { Count: > 0 })
+                throw new ArgumentException($"Non-enumerated S-57 attribute {item.Acronym} cannot declare an enumeration domain.", nameof(attributes));
+            if (!attributeMap.TryAdd((item.Set, item.Code), item))
+                throw new ArgumentException($"Duplicate S-57 attribute definition {item.Set}/{item.Code}.", nameof(attributes));
+        }
+
+        foreach (var objectClass in objectMap.Values)
+            foreach (var reference in objectClass.Attributes)
+                if (!attributeMap.ContainsKey((reference.Set, reference.Code)))
+                    throw new ArgumentException($"S-57 object class {objectClass.Code} references undefined attribute {reference.Set}/{reference.Code}.", nameof(objectClasses));
+
+        _objects = objectMap;
+        _attributes = attributeMap;
+    }
+
+    public S57ObjectClassDefinition? FindObjectClass(int code) =>
+        _objects.TryGetValue(code, out var value) ? value : null;
+
+    public S57AttributeDefinition? FindAttribute(S57AttributeSet set, int code) =>
+        _attributes.TryGetValue((set, code), out var value) ? value : null;
+
+    internal bool TryFindObjectClassAttribute(
+        S57ObjectClassDefinition objectClass, S57AttributeSet set, int code,
+        out S57ObjectClassAttributeReference reference)
+    {
+        var match = objectClass.Attributes.FirstOrDefault(item => item.Set == set && item.Code == code);
+        reference = match!;
+        return match is not null;
+    }
+}
+
+/// <summary>
+/// Interprets ATTF/NATF lexical values against a trusted catalogue and reports
+/// unknown, disallowed, malformed and missing mandatory attributes separately.
+/// No catalogue/domain value is inferred from the raw ENC data itself.
+/// </summary>
+public static class S57FeatureAttributeInterpreter
+{
+    public static S57FeatureAttributeInterpretation Interpret(
+        S57FeatureObject feature, S57AttributeCatalogue catalogue)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        ArgumentNullException.ThrowIfNull(catalogue);
+
+        var objectClass = catalogue.FindObjectClass(feature.ObjectClassCode);
+        var interpreted = new List<S57InterpretedAttribute>();
+        var diagnostics = new List<S57InterpretedAttribute>();
+        var present = new HashSet<(S57AttributeSet Set, int Code)>();
+
+        foreach (var attribute in feature.Attributes.Concat(feature.NationalAttributes))
+        {
+            present.Add((attribute.Set, attribute.Code));
+            var definition = catalogue.FindAttribute(attribute.Set, attribute.Code);
+            if (definition is null)
+            {
+                Add(S57AttributeInterpretationStatus.UnknownAttribute,
+                    null, null, null, $"Attribute code {attribute.Code} is absent from the loaded catalogue.");
+                continue;
+            }
+            if (objectClass is null ||
+                !catalogue.TryFindObjectClassAttribute(objectClass, attribute.Set, attribute.Code, out _))
+            {
+                Add(S57AttributeInterpretationStatus.NotAllowedForObjectClass,
+                    definition.Acronym, null, null,
+                    $"Attribute {definition.Acronym} is not declared for object class {feature.ObjectClassCode}.");
+                continue;
+            }
+            if (attribute.Value is null)
+            {
+                Add(S57AttributeInterpretationStatus.InvalidValue,
+                    definition.Acronym, null, null, $"Attribute {definition.Acronym} has an empty value.");
+                continue;
+            }
+
+            switch (definition.ValueType)
+            {
+                case S57AttributeValueType.Text:
+                    Add(S57AttributeInterpretationStatus.Recognized,
+                        definition.Acronym, attribute.Value, attribute.Value, null);
+                    break;
+                case S57AttributeValueType.Integer:
+                    if (long.TryParse(attribute.Value, NumberStyles.AllowLeadingSign,
+                        CultureInfo.InvariantCulture, out var integer))
+                        Add(S57AttributeInterpretationStatus.Recognized,
+                            definition.Acronym, integer, integer, null);
+                    else
+                        Add(S57AttributeInterpretationStatus.InvalidValue,
+                            definition.Acronym, null, null, $"Attribute {definition.Acronym} is not a valid integer.");
+                    break;
+                case S57AttributeValueType.Real:
+                    if (decimal.TryParse(attribute.Value,
+                        NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
+                        CultureInfo.InvariantCulture, out var real))
+                        Add(S57AttributeInterpretationStatus.Recognized,
+                            definition.Acronym, real, real, null);
+                    else
+                        Add(S57AttributeInterpretationStatus.InvalidValue,
+                            definition.Acronym, null, null, $"Attribute {definition.Acronym} is not a valid real number.");
+                    break;
+                case S57AttributeValueType.Enumeration:
+                    if (definition.EnumeratedValues!.TryGetValue(attribute.Value, out var label))
+                        Add(S57AttributeInterpretationStatus.Recognized,
+                            definition.Acronym, attribute.Value, label, null);
+                    else
+                        Add(S57AttributeInterpretationStatus.InvalidValue,
+                            definition.Acronym, null, null,
+                            $"Value '{attribute.Value}' is outside the declared domain for {definition.Acronym}.");
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(catalogue));
+            }
+
+            void Add(S57AttributeInterpretationStatus status, string? acronym,
+                object? value, object? display, string? diagnostic)
+            {
+                var result = new S57InterpretedAttribute(attribute.Set, attribute.Code,
+                    acronym, attribute.Value, value, display?.ToString(), status, diagnostic);
+                interpreted.Add(result);
+                if (status != S57AttributeInterpretationStatus.Recognized)
+                    diagnostics.Add(result);
+            }
+        }
+
+        if (objectClass is not null)
+        {
+            foreach (var required in objectClass.Attributes.Where(item => item.IsMandatory))
+            {
+                if (present.Contains((required.Set, required.Code)))
+                    continue;
+                var definition = catalogue.FindAttribute(required.Set, required.Code)!;
+                var missing = new S57InterpretedAttribute(required.Set, required.Code,
+                    definition.Acronym, null, null, null,
+                    S57AttributeInterpretationStatus.MissingRequiredAttribute,
+                    $"Mandatory attribute {definition.Acronym} is missing.");
+                interpreted.Add(missing);
+                diagnostics.Add(missing);
+            }
+        }
+
+        return new S57FeatureAttributeInterpretation(feature.ObjectClassCode,
+            objectClass?.Acronym, interpreted, diagnostics);
+    }
+}
