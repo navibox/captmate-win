@@ -90,7 +90,12 @@ public static class S57ObjectCatalogueReader
                 "S" => S57AttributeValueType.Text,
                 _ => throw new Iso8211Exception($"OCDD attribute {attribute.Acronym} has unknown ATDO '{domain.Type}'.")
             };
+            if (domain.Values.Count(value => value.Kind == "N") > 1 ||
+                domain.Values.Count(value => value.Kind == "M") > 1)
+                throw new Iso8211Exception($"OCDD attribute {attribute.Acronym} has duplicate minimum or maximum domain bounds.");
             var valueEntries = domain.Values.Where(value => value.Kind == "V").ToArray();
+            if (valueEntries.Select(value => value.Value).Distinct(StringComparer.Ordinal).Count() != valueEntries.Length)
+                throw new Iso8211Exception($"OCDD attribute {attribute.Acronym} has duplicate enumerated domain values.");
             var enumValues = valueType is S57AttributeValueType.Enumeration or S57AttributeValueType.List
                 ? valueEntries.ToDictionary(value => value.Value,
                     value => string.IsNullOrWhiteSpace(value.Description) ? value.Value : value.Description, StringComparer.Ordinal)
