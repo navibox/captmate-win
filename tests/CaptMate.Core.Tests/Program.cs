@@ -18,6 +18,7 @@ var tests = new (string Name, Action Run)[]
     ("Geographic chart coverage and antimeridian", TestGeographicBounds),
     ("ISO 8211 record framing and directory validation", TestIso8211Reader),
     ("S-57 DDR field definition parsing", TestS57DataDescriptiveRecord),
+    ("S-57 data-record DDR schema validation", TestS57DataRecord);
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -807,6 +808,42 @@ static void TestS57DataDescriptiveRecord()
         }
     };
     AssertThrows<Iso8211Exception>(() => S57DataDescriptiveRecordReader.Read(brokenHierarchy));
+}
+
+static void TestS57DataRecord()
+{
+    static byte[] Field(string controls, string name, string array, string format) =>
+        Encoding.ASCII.GetBytes(controls + name + "\x1F" + array + "\x1F" + format);
+    var ddr = S57DataDescriptiveRecordReader.Read(new Iso8211Record(300, '3', 'L', 9, 100,
+    [
+        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001FRID")),
+        new Iso8211Field("0001", Field("0100;&   ", "ISO 8211 Record Identifier", "RCNM!RCID", "(A(2),I(10))")),
+        new Iso8211Field("FRID", Field("1600;&   ", "Feature record identifier field", "RCNM!RCID!PRIM", "(A(2),I(10),A(1))"))
+    ]));
+
+    var valid = new Iso8211Record(80, ' ', 'D', 0, 40,
+    [
+        new Iso8211Field("0001", Encoding.ASCII.GetBytes("FE0000000001")),
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("feature-record"))
+    ]);
+    var parsed = S57DataRecordReader.Read(valid, ddr);
+    Assert(parsed.RecordIdentifier.Tag == "0001" && parsed.FindFields("FRID").Count == 1,
+        "S-57 data records should retain fields validated against their DDR.");
+
+    var unknownField = valid with
+    {
+        Fields = new[] { valid.Fields[0], new Iso8211Field("XXXX", Array.Empty<byte>()) }
+    };
+    AssertThrows<Iso8211Exception>(() => S57DataRecordReader.Read(unknownField, ddr));
+
+    var outOfOrder = valid with
+    {
+        Fields = new[] { valid.Fields[1], valid.Fields[0] }
+    };
+    AssertThrows<Iso8211Exception>(() => S57DataRecordReader.Read(outOfOrder, ddr));
+
+    var wrongControlLength = valid with { FieldControlLength = 9 };
+    AssertThrows<Iso8211Exception>(() => S57DataRecordReader.Read(wrongControlLength, ddr));
 }
 
 static void TestGeographicBounds()
