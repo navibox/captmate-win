@@ -64,7 +64,8 @@
 - [x] Decode binary ARCC/AR2D/EL2D/CT2D definitions only on edge records, validate type/surface/order/resolution metadata, and preserve arc, ellipse and polynomial control coordinates without assuming a spline implementation.
 - [x] Densify planar three-point circular arcs clockwise using S-57 chart-scale resolution and explicit caller-supplied projected coordinate units; preserve exact endpoints and reject invalid radii or unsafe segment counts.
 - [ ] Densify ellipsoidal circular/elliptical arcs with construction-surface-aware transformations; implement or explicitly profile spline regeneration before geometry use.
-- [ ] Apply ENC updates, including record versions, attribute deletes/replacements, pointer controls and coordinate controls.
+- [x] Decode binary and ASCII FFPC/FSPC/VRPC/SGCC pointer and coordinate update controls with strict instruction/index/count validation.
+- [ ] Apply ENC updates transactionally, including record versions, attribute deletes/replacements, pointer controls and coordinate controls.
 - [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
