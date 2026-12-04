@@ -15,6 +15,7 @@ var tests = new (string Name, Action Run)[]
     ("Web Mercator projection and tile addressing", TestWebMercator),
     ("Chart viewport and layer models", TestChartModels),
     ("Chart zoom range validation", TestChartZoomRange),
+    ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
     ("Chart settings persistence", () => TestChartSettingsStoreAsync().GetAwaiter().GetResult()),
     ("MBTiles offline reader", () => TestMbTilesReaderAsync().GetAwaiter().GetResult()),
@@ -728,6 +729,49 @@ static void TestAisNmeaProcessing()
         "AIS with an invalid NMEA checksum must be rejected with a diagnostic.");
 }
 
+
+static async Task TestChartLayerSettingsAsync()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "CaptMateLayerSettings", Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(directory, "chart-settings.json");
+    try
+    {
+        var store = new ChartSettingsStore(path);
+        var layers = new[]
+        {
+            new ChartLayer("base", "Raster base", ChartLayerKind.RasterTiles, true, 0.85, 0,
+                "Base provider attribution"),
+            new ChartLayer("overlay", "Traffic overlay", ChartLayerKind.Overlay, false, 0.4, 20)
+        };
+        await store.SaveAsync(new ChartUserSettings { Layers = layers });
+        var loaded = await store.LoadAsync();
+        Assert(loaded.Status == ChartSettingsLoadStatus.Loaded && loaded.Settings.Layers.Count == 2,
+            "Layer definitions should persist and reload.");
+        Assert(loaded.Settings.Layers[0].Id == "base" &&
+            loaded.Settings.Layers[0].IsVisible && loaded.Settings.Layers[0].Opacity == 0.85 &&
+            loaded.Settings.Layers[0].ZIndex == 0 &&
+            loaded.Settings.Layers[0].Attribution == "Base provider attribution",
+            "Layer visibility, opacity, order and attribution should round-trip.");
+        Assert(loaded.Settings.Layers[1].Id == "overlay" &&
+            !loaded.Settings.Layers[1].IsVisible && loaded.Settings.Layers[1].Opacity == 0.4 &&
+            loaded.Settings.Layers[1].ZIndex == 20,
+            "Independent layer settings should remain independent.");
+
+        await AssertThrowsAsync<ArgumentException>(() => store.SaveAsync(new ChartUserSettings
+        {
+            Layers = new[]
+            {
+                new ChartLayer("same", "Layer A", ChartLayerKind.Overlay),
+                new ChartLayer("same", "Layer B", ChartLayerKind.RasterTiles)
+            }
+        }));
+    }
+    finally
+    {
+        if (Directory.Exists(directory))
+            Directory.Delete(directory, recursive: true);
+    }
+}
 
 static async Task TestChartSettingsStoreAsync()
 {
