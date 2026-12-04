@@ -87,7 +87,7 @@ public sealed class TileLoader : IDisposable
             if (!response.IsSuccessStatusCode)
                 return Failure(TileLoadStatus.HttpError, source, $"Tile server returned HTTP {(int)response.StatusCode}.");
 
-            if (response.Content.Headers.ContentLength is > 0 and var length && length > _maximumTileBytes)
+            if (response.Content.Headers.ContentLength is long contentLength && contentLength > _maximumTileBytes)
                 return Failure(TileLoadStatus.TooLarge, source, $"Tile exceeds the {_maximumTileBytes} byte limit.");
 
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -196,8 +196,7 @@ public sealed class TileLoader : IDisposable
     {
         if (_ownsClient)
             _httpClient.Dispose();
-        foreach (var gate in _tileLocks.Values)
-            gate.Dispose();
-        _tileLocks.Clear();
+        // SemaphoreSlim instances are intentionally left undisposed: an in-flight
+        // LoadAsync may still be releasing one while the owning UI is shutting down.
     }
 }
