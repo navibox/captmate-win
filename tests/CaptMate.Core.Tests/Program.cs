@@ -3,6 +3,7 @@ using CaptMate.Core.Diagnostics;
 using CaptMate.Core.Models;
 using CaptMate.Core.Parsing;
 using CaptMate.Core.Networking;
+using CaptMate.Core.Recording;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -144,6 +145,7 @@ var tests = new (string Name, Action Run)[]
     ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
     ("AIS target aggregation and expiry", TestAisTargetStore),
     ("NMEA per-source diagnostics", TestNmeaDiagnostics),
+    ("NMEA recording and replay", () => TestNmeaRecordingAsync().GetAwaiter().GetResult()),
     ("NMEA TCP stream line framing", () =>
     {
         var framer = new NmeaLineFramer();
@@ -251,6 +253,102 @@ static void TestNmeaDiagnostics()
     Assert(diagnostics.TryGetSnapshot("parallel", start.AddMinutes(1), TimeSpan.FromMinutes(2), out var parallel) &&
         parallel!.TotalLines == 100 && parallel.ValidChecksums == 100,
         "Concurrent observations must not lose diagnostic counts.");
+}
+
+
+static async Task TestNmeaRecordingAsync()
+{
+    var path = Path.Combine(Path.GetTempPath(), $"captmate-nmea-{Guid.NewGuid():N}.jsonl");
+    var start = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+    var expected = new[]
+    {
+        new NmeaReceivedLine("$GPRMC,one*00", "gps-a", start, "192.168.1.10:10110"),
+        new NmeaReceivedLine("!AIVDM,two*00", "ais-b", start.AddSeconds(2), "192.168.1.11:10110"),
+        new NmeaReceivedLine("$GPGGA,three*00", "gps-a", start.AddSeconds(5), "192.168.1.10:10110")
+    };
+
+    try
+    {
+        await using (var writer = new NmeaRecordingWriter(path))
+        {
+            foreach (var line in expected)
+                await writer.WriteAsync(line);
+            await writer.FlushAsync();
+        }
+
+        var read = new List<NmeaReceivedLine>();
+        await foreach (var line in NmeaRecording.ReadAllAsync(path))
+            read.Add(line);
+        Assert(read.SequenceEqual(expected),
+            "Recording round-trip must preserve raw lines, source IDs, timestamps and remote endpoints.");
+
+        var replayed = new List<NmeaReceivedLine>();
+        var delays = new List<TimeSpan>();
+        var player = new NmeaReplayPlayer((delay, _) =>
+        {
+            delays.Add(delay);
+            return Task.CompletedTask;
+        });
+        var count = await player.PlayAsync(path, line =>
+        {
+            replayed.Add(line);
+            return ValueTask.CompletedTask;
+        });
+        Assert(count == 3 && replayed.SequenceEqual(expected),
+            "Replay must deliver every original line in recorded order.");
+        Assert(delays.SequenceEqual(new[] { TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3) }),
+            "Replay timing must follow receive-time gaps at 1x speed.");
+
+        delays.Clear();
+        await player.PlayAsync(path, _ => ValueTask.CompletedTask, speed: 2.0);
+        Assert(delays.SequenceEqual(new[] { TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(1500) }),
+            "A 2x replay must halve the original receive-time gaps.");
+
+        using (var cancelled = new CancellationTokenSource())
+        {
+            cancelled.Cancel();
+            var wasCancelled = false;
+            try
+            {
+                await player.PlayAsync(path, _ => ValueTask.CompletedTask, cancellationToken: cancelled.Token);
+            }
+            catch (OperationCanceledException) { wasCancelled = true; }
+            Assert(wasCancelled, "Replay must honor cancellation before delivering recorded data.");
+        }
+
+        await File.WriteAllTextAsync(path, "{not valid json}");
+        var rejected = false;
+        try
+        {
+            await foreach (var _ in NmeaRecording.ReadAllAsync(path)) { }
+        }
+        catch (InvalidDataException exception)
+        {
+            rejected = exception.Message.Contains("line 1", StringComparison.OrdinalIgnoreCase);
+        }
+        Assert(rejected, "Corrupt recording lines must fail with a useful line-numbered error.");
+
+        await File.WriteAllTextAsync(path, string.Join(Environment.NewLine, new[]
+        {
+            System.Text.Json.JsonSerializer.Serialize(expected[1], new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)),
+            System.Text.Json.JsonSerializer.Serialize(expected[0], new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))
+        }));
+        var orderRejected = false;
+        try
+        {
+            await player.PlayAsync(path, _ => ValueTask.CompletedTask);
+        }
+        catch (InvalidDataException exception)
+        {
+            orderRejected = exception.Message.Contains("backwards", StringComparison.OrdinalIgnoreCase);
+        }
+        Assert(orderRejected, "Replay must reject records whose timestamps move backwards.");
+    }
+    finally
+    {
+        if (File.Exists(path))
+            File.Delete(path);
+    }
 }
 
 static void TestAisPayloadDecoding()
