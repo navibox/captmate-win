@@ -1,6 +1,9 @@
 namespace CaptMate.Core.S57;
 
-public sealed record S63Permit(string CellName, string Edition, string UpdateNumber, string ExpiryDate, string? Comment);
+public sealed record S63Permit(
+    string CellName, string Edition, string UpdateNumber, string ExpiryDate, string? Comment,
+    string? EncryptedCellKey1 = null, string? EncryptedCellKey2 = null,
+    string? EncryptedChecksum = null, int ServiceLevelIndicator = 0, string? DataServerId = null);
 
 public sealed record S63ValidationResult(bool IsValid, IReadOnlyList<string> Errors)
 {
@@ -24,6 +27,13 @@ public static class S63CellValidator
             errors.Add("Permit edition is missing.");
         if (string.IsNullOrWhiteSpace(permit.UpdateNumber))
             errors.Add("Permit update number is missing.");
+        if (permit.ServiceLevelIndicator is not (0 or 1))
+            errors.Add("Permit service level indicator must be 0 or 1.");
+        foreach (var field in new[] { permit.EncryptedCellKey1, permit.EncryptedCellKey2, permit.EncryptedChecksum })
+        {
+            if (field is not null && (field.Length != 16 || !field.All(Uri.IsHexDigit)))
+                errors.Add("Encrypted cell keys and checksum must each be 16 hexadecimal characters.");
+        }
         if (!DateOnly.TryParseExact(permit.ExpiryDate, "yyyyMMdd",
                 System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None, out var expiry))

@@ -12,7 +12,7 @@ CaptMate for Windows is an independent C# / .NET 8 WPF application. It must not 
 
 Chart files are decoded at the ISO 8211 layer, mapped into S-57 record models, then assembled into feature and spatial objects. Feature-to-spatial references are resolved into geographic geometry before the WPF renderer consumes the chart model. The application layer consumes core models through services and view models; UI code must not parse binary chart records directly.
 
-S-63 permit metadata validation is implemented separately from cryptographic decryption. Production S-63 use requires an authorized implementation of `IS63CellDecryptor`; the application must never bypass permit checks or treat encrypted payloads as clear S-57 data.
+S-63 PERMIT.TXT parsing and permit metadata validation are implemented separately from cryptographic decryption. The implementation target is IHO S-63 Edition 1.2.2 (September 2026). Production S-63 use requires an authorized implementation of `IS63CellDecryptor`; the application must never bypass permit checks or treat encrypted payloads as clear S-57 data.
 
 ## Build
 
