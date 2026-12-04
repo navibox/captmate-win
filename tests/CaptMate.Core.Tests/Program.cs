@@ -1153,6 +1153,29 @@ static void TestS57FeatureFeaturePointers()
         ascii.RelationshipCode == 1 && ascii.Comment == "peer",
         "ASCII FFPT should normalize M/S/P relationship indicators and decode LNAM.");
 
+    var fridBytes = new byte[12];
+    fridBytes[0] = 100;
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(fridBytes.AsSpan(1, 4), 100);
+    fridBytes[5] = 255;
+    fridBytes[6] = 1;
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(fridBytes.AsSpan(7, 2), 900);
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(fridBytes.AsSpan(9, 2), 1);
+    fridBytes[11] = 1;
+    var foidBytes = new byte[8];
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(foidBytes.AsSpan(0, 2), 840);
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(foidBytes.AsSpan(2, 4), 100);
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(foidBytes.AsSpan(6, 2), 1);
+    var featureRecord = S57FeatureObjectReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", new byte[] { 100, 100, 0, 0, 0 }),
+        new Iso8211Field("FRID", fridBytes),
+        new Iso8211Field("FOID", foidBytes),
+        new Iso8211Field("FFPT", BinaryPointer(840, 987654, 12, 2, "linked"))
+    ]));
+    Assert(featureRecord.FeaturePointers.Single().Target.FeatureId == 987654 &&
+        featureRecord.FeaturePointers.Single().Comment == "linked",
+        "Feature-object assembly should attach decoded FFPT relationships.");
+
     var collection = new S57FeatureObject(
         new S57RecordIdentity("FE", 100),
         new S57FeatureRecordIdentifier("FE", 100, S57FeaturePrimitive.NoGeometry,
