@@ -13,7 +13,7 @@
 - Add deterministic, dependency-free core checks.
 - No live device connection until the data contracts are reviewed.
 
-## Stage 3 — NMEA/AIS connectivity (in progress)
+## Stage 3 — NMEA/AIS connectivity (core complete; desktop connection workspace remains planned)
 - [x] NMEA 0183 sentence framing, identifier/field parsing and checksum status.
 - [x] TCP client and UDP listener primitives with cancellation and source metadata.
 - [x] Verify TCP/UDP loopback receive, stream framing and cancellation in automated checks.
@@ -21,9 +21,10 @@
 - [x] TCP reconnect loop with backoff, connection-state callbacks and cancellation.
 - [x] NMEA connection profile model and validation for TCP/UDP source settings.
 - [x] Multi-source connection lifecycle and per-source NMEA diagnostics counters.
-- [x] NMEA recording/replay core with JSONL storage, receive-time playback and cancellation; persistent diagnostic history remains planned.
+- [x] NMEA recording/replay core with JSONL storage, receive-time playback and cancellation.
+- [x] Append-only JSONL history for timestamped per-source diagnostic snapshots, with strict corruption reporting.
 
-## Stage 4 — Chart foundation (in progress)
+## Stage 4 — Chart foundation (raster workspace core complete; coverage-aware ENC integration remains planned)
 - [x] Chart viewport state, screen-to-position conversion and base chart-layer metadata.
 - [x] Web Mercator projection and XYZ tile addressing (raster/vector tile foundation only; not an ENC geodetic projection).
 - [x] HTTP(S) raster tile loading with bounded response size and explicit not-found/network/error states.
@@ -37,6 +38,7 @@
 - [x] Persist the selected offline MBTiles file path and restore it on startup; report missing or invalid files without silently substituting another chart source.\n- [x] Persist independent chart layer visibility, opacity, Z-order and attribution metadata with duplicate-ID validation.
 - [x] Load and composite multiple independent online XYZ/TMS and offline raster MBTiles layers in Z-order, with per-layer opacity and source zoom-range checks.
 - [x] Add, remove and reconfigure raster overlay sources independently; restore offline overlay readers on startup and isolate individual tile-load failures.
+- [x] Parse optional MBTiles geographic bounds, including antimeridian-crossing extents, and warn when the chart center is outside declared offline coverage.
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
