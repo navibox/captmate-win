@@ -40,11 +40,18 @@ NO4D061320000830BEB9BFE3C7C6CE68B16411FD09F96982795C77B204F54D48,0,,PM,Test perm
     }
 
     [Fact]
-    public void ValidatePermit_RejectsCellMismatchAndExpiredPermit()
+    public void ValidatePermit_AllowsExpiredPermitForViewOnlyHandling()
+    {
+        var permit = new S63Permit("GB123456", "20200101");
+        Assert.True(S63CellValidator.ValidatePermit(permit, "GB123456").IsValid);
+    }
+
+    [Fact]
+    public void ValidatePermit_RejectsCellMismatch()
     {
         var permit = new S63Permit("GB123456", "20200101");
         var result = S63CellValidator.ValidatePermit(permit, "US123456");
         Assert.False(result.IsValid);
-        Assert.Collection(result.Errors, _ => { }, _ => { });
+        Assert.Single(result.Errors);
     }
 }
