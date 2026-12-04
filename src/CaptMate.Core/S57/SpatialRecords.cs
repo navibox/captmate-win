@@ -11,12 +11,14 @@ public enum SpatialRecordType : byte
 public sealed record SpatialRecordIdentifier(
     byte RecordName,
     uint RecordId,
-    byte RecordVersion,
+    ushort RecordVersion,
     byte UpdateInstruction,
     SpatialRecordType Primitive,
     byte RecordUse);
 
 public readonly record struct GeoCoordinate(double Longitude, double Latitude, double? Depth = null);
+
+public sealed record FeatureSpatialReference(byte RecordName, uint RecordId, byte Orientation, byte Usage, byte Mask);
 
 public sealed record SpatialObject(
     SpatialRecordIdentifier Identifier,

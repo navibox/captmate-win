@@ -7,6 +7,7 @@ namespace CaptMate.Core.S57;
 public sealed class FeatureObject
 {
     private readonly List<S57Attribute> _attributes = [];
+    private readonly List<FeatureSpatialReference> _spatialReferences = [];
 
     public FeatureObject(FeatureRecordIdentifier frid, FeatureObjectIdentifier? foid = null)
     {
@@ -17,6 +18,7 @@ public sealed class FeatureObject
     public FeatureRecordIdentifier Frid { get; }
     public FeatureObjectIdentifier? Foid { get; private set; }
     public IReadOnlyList<S57Attribute> Attributes => _attributes;
+    public IReadOnlyList<FeatureSpatialReference> SpatialReferences => _spatialReferences;
 
     public void SetFoid(FeatureObjectIdentifier foid)
     {
@@ -24,6 +26,12 @@ public sealed class FeatureObject
         if (Foid is not null && Foid != foid)
             throw new InvalidOperationException("A feature object cannot be assigned conflicting FOID values.");
         Foid = foid;
+    }
+
+    public void AddSpatialReferences(IEnumerable<FeatureSpatialReference> references)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        _spatialReferences.AddRange(references);
     }
 
     public void AddAttributes(IEnumerable<S57Attribute> attributes)

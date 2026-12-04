@@ -20,7 +20,20 @@ public static class SpatialRecordDecoder
 
         var primitive = (SpatialRecordType)name;
         var use = field.Length > 8 ? field[8] : (byte)0;
-        return new SpatialRecordIdentifier(name, id, (byte)Math.Min(version, byte.MaxValue), update, primitive, use);
+        return new SpatialRecordIdentifier(name, id, version, update, primitive, use);
+    }
+
+    public static IReadOnlyList<FeatureSpatialReference> DecodeFeatureSpatialReferences(ReadOnlySpan<byte> data)
+    {
+        if (data.Length % 8 != 0)
+            throw new InvalidDataException("FSPT reference array must contain eight-byte entries.");
+        var result = new FeatureSpatialReference[data.Length / 8];
+        for (var i = 0; i < result.Length; i++)
+        {
+            var item = data.Slice(i * 8, 8);
+            result[i] = new FeatureSpatialReference(item[0], BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4)), item[5], item[6], item[7]);
+        }
+        return result;
     }
 
     public static IReadOnlyList<uint> DecodeConnectedNodeReferences(ReadOnlySpan<byte> data)
