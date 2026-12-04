@@ -20,7 +20,8 @@
 - [x] Initial AIS VDM/VDO assembly and decoding for message types 1/2/3/5/18; other AIS message types remain unsupported.
 - [x] TCP reconnect loop with backoff, connection-state callbacks and cancellation.
 - [x] NMEA connection profile model and validation for TCP/UDP source settings.
-- [ ] Multi-source connection lifecycle, diagnostics and recording/replay.
+- [x] Multi-source connection lifecycle and per-source NMEA diagnostics counters.
+- [ ] NMEA recording/replay and persistent diagnostic history.
 
 ## Stage 4 — Chart foundation
 - Chart viewport, coordinate/projection services and layer model.
