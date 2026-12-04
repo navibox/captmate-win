@@ -195,7 +195,7 @@ public static class S57ObjectCatalogueReader
         var type = Text(values, 3, "DDDI ATDO");
         if (code is < 1 or > 65535 || type.Length != 1 || !"ELFIAS".Contains(type, StringComparison.Ordinal))
             throw new Iso8211Exception("OCDD DDDI contains an invalid ATLB or ATDO.");
-        var domainValues = new List<(string Kind, string Value, string Description)>();
+        var domainValues = new List<(string Kind, string Value, string Description, string Definition, string Agency)>();
         foreach (var field in data.FindFields("DDOM"))
         {
             var domain = Decode(field, ddr);
