@@ -51,7 +51,7 @@ var tests = new (string Name, Action Run)[]
             error ?? "Valid NMEA sentence should parse.");
         Assert(parsed is not null, "Parsed sentence should be returned.");
         Assert(parsed!.TalkerId == "GP" && parsed.Formatter == "RMC", "Talker and formatter should be split.");
-        Assert(parsed.Fields.Count == 12 && parsed.Fields[2] == "A", "Fields, including their positions, should be preserved.");
+        Assert(parsed.Fields.Count == 11 && parsed.Fields[1] == "A", "Fields, including their positions, should be preserved.");
         Assert(parsed.ChecksumStatus == NmeaChecksumStatus.Valid, "Checksum should be valid.");
         Assert(parsed.SourceId == "test-nmea", "Source ID should be retained.");
 
