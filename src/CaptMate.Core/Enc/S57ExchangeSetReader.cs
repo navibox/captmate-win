@@ -36,6 +36,7 @@ public static class S57ExchangeSetReader
         S57DataSetParameters? parameters = null;
         var recordCount = 0;
         var identities = new HashSet<(int Name, long Id)>();
+        var featureIdentifiers = new HashSet<(string Agency, long FeatureId, int Subdivision)>();
 
         while (reader.ReadNext() is { } isoRecord)
         {
@@ -62,6 +63,10 @@ public static class S57ExchangeSetReader
                     var feature = S57FeatureObjectReader.Read(raw);
                     if (feature.FeatureRecordIdentifier.UpdateInstruction != S57RecordUpdateInstruction.Insert)
                         throw new NotSupportedException("S-57 update records cannot be imported as base-cell records; use the update transaction workflow.");
+                    var featureIdentifier = feature.FeatureIdentifier;
+                    if (!featureIdentifiers.Add((featureIdentifier.AgencyCode,
+                        featureIdentifier.FeatureId, featureIdentifier.SubdivisionCode)))
+                        throw new Iso8211Exception("S-57 exchange set contains duplicate FOID global feature identity.");
                     features.Add(feature);
                     break;
 
