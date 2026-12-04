@@ -1248,25 +1248,86 @@ static void TestS57ExchangeSetReader()
         return bytes;
     }
 
+    static byte[] Field(string controls, string name, string array, string format) =>
+        Encoding.ASCII.GetBytes(controls + name + "\u001F" + array + "\u001F" + format);
+    var hierarchy = "0001DSPM0001FRID0001FOID0001FSPT0001VRID0001SG2D";
     var ddr = BuildRecord('3', 'L', 9,
-        ("0000", Encoding.ASCII.GetBytes("0000;&   \u001F0001DSPM")),
-        ("0001", Encoding.ASCII.GetBytes("0100;&   Record identifier\u001FRCNM!RCID\u001F(A(2),I(10))")),
-        ("DSPM", Encoding.ASCII.GetBytes("1600;&   Dataset parameters\u001FRCNM!RCID!HDAT!VDAT!SDAT!CSCL!DUNI!HUNI!PUNI!COUN!COMF!SOMF\u001F(b11,b14)")));
+        ("0000", Encoding.ASCII.GetBytes("0000;&   \u001F" + hierarchy)),
+        ("0001", Field("0100;&   ", "Record identifier", "RCNM!RCID", "(A(2),I(10))")),
+        ("DSPM", Field("1600;&   ", "Dataset parameters", "RCNM!RCID!HDAT!VDAT!SDAT!CSCL!DUNI!HUNI!PUNI!COUN!COMF!SOMF", "(b11,b14)")),
+        ("FRID", Field("1600;&   ", "Feature record identifier", "RCNM!RCID!PRIM!GRUP!OBJL!RVER!RUIN", "(b11,b14)")),
+        ("FOID", Field("1600;&   ", "Feature object identifier", "AGEN!FIDN!FIDS", "(b12,b14)")),
+        ("FSPT", Field("2600;&   ", "Feature spatial pointer", "NAME!ORNT!USAG!MASK", "(b40,b11,b11,b11)")),
+        ("VRID", Field("1600;&   ", "Vector record identifier", "RCNM!RCID!RVER!RUIN", "(b11,b14)")),
+        ("SG2D", Field("2600;&   ", "2-D coordinate", "YCOO!XCOO", "(b24,b24)")));
     var dspmRecord = BuildRecord(' ', 'D', 0,
         ("0001", RecordNameAndId(20, 1)),
         ("DSPM", Dspm()));
+
+    static byte[] UInt16(params ushort[] values)
+    {
+        var bytes = new List<byte>();
+        foreach (var value in values)
+        {
+            var buffer = new byte[2];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(buffer, value);
+            bytes.AddRange(buffer);
+        }
+        return bytes.ToArray();
+    }
+    static byte[] UInt32(uint value)
+    {
+        var bytes = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+    var featureFrid = new List<byte> { 100 };
+    featureFrid.AddRange(UInt32(1));
+    featureFrid.AddRange([1, 1]);
+    featureFrid.AddRange(UInt16(42, 1));
+    featureFrid.Add(1);
+    var featureFoid = new List<byte>();
+    featureFoid.AddRange(UInt16(840));
+    featureFoid.AddRange(UInt32(987654));
+    featureFoid.AddRange(UInt16(1));
+    var featureRecord = BuildRecord(' ', 'D', 0,
+        ("0001", RecordNameAndId(100, 1)),
+        ("FRID", featureFrid.ToArray()),
+        ("FOID", featureFoid.ToArray()),
+        ("FSPT", new byte[] { 110, 2, 0, 0, 0, 255, 255, 255 }));
+    var nodeCoordinates = new List<byte>();
+    var yBytes = new byte[4];
+    var xBytes = new byte[4];
+    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(yBytes, 251_234_567);
+    System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(xBytes, 552_345_678);
+    nodeCoordinates.AddRange(yBytes);
+    nodeCoordinates.AddRange(xBytes);
+    var nodeRecord = BuildRecord(' ', 'D', 0,
+        ("0001", RecordNameAndId(110, 2)),
+        ("VRID", new byte[] { 110, 2, 0, 0, 0, 1, 0, 1 }),
+        ("SG2D", nodeCoordinates.ToArray()));
     var metadataRecord = BuildRecord(' ', 'D', 0,
-        ("0001", RecordNameAndId(10, 2)));
-    var exchangeBytes = ddr.Concat(dspmRecord).Concat(metadataRecord).ToArray();
+        ("0001", RecordNameAndId(10, 3)));
+
+    var exchangeBytes = ddr.Concat(dspmRecord).Concat(featureRecord)
+        .Concat(nodeRecord).Concat(metadataRecord).ToArray();
     using var stream = new MemoryStream(exchangeBytes);
     var exchange = S57ExchangeSetReader.Read(stream, leaveOpen: true);
-    Assert(exchange.DataRecordCount == 2 &&
+    Assert(exchange.DataRecordCount == 4 &&
         exchange.DataSetParameters.RecordId == 1 &&
         exchange.DataSetParameters.CompilationScale == 50_000 &&
         exchange.DataSetParameters.CoordinateMultiplier == 10_000_000,
         "Binary exchange-set import should parse its DDR, DSPM and dataset parameters.");
+    Assert(exchange.Features.Single().FeatureIdentifier.FeatureId == 987654 &&
+        exchange.SpatialRecords.Single().Identifier.RecordName == "VI",
+        "Binary base-cell import should assemble feature and spatial records.");
+    var geometry = S57FeatureGeometryBuilder.Build(exchange.Features.Single(),
+        new S57VectorRecordStore(exchange.SpatialRecords),
+        exchange.DataSetParameters.CoordinateMultipliers);
+    AssertNear(25.1234567, geometry.Coordinates.Single().LatitudeDegrees, 1e-9);
+    AssertNear(55.2345678, geometry.Coordinates.Single().LongitudeDegrees, 1e-9);
     Assert(exchange.UnclassifiedRecords.Single().RecordNameCode == 10 &&
-        exchange.UnclassifiedRecords.Single().RecordId == 2 && stream.CanRead,
+        exchange.UnclassifiedRecords.Single().RecordId == 3 && stream.CanRead,
         "Unclassified metadata records should be preserved and leaveOpen should be honored.");
     AssertThrows<Iso8211Exception>(() =>
         S57ExchangeSetReader.Read(new MemoryStream(ddr.Concat(metadataRecord).ToArray())));
