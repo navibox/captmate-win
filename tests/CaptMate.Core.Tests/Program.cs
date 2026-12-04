@@ -1420,6 +1420,82 @@ static void TestS57VectorRecord()
     Assert(scaled.ThirdCoordinate == -12.3m,
         "SG3D should retain the signed third coordinate and apply SOMF without inventing its physical unit.");
 
+    static byte[] ArcDefinition(byte type, byte surface, byte order,
+        uint resolution, uint multiplier)
+    {
+        var bytes = new byte[11];
+        bytes[0] = type;
+        bytes[1] = surface;
+        bytes[2] = order;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(3), resolution);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(7), multiplier);
+        return bytes;
+    }
+    static void AddCoordinate(List<byte> bytes, int y, int x)
+    {
+        AddInt32(bytes, y);
+        AddInt32(bytes, x);
+    }
+    var arcCoordinates = new List<byte>();
+    AddCoordinate(arcCoordinates, 0, 10);
+    AddCoordinate(arcCoordinates, 0, 0);
+    AddCoordinate(arcCoordinates, 10, 0);
+    var arcVector = S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 9, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("ARCC", ArcDefinition(1, 2, 1, 1, 1000)),
+        new Iso8211Field("AR2D", arcCoordinates.ToArray())
+    ]));
+    Assert(arcVector.ArcCurves.Single() is
+        { Type: S57ArcCurveType.ArcThreePointCentre, Surface: S57ConstructionSurface.Planar,
+          Resolution: 0.001m, Arcs.Count: 1 } arcDefinition &&
+        arcDefinition.Arcs[0] == new S57Arc(
+            new S57Coordinate2D(0, 10), new S57Coordinate2D(0, 0), new S57Coordinate2D(10, 0)),
+        "Binary ARCC/AR2D should preserve a three-point arc and its resolution metadata.");
+
+    var ellipseCoordinates = new List<byte>();
+    AddCoordinate(ellipseCoordinates, 0, 10);
+    AddCoordinate(ellipseCoordinates, 0, 0);
+    AddCoordinate(ellipseCoordinates, 10, 0);
+    AddCoordinate(ellipseCoordinates, 0, 20);
+    AddCoordinate(ellipseCoordinates, 0, 5);
+    var ellipseVector = S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 10, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("ARCC", ArcDefinition(2, 1, 1, 2, 1000)),
+        new Iso8211Field("EL2D", ellipseCoordinates.ToArray())
+    ]));
+    Assert(ellipseVector.ArcCurves.Single().EllipticalArcs.Single().MinorAxisPoint ==
+        new S57Coordinate2D(0, 5),
+        "Binary EL2D should preserve all five defining coordinates of an elliptical arc.");
+
+    var controlPoints = new List<byte>();
+    AddCoordinate(controlPoints, 0, 0);
+    AddCoordinate(controlPoints, 1, 1);
+    AddCoordinate(controlPoints, 2, 1);
+    var splineVector = S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 11, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("ARCC", ArcDefinition(3, 1, 3, 1, 1000)),
+        new Iso8211Field("CT2D", controlPoints.ToArray())
+    ]));
+    Assert(splineVector.ArcCurves.Single().ControlPoints.Count == 3 &&
+        splineVector.ArcCurves.Single().Type == S57ArcCurveType.UniformBSpline,
+        "Binary CT2D should retain polynomial curve control points without guessing a vendor interpolation.");
+
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 12, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("ARCC", ArcDefinition(1, 2, 1, 1, 1000)),
+        new Iso8211Field("AR2D", arcCoordinates.ToArray()[..^1])
+    ])));
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 13, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("ARCC", ArcDefinition(1, 2, 1, 1, 1000)),
+        new Iso8211Field("SG2D", coordinates.ToArray())
+    ])));
+
     var asciiRecord = S57VectorRecordReader.Read(new S57DataRecord(
     [
         new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VE0000000007002M")),
