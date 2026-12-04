@@ -252,7 +252,11 @@ public static class S57FeatureUpdateTransaction
             return target;
         }
 
-        if (control.Index > int.MaxValue || control.Count > int.MaxValue)
+        if (control.Index == 0 || control.Count == 0 ||
+            (ulong)control.Index + control.Count - 1 > uint.MaxValue)
+            throw new Iso8211Exception("S-57 FSPC index/count range is invalid.");
+        if (control.Index > int.MaxValue || control.Count > int.MaxValue ||
+            control.Count > 1_000_000)
             throw new Iso8211Exception("S-57 FSPC index/count exceeds the supported in-memory collection range.");
         var result = target.ToList();
         var index = (int)control.Index - 1;
