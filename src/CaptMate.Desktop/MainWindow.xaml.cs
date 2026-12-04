@@ -1373,8 +1373,9 @@ public partial class MainWindow : Window
                     continue;
                 }
 
-                if (reader?.Metadata.CoverageBounds is { } coverage && !coverage.Contains(_center))
-                    layerErrors.Add($"{layer.Name}: current chart center is outside the dataset's declared geographic coverage");
+                var coverage = reader?.Metadata.CoverageBounds;
+                if (reader is not null && coverage is null)
+                    layerErrors.Add($"{layer.Name}: geographic coverage unknown (MBTiles has no bounds metadata)");
 
                 var tileSize = source?.TileSize ?? 256;
                 var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
@@ -1392,12 +1393,19 @@ public partial class MainWindow : Window
                     {
                         if (y < 0 || y >= tileCount) continue;
                         var wrappedX = ((unwrappedX % tileCount) + tileCount) % tileCount;
-                        requests.Add((new TileCoordinate(_zoom, wrappedX, y),
-                            unwrappedX * tileSize - topLeftX, y * tileSize - topLeftY));
+                        var tile = new TileCoordinate(_zoom, wrappedX, y);
+                        if (coverage is not null && !coverage.IntersectsTile(tile))
+                            continue;
+                        requests.Add((tile, unwrappedX * tileSize - topLeftX, y * tileSize - topLeftY));
                     }
                 }
 
-                ChartMessage.Text = $"Loading layer {layer.Name} · {requests.Count} tiles…";
+                if (coverage is not null && requests.Count == 0)
+                    layerErrors.Add($"{layer.Name}: viewport is outside declared geographic coverage");
+                else if (coverage is not null && requests.Count > 0)
+                    layerErrors.Add($"{layer.Name}: tiles outside declared coverage were excluded");
+
+                ChartMessage.Text = $"Loading layer {layer.Name} · {requests.Count} in-coverage tiles…";
                 var layerFailedBefore = failed;
                 var tasks = requests.Select(async request =>
                 {
