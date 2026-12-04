@@ -31,6 +31,15 @@ NO4D061320000830BEB9BFE3C7C6CE68B16411FD09F96982795C77B204F54D48,0,,PM,Test perm
     }
 
     [Fact]
+    public void ValidatePermit_RejectsDataServerMismatch()
+    {
+        var permit = new S63Permit("GB123456", "20991231", ServiceLevelIndicator: 0, DataServerId: "PM");
+        var result = S63CellValidator.ValidatePermit(permit, "GB123456", new DateOnly(2026, 1, 1), "PR");
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Contains("Data Server ID"));
+    }
+
+    [Fact]
     public void ValidatePermit_RejectsCellMismatchAndExpiredPermit()
     {
         var permit = new S63Permit("GB123456", "20200101");
