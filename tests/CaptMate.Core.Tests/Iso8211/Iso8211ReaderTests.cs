@@ -30,7 +30,7 @@ public sealed class Iso8211ReaderTests
         using var stream = new MemoryStream(bytes);
         var record = Assert.Single(new Iso8211Reader().ReadRecords(stream));
         Assert.Equal(recordLength, record.RecordLength);
-        Assert.Equal(100_000, record.GetRequiredField("0001").Data.Length - 1);
+        Assert.Equal(100_000, record.GetRequiredField("0001").Data.Length);
     }
 
     [Fact]
