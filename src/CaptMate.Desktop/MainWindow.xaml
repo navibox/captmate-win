@@ -76,6 +76,11 @@
                         <TextBlock Text="CHART SOURCE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,12"/>
                         <TextBlock Text="Provider name" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="SourceNameBox" Text="My chart provider" Margin="0,0,0,10" Padding="7"/>
+                        <TextBlock Text="Tile matrix Y origin" FontSize="11" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="YOriginBox" SelectedIndex="0" Padding="6" Margin="0,0,0,10">
+                            <ComboBoxItem Content="XYZ · Top-left origin" Tag="TopLeft"/>
+                            <ComboBoxItem Content="TMS · Bottom-left origin" Tag="BottomLeft"/>
+                        </ComboBox>
                         <TextBlock Text="XYZ / TMS tile URL template" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="UrlTemplateBox" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="54" Padding="7" Margin="0,0,0,5"
                                  ToolTip="Example format: https://provider.example/tiles/{z}/{x}/{y}.png"/>
