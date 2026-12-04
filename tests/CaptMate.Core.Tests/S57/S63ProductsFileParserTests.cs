@@ -7,12 +7,14 @@ public sealed class S63ProductsFileParserTests
     [Fact]
     public void Parse_ExtractsBaseAndLatestUpdateIssueDates()
     {
-        const string file = ":DATE 20261204 10:00\n:VERSION 2\n:CONTENT FULL\n:ENC\nGB61032A.000,20250101,2,20251115,7,725,,,,,,,,,,,,,,,,,,,,,1,1,0,0,B4,\n:ECS\n";
+        const string file = ":DATE 20261204 10:00\n:VERSION 2\n:CONTENT FULL\n:ENC\nGB61032A.000,20250101,2,20251115,7,725,49.0,-3.0,50.0,-2.0,,,,,,,,,,,,,,,,,,,,,1,1,0,0,B4,\n:ECS\n";
         using var reader = new StringReader(file);
         var product = Assert.Single(S63ProductsFileParser.Parse(reader)).Value;
         Assert.Equal(new DateOnly(2025, 1, 1), product.BaseIssueDate);
         Assert.Equal(new DateOnly(2025, 11, 15), product.LatestIssueDate);
         Assert.Equal((ushort)7, product.LatestUpdateNumber);
+        Assert.True(product.IsCompressed);
+        Assert.True(product.IsEncrypted);
     }
 
     [Fact]

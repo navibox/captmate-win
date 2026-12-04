@@ -11,10 +11,7 @@ public sealed record S63ValidationResult(bool IsValid, IReadOnlyList<string> Err
     public static S63ValidationResult Failure(params string[] errors) => new(false, errors);
 }
 
-/// <summary>
-/// Validates permit metadata and provides the boundary for an authorized S-63 decryptor.
-/// Cryptographic cell decryption is intentionally delegated; no plaintext or key material is fabricated.
-/// </summary>
+/// <summary>Validates S-63 cell permit identity, key formats and issue-date licensing rules.</summary>
 public static class S63CellValidator
 {
     public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, DateOnly cellIssueDate)
