@@ -31,13 +31,39 @@ public sealed class ChartDataset
         if (!visited.Add(key) || !_spatialObjects.TryGetValue(key, out var spatial))
             return result;
 
-        foreach (var reference in spatial.ConnectedReferences.OrderBy(r => r.Topology))
+        var references = spatial.ConnectedReferences.OrderBy(r => r.Topology).ToArray();
+        if (spatial.Identifier.Primitive == SpatialRecordType.Edge)
         {
-            var linked = BuildSpatialGeometry(new SpatialObjectKey(reference.RecordName, reference.RecordId), visited);
-            if (reference.Orientation == 2) linked.Reverse();
-            result.AddRange(linked);
+            var begin = references.FirstOrDefault(r => r.Topology == 1);
+            var end = references.LastOrDefault(r => r.Topology == 2);
+            if (begin is not null)
+            {
+                var points = BuildSpatialGeometry(new SpatialObjectKey(begin.RecordName, begin.RecordId), visited);
+                if (begin.Orientation == 2) points.Reverse();
+                result.AddRange(points);
+            }
+            result.AddRange(spatial.Coordinates);
+            if (end is not null)
+            {
+                var points = BuildSpatialGeometry(new SpatialObjectKey(end.RecordName, end.RecordId), visited);
+                if (end.Orientation == 2) points.Reverse();
+                result.AddRange(points);
+            }
         }
-        result.AddRange(spatial.Coordinates);
+        else if (spatial.Identifier.Primitive == SpatialRecordType.Face)
+        {
+            foreach (var reference in references)
+            {
+                var points = BuildSpatialGeometry(new SpatialObjectKey(reference.RecordName, reference.RecordId), visited);
+                if (reference.Orientation == 2) points.Reverse();
+                result.AddRange(points);
+            }
+            result.AddRange(spatial.Coordinates);
+        }
+        else
+        {
+            result.AddRange(spatial.Coordinates);
+        }
         visited.Remove(key);
         return result;
     }
