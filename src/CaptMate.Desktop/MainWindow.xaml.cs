@@ -720,7 +720,21 @@ public partial class MainWindow : Window
     {
         _nmeaDiagnostics.Observe(line);
         if (record && _recordingWriter is not null)
-            await _recordingWriter.WriteAsync(line);
+        {
+            try
+            {
+                await _recordingWriter.WriteAsync(line);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+            {
+                var failedWriter = _recordingWriter;
+                _recordingWriter = null;
+                try { if (failedWriter is not null) await failedWriter.DisposeAsync(); }
+                catch (Exception) { }
+                await Dispatcher.InvokeAsync(() =>
+                    RecordingStatusText.Text = $"Recording stopped after a write error: {exception.Message}");
+            }
+        }
         var navigation = _navigationProcessors.GetOrAdd(line.SourceId, _ => new NmeaNavigationProcessor());
         if (Nmea0183Parser.TryParse(line.Line, out var sentence, out _, line.SourceId, line.ReceivedAt) &&
             sentence is not null)
