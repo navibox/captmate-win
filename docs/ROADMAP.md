@@ -61,6 +61,7 @@
 - [x] Decode ASCII variable-width SG2D/SG3D coordinate tuples; reconstruct point, sounding, line and polygon geometry from direct real values when DSPM COMF=1 and SOMF=1.
 - [x] Import a binary S-57 base-cell stream from its DDR, decode DSPM/feature/vector records, preserve unknown record classes, reject update records in the base-cell path, validate feature-to-spatial references and enforce exchange-set-wide FOID uniqueness before returning the cell.
 - [x] Interpret feature and national attributes through an immutable caller-supplied, edition-matched catalogue, including typed text/integer/real/enumeration values, object-class applicability, mandatory attributes and explicit domain diagnostics.
+- [x] Implement the ASCII ISO 8211 IHO OCDD 3.1 reader for IHOOCDD.031 (ID/IO/IS, DDDF/DDDI/DDOM/DDSI/DDSC), including object categories, A/B/C attribute sets, feature/national/spatial attribute types, enumeration/list domains, numeric ranges and agency/definition metadata; validate with synthetic OCDD fixtures.
 - [x] Decode binary ARCC/AR2D/EL2D/CT2D definitions only on edge records, validate type/surface/order/resolution metadata, and preserve arc, ellipse and polynomial control coordinates without assuming a spline implementation.
 - [x] Densify planar three-point circular and elliptical arcs clockwise using S-57 chart-scale resolution and explicit caller-supplied projected coordinate units; preserve exact endpoints and reject invalid radii/axes or unsafe segment counts.
 - [x] Densify ellipsoidal three-point circular arcs using an explicit caller-supplied reference ellipsoid and Vincenty inverse/direct geodesics; enforce chart-scale point spacing and preserve source-datum coordinates. Integrate into feature geometry only when the caller explicitly confirms WGS 84.
@@ -77,7 +78,8 @@
 - [ ] Handle unclassified update record classes and expand ASCII curve-coordinate update support where permitted.
 - [x] Decode binary/ASCII FFPT LNAM, RIND and COMT; apply FFPC feature-pointer insert/delete/modify updates and validate self-reference/explicit collection relationship constraints.
 - [ ] Resolve FFPT targets across cells and automatically classify collection object classes from the official object catalogue before enforcing collection master/slave/peer rules.
-- [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
+- [ ] Verify the OCDD reader against the official IHOOCDD.031 distribution and preserve/resolve optional DDDR/DDRF references.
+- [ ] Complete remaining S-57 binary format controls, remaining curved geometry and update-application edge cases.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
