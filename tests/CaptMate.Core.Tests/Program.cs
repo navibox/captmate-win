@@ -46,6 +46,28 @@ var tests = new (string Name, Action Run)[]
         var invalid = value with { Quality = DataQuality.Invalid };
         Assert(!invalid.IsUsable, "Invalid data must not be usable.");
     }),
+    ("NMEA connection profile validation", () =>
+    {
+        var tcp = new NmeaConnectionProfile(
+            "ais-wifi", "AIS Wi-Fi", NmeaTransportProtocol.TcpClient, 10110,
+            Host: "192.168.4.1");
+        Assert(tcp.IsValid, "A TCP source with a host and valid port should be accepted.");
+
+        var missingHost = tcp with { Host = null };
+        Assert(!missingHost.IsValid && missingHost.Validate().Any(error => error.Contains("host", StringComparison.OrdinalIgnoreCase)),
+            "A TCP source without a host should be rejected with a useful message.");
+
+        var invalidPort = tcp with { Port = 70000 };
+        Assert(!invalidPort.IsValid, "Ports outside the TCP/UDP range should be rejected.");
+
+        var udp = new NmeaConnectionProfile(
+            "bridge-udp", "Bridge UDP", NmeaTransportProtocol.UdpListener, 10110,
+            LocalAddress: "0.0.0.0", AutoReconnect: false);
+        Assert(udp.IsValid, "A UDP listener with a valid local bind address should be accepted.");
+
+        var invalidMulticast = udp with { MulticastGroup = "192.168.1.20" };
+        Assert(!invalidMulticast.IsValid, "A unicast address must not be accepted as a multicast group.");
+    }),
     ("NMEA 0183 parsing and checksum", () =>
     {
         const string payload = "GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W";
