@@ -197,6 +197,13 @@ public sealed class Iso8211Reader
         return width;
     }
 
+    private static int ParseOptionalNumber(ReadOnlySpan<byte> value, string name)
+    {
+        if (value.IndexOfAnyExcept((byte)' ') < 0)
+            return 0;
+        return ParseNumber(value, name);
+    }
+
     private static int ParseNumber(ReadOnlySpan<byte> value, string name)
     {
         var text = Encoding.ASCII.GetString(value);
