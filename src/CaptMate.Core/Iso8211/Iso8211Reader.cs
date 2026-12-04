@@ -68,15 +68,16 @@ public sealed class Iso8211Reader
         return new Iso8211Record(recordLength, baseAddress, fieldControlLength, entries, fields);
     }
 
-    public IEnumerable<Iso8211Record> ReadRecords(Stream stream)
+    public IReadOnlyList<Iso8211Record> ReadRecords(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        var records = new List<Iso8211Record>();
         var leader = new byte[LeaderLength];
         while (true)
         {
             var first = stream.ReadByte();
             if (first < 0)
-                yield break;
+                return records;
 
             leader[0] = (byte)first;
             ReadExactly(stream, leader.AsSpan(1));
@@ -87,7 +88,7 @@ public sealed class Iso8211Reader
             var record = new byte[length];
             leader.CopyTo(record, 0);
             ReadExactly(stream, record.AsSpan(LeaderLength));
-            yield return ReadRecord(record);
+            records.Add(ReadRecord(record));
         }
     }
 

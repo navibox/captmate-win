@@ -38,13 +38,14 @@ public static class SpatialRecordDecoder
 
     public static IReadOnlyList<uint> DecodeConnectedNodeReferences(ReadOnlySpan<byte> data)
     {
-        if (data.Length % 5 != 0)
-            throw new InvalidDataException("Node reference array must contain five-byte references.");
-        var result = new uint[data.Length / 5];
+        const int referenceLength = 9; // NAME(5) + ORNT + USAG + TOPI + MASK
+        if (data.Length % referenceLength != 0)
+            throw new InvalidDataException("VRPT node reference array must contain nine-byte entries.");
+        var result = new uint[data.Length / referenceLength];
         for (var i = 0; i < result.Length; i++)
         {
-            var item = data.Slice(i * 5, 5);
-            result[i] = BinaryPrimitives.ReadUInt32BigEndian(item[1..]);
+            var item = data.Slice(i * referenceLength, referenceLength);
+            result[i] = BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4));
         }
         return result;
     }
