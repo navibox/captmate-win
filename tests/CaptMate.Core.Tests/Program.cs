@@ -767,9 +767,9 @@ static byte[] CreateIso8211TestRecord(bool overlapping = false)
 static void TestS57DataDescriptiveRecord()
 {
     static byte[] Field(string controls, string name, string array, string format) =>
-        Encoding.ASCII.GetBytes(controls + name + "\\x1F" + array + "\\x1F" + format);
+        Encoding.ASCII.GetBytes(controls + name + "\x1F" + array + "\x1F" + format);
 
-    var controlField = Encoding.ASCII.GetBytes("0000;&   " + "\\x1F" + "0001FRID");
+    var controlField = Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001FRID");
     var record = new Iso8211Record(300, '3', 'L', 9, 100,
     [
         new Iso8211Field("0000", controlField),
@@ -794,7 +794,7 @@ static void TestS57DataDescriptiveRecord()
     {
         Fields = new[]
         {
-            new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\\x1F" + "0001XXXX")),
+            new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001XXXX")),
             record.Fields[1],
             record.Fields[2]
         }
