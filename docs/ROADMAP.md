@@ -67,7 +67,7 @@
 ## Stage 8 — Weather, tides, recording and packaging (planned)
 - [ ] Licensed weather/current/tide providers, timestamped forecasts and route overlays.
 - [x] NMEA log recording/replay controls integrated with live source input and timestamp-ordered playback.
-- [x] Persistent diagnostic snapshot history core service with corruption reporting.
+- [x] Persistent diagnostic snapshot history core service with corruption reporting and periodic desktop snapshot capture.
 - [x] Self-contained Windows x64 portable ZIP packaging workflow.
 - [x] Desktop NMEA recording and replay controls.
 - [ ] Settings migration, signed installer, automated release publishing and end-to-end release checks.
