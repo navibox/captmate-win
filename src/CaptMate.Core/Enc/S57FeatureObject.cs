@@ -6,6 +6,12 @@ public enum S57AttributeSet
     National
 }
 
+public enum S57AttributeEncoding
+{
+    Binary,
+    Ascii
+}
+
 public sealed record S57FeatureAttribute(
     S57AttributeSet Set,
     int Code,
@@ -36,22 +42,38 @@ public static class S57AttributeFieldReader
 {
     private const byte UnitTerminator = 0x1F;
 
-    public static S57FeatureAttribute Read(Iso8211Field field, S57AttributeSet set)
+    public static S57FeatureAttribute Read(
+        Iso8211Field field, S57AttributeSet set, S57AttributeEncoding encoding = S57AttributeEncoding.Binary)
     {
         ArgumentNullException.ThrowIfNull(field);
         var expectedTag = set == S57AttributeSet.Feature ? "ATTF" : "NATF";
         if (!string.Equals(field.Tag, expectedTag, StringComparison.Ordinal))
             throw new ArgumentException($"Expected an {expectedTag} field.", nameof(field));
-        if (field.Data.Length < 3)
-            throw new Iso8211Exception($"S-57 {expectedTag} field must contain a two-byte ATTL and an ATVL terminator.");
+        if (!Enum.IsDefined(encoding))
+            throw new ArgumentOutOfRangeException(nameof(encoding));
+        var labelWidth = encoding == S57AttributeEncoding.Binary ? 2 : 5;
+        if (field.Data.Length < labelWidth + 1)
+            throw new Iso8211Exception($"S-57 {expectedTag} field is too short for its ATTL and ATVL terminator.");
 
-        var code = field.Data[0] | (field.Data[1] << 8);
-        if (code == 0)
-            throw new Iso8211Exception($"S-57 {expectedTag} ATTL code must be non-zero.");
+        int code;
+        if (encoding == S57AttributeEncoding.Binary)
+        {
+            code = field.Data[0] | (field.Data[1] << 8);
+        }
+        else
+        {
+            var label = System.Text.Encoding.ASCII.GetString(field.Data, 0, labelWidth);
+            if (label.Any(character => character is < '0' or > '9') ||
+                !int.TryParse(label, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out code))
+                throw new Iso8211Exception($"S-57 {expectedTag} ASCII ATTL must contain five decimal digits.");
+        }
+        if (code is < 1 or > 65535)
+            throw new Iso8211Exception($"S-57 {expectedTag} ATTL code must be in the range 1..65535.");
         if (field.Data[^1] != UnitTerminator)
             throw new Iso8211Exception($"S-57 {expectedTag} ATVL must end with a unit terminator.");
 
-        var valueBytes = field.Data.AsSpan(2, field.Data.Length - 3);
+        var valueBytes = field.Data.AsSpan(labelWidth, field.Data.Length - labelWidth - 1);
         foreach (var valueByte in valueBytes)
             if (valueByte < 0x20 || valueByte > 0x7E)
                 throw new Iso8211Exception($"S-57 {expectedTag} ATVL contains non-printable or non-ASCII data.");
@@ -68,7 +90,9 @@ public static class S57AttributeFieldReader
 /// </summary>
 public static class S57FeatureObjectReader
 {
-    public static S57FeatureObject Read(S57DecodedDataRecord decoded, S57DataRecord raw)
+    public static S57FeatureObject Read(
+        S57DecodedDataRecord decoded, S57DataRecord raw,
+        S57AttributeEncoding attributeEncoding = S57AttributeEncoding.Binary)
     {
         ArgumentNullException.ThrowIfNull(decoded);
         ArgumentNullException.ThrowIfNull(raw);
@@ -84,16 +108,16 @@ public static class S57FeatureObjectReader
         if (!string.Equals(frid.RecordName, "FE", StringComparison.Ordinal))
             throw new Iso8211Exception("A feature object must use the FE feature-record name.");
 
-        var attributes = ReadAttributes(raw, "ATTF", S57AttributeSet.Feature);
-        var nationalAttributes = ReadAttributes(raw, "NATF", S57AttributeSet.National);
+        var attributes = ReadAttributes(raw, "ATTF", S57AttributeSet.Feature, attributeEncoding);
+        var nationalAttributes = ReadAttributes(raw, "NATF", S57AttributeSet.National, attributeEncoding);
         return new S57FeatureObject(recordIdentity, frid, foid, attributes, nationalAttributes);
     }
 
     private static IReadOnlyList<S57FeatureAttribute> ReadAttributes(
-        S57DataRecord record, string tag, S57AttributeSet set)
+        S57DataRecord record, string tag, S57AttributeSet set, S57AttributeEncoding encoding)
     {
         var fields = record.FindFields(tag);
-        var attributes = fields.Select(field => S57AttributeFieldReader.Read(field, set)).ToArray();
+        var attributes = fields.Select(field => S57AttributeFieldReader.Read(field, set, encoding)).ToArray();
         if (attributes.Select(attribute => attribute.Code).Distinct().Count() != attributes.Length)
             throw new Iso8211Exception($"S-57 feature record contains duplicate {tag} attribute codes.");
         return attributes;
