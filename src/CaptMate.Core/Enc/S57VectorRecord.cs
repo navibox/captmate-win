@@ -141,6 +141,11 @@ public static class S57VectorRecordReader
         ArgumentNullException.ThrowIfNull(record);
         if (!Enum.IsDefined(encoding))
             throw new ArgumentOutOfRangeException(nameof(encoding));
+        if (record.FindFields("ARCC").Count != 0 ||
+            record.FindFields("AR2D").Count != 0 ||
+            record.FindFields("EL2D").Count != 0 ||
+            record.FindFields("CT2D").Count != 0)
+            throw new NotSupportedException("S-57 arc and curve coordinate fields are not yet supported; refusing to approximate curved edges as straight lines.");
 
         var identifiers = record.FindFields("VRID");
         if (identifiers.Count != 1)
