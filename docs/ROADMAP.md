@@ -66,7 +66,8 @@
 - [ ] Densify ellipsoidal circular/elliptical arcs with construction-surface-aware transformations; implement or explicitly profile spline regeneration before geometry use.
 - [x] Decode binary and ASCII FFPC/FSPC/VRPC/SGCC pointer and coordinate update controls with strict instruction/index/count validation.
 - [x] Decode ATTF/NATF update values with lexical-level-specific delete markers, preserving empty values as distinct from deletions.
-- [ ] Apply ENC updates transactionally, including record versions, attribute deletes/replacements, pointer controls and coordinate controls.
+- [x] Apply FE insert/delete/modify updates transactionally with sequential RVER checks, FOID uniqueness, ATTF/NATF insert/replace/delete semantics and FSPC pointer insert/delete/modify operations.
+- [ ] Apply vector-record insert/delete/modify updates transactionally, including ATTV, VRPC and SGCC coordinate/curve controls; validate cross-record references after each update.
 - [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
