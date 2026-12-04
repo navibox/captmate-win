@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CaptMate.Core.Geo;
 
 namespace CaptMate.Core.Charts;
@@ -48,7 +49,8 @@ public sealed class ChartSettingsStore
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
-        WriteIndented = true
+        WriteIndented = true,
+        Converters = { new GeoPositionJsonConverter() }
     };
 
     private readonly string _filePath;
@@ -130,6 +132,50 @@ public sealed class ChartSettingsStore
         finally
         {
             _writeGate.Release();
+        }
+    }
+
+
+    private sealed class GeoPositionJsonConverter : JsonConverter<GeoPosition>
+    {
+        public override GeoPosition Read(ref Utf8JsonReader reader, Type typeToConvert,
+            JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var root = document.RootElement;
+            if (!TryGetNumber(root, "latitudeDegrees", out var latitude) ||
+                !TryGetNumber(root, "longitudeDegrees", out var longitude))
+                throw new JsonException("Chart center must contain latitudeDegrees and longitudeDegrees.");
+            try
+            {
+                return new GeoPosition(latitude, longitude);
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                throw new JsonException("Chart center coordinates are outside the valid range.", exception);
+            }
+        }
+
+        public override void Write(Utf8JsonWriter writer, GeoPosition value,
+            JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("latitudeDegrees", value.LatitudeDegrees);
+            writer.WriteNumber("longitudeDegrees", value.LongitudeDegrees);
+            writer.WriteEndObject();
+        }
+
+        private static bool TryGetNumber(JsonElement element, string name, out double value)
+        {
+            foreach (var property in element.EnumerateObject())
+            {
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                    property.Value.ValueKind == JsonValueKind.Number &&
+                    property.Value.TryGetDouble(out value))
+                    return true;
+            }
+            value = 0;
+            return false;
         }
     }
 
