@@ -34,8 +34,9 @@ public static class S57FormatControlDecoder
             if (offset + format.Width > field.Data.Length)
                 throw new Iso8211Exception($"S-57 field '{field.Tag}' is shorter than its declared format controls.");
             var bytes = field.Data.AsSpan(offset, format.Width);
-            if (bytes.Any(value => value < 0x20 || value > 0x7E))
-                throw new Iso8211Exception($"S-57 field '{field.Tag}' contains non-printable or non-ASCII data.");
+            foreach (var value in bytes)
+                if (value < 0x20 || value > 0x7E)
+                    throw new Iso8211Exception($"S-57 field '{field.Tag}' contains non-printable or non-ASCII data.");
             var raw = Encoding.ASCII.GetString(bytes);
             offset += format.Width;
             if (raw.Any(character => character > 0x7F || character < 0x20))
