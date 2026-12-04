@@ -2563,7 +2563,7 @@ static void TestS57GeometryBuilder()
         S57CoordinateUnits.Geographic, 1_000_000, 10);
     var curvedGeometry = S57FeatureGeometryBuilder.Build(
         curvedFeature, new S57VectorRecordStore([curvedEdge]),
-        curveParameters, S57ReferenceEllipsoid.Wgs84);
+        curveParameters, S57ReferenceEllipsoid.Wgs84, sourceDatumIsWgs84: true);
     Assert(curvedGeometry.Kind == S57FeatureGeometryKind.LineString &&
         curvedGeometry.Coordinates.Count > 3000 &&
         curvedGeometry.Coordinates[0].LongitudeDegrees == 0.1 &&
@@ -2571,6 +2571,9 @@ static void TestS57GeometryBuilder()
         "Explicit WGS 84 DSPM parameters should integrate ellipsoidal ARCC curves into feature geometry.");
     AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
         curvedFeature, new S57VectorRecordStore([curvedEdge]), multipliers));
+    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+        curvedFeature, new S57VectorRecordStore([curvedEdge]),
+        curveParameters, S57ReferenceEllipsoid.Wgs84, sourceDatumIsWgs84: false));
 }
 
 static void TestS57PlanarArcInterpolator()
