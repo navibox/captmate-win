@@ -117,6 +117,7 @@ var tests = new (string Name, Action Run)[]
         var invalidMulticast = udp with { MulticastGroup = "192.168.1.20" };
         Assert(!invalidMulticast.IsValid, "A unicast address must not be accepted as a multicast group.");
     }),
+    ("NMEA navigation state decoding", TestNmeaNavigationProcessor),
     ("NMEA 0183 parsing and checksum", () =>
     {
         const string payload = "GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W";
@@ -462,6 +463,51 @@ static async Task TestGpxRouteStoreAsync()
     {
         if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
     }
+}
+
+static void TestNmeaNavigationProcessor()
+{
+    var processor = new NmeaNavigationProcessor();
+    var time = DateTimeOffset.Parse("2026-12-04T10:00:00Z");
+    static NmeaSentence Parse(string payload, DateTimeOffset receivedAt, string source = "gps")
+    {
+        var checksum = Nmea0183Parser.ComputeChecksum(payload).ToString("X2");
+        var line = "$" + payload + "*" + checksum;
+        if (!Nmea0183Parser.TryParse(line, out var sentence, out var error, source, receivedAt))
+            throw new InvalidOperationException(error);
+        return sentence!;
+    }
+
+    var rmc = processor.Process(Parse(
+        "GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,,,", time));
+    Assert(rmc.Accepted && rmc.State.HasUsablePosition,
+        "A valid active RMC should populate usable own-ship position.");
+    AssertNear(48.1173, rmc.State.LatitudeDegrees!.Value, 1e-5);
+    AssertNear(11.5166667, rmc.State.LongitudeDegrees!.Value, 1e-5);
+    AssertNear(22.4, rmc.State.SpeedOverGroundKnots!.Value, 1e-9);
+    AssertNear(84.4, rmc.State.CourseOverGroundDegrees!.Value, 1e-9);
+
+    var hdt = processor.Process(Parse("GPHDT,271.2,T", time.AddSeconds(1)));
+    Assert(hdt.Accepted, "HDT should update true heading.");
+    AssertNear(271.2, hdt.State.HeadingTrueDegrees!.Value, 1e-9);
+    var rot = processor.Process(Parse("TIROT,-12.5,A", time.AddSeconds(2)));
+    Assert(rot.Accepted, "ROT should accept signed degrees-per-minute values.");
+    AssertNear(-12.5, rot.State.RateOfTurnDegreesPerMinute!.Value, 1e-9);
+
+    var bad = Parse("GPRMC,123520,A,4900.000,N,01200.000,E,5.0,90.0,230394,,,", time.AddSeconds(3));
+    var rejected = processor.Process(bad with { ChecksumStatus = NmeaChecksumStatus.Invalid });
+    Assert(!rejected.Accepted && rejected.State.LatitudeDegrees!.Value == rmc.State.LatitudeDegrees!.Value,
+        "Invalid-checksum data must not overwrite vessel navigation state.");
+
+    var noFix = processor.Process(Parse("GPGGA,123521,4807.038,N,01131.000,E,0,00,9.9,0.0,M,0.0,M,,", time.AddSeconds(4)));
+    Assert(!noFix.Accepted && noFix.State.LatitudeDegrees!.Value == rmc.State.LatitudeDegrees!.Value,
+        "GGA no-fix reports must not overwrite the last usable position.");
+
+    var noChecksum = new NmeaSentence("$GPHDT", "GP", "HDT", new[] { "90.0", "T" },
+        NmeaChecksumStatus.NotPresent, time.AddSeconds(5), "backup-compass");
+    var estimated = processor.Process(noChecksum);
+    Assert(estimated.Accepted && estimated.State.HeadingTrueDegrees!.Quality == DataQuality.Estimated,
+        "Sentences without checksums should be retained with Estimated quality.");
 }
 
 static void TestGeographicBounds()
