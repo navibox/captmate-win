@@ -127,6 +127,7 @@ public sealed record S57VectorRecord(
     public IReadOnlyList<S57RealCoordinate2D> RealCoordinates2D { get; init; } = Array.Empty<S57RealCoordinate2D>();
     public IReadOnlyList<S57RealCoordinate3D> RealCoordinates3D { get; init; } = Array.Empty<S57RealCoordinate3D>();
     public IReadOnlyList<S57ArcCurveDefinition> ArcCurves { get; init; } = Array.Empty<S57ArcCurveDefinition>();
+    public IReadOnlyList<S57VectorAttribute> Attributes { get; init; } = Array.Empty<S57VectorAttribute>();
 }
 
 /// <summary>
@@ -168,9 +169,16 @@ public static class S57VectorRecordReader
             : Array.Empty<S57ArcCurveDefinition>();
         if (curves.Count != 0 && identifier.RecordNameCode != 130)
             throw new Iso8211Exception("S-57 ARCC curve definitions are valid only on edge (VE) spatial records.");
+        var attributeEncoding = encoding == S57PointerEncoding.Binary
+            ? S57AttributeEncoding.Binary : S57AttributeEncoding.Ascii;
+        var attributes = record.FindFields("ATTV")
+            .Select(field => S57VectorAttributeReader.Read(field, attributeEncoding)).ToArray();
+        if (attributes.Select(item => item.Code).Distinct().Count() != attributes.Length)
+            throw new Iso8211Exception("S-57 vector record contains duplicate ATTV attribute codes.");
         return new S57VectorRecord(identifier, pointers, coordinates2D, coordinates3D)
         {
-            ArcCurves = curves
+            ArcCurves = curves,
+            Attributes = attributes
         };
     }
 
@@ -207,10 +215,15 @@ public static class S57VectorRecordReader
                 ReadAsciiCoordinates3D(field, definition)).ToArray();
         }
 
+        var attributes = record.FindFields("ATTV")
+            .Select(field => S57VectorAttributeReader.Read(field, S57AttributeEncoding.Ascii)).ToArray();
+        if (attributes.Select(item => item.Code).Distinct().Count() != attributes.Length)
+            throw new Iso8211Exception("S-57 vector record contains duplicate ATTV attribute codes.");
         return vector with
         {
             RealCoordinates2D = coordinates2D,
-            RealCoordinates3D = coordinates3D
+            RealCoordinates3D = coordinates3D,
+            Attributes = attributes
         };
     }
 
