@@ -1461,6 +1461,32 @@ static void TestS57DataSetParameters()
         new Iso8211Field("DSPM", CreateDspm(units: 9))));
     AssertThrows<Iso8211Exception>(() => S57DataSetParametersReader.Read(
         new Iso8211Field("DSPM", CreateDspm(coordinateMultiplier: 0))));
+
+    var asciiDefinition = new S57FieldDefinition("DSPM", '1', '0', "00", ";&", "   ",
+        "Data Set Parameter",
+        "RCNM!RCID!HDAT!VDAT!SDAT!CSCL!DUNI!HUNI!PUNI!COUN!COMF!SOMF!COMT",
+        "(A(2),I(10),I(3),I(2),I(2),I,I(2),I(2),I(2),A(2),I,I,A)");
+    var asciiData = "DP" + "0000000001" + "002" + "01" + "01" +
+        "25000\x1F" + "01" + "01" + "01" + "LL" +
+        "100000\x1F" + "10\x1F" + "ENC test";
+    var asciiParameters = S57DataSetParametersReader.ReadAscii(
+        new Iso8211Field("DSPM", Encoding.ASCII.GetBytes(asciiData)), asciiDefinition);
+    Assert(asciiParameters.RecordId == 1 &&
+        asciiParameters.CompilationScale == 25_000 &&
+        asciiParameters.CoordinateUnits == S57CoordinateUnits.Geographic &&
+        asciiParameters.CoordinateMultiplier == 100_000 &&
+        asciiParameters.SoundingMultiplier == 10,
+        "ASCII DSPM should decode variable-width integers and geographic coordinate units.");
+
+    var emptyCommentData = asciiData[..asciiData.LastIndexOf("ENC test", StringComparison.Ordinal)] + "\x1F";
+    var emptyComment = S57DataSetParametersReader.ReadAscii(
+        new Iso8211Field("DSPM", Encoding.ASCII.GetBytes(emptyCommentData)), asciiDefinition);
+    Assert(emptyComment == asciiParameters,
+        "An empty optional ASCII DSPM comment should not alter decoded parameters.");
+
+    AssertThrows<Iso8211Exception>(() => S57DataSetParametersReader.ReadAscii(
+        new Iso8211Field("DSPM", Encoding.ASCII.GetBytes(asciiData.Replace("LL", "XX", StringComparison.Ordinal))),
+        asciiDefinition));
 }
 
 static void TestGeographicBounds()
