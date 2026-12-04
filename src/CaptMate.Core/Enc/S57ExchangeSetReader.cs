@@ -42,7 +42,8 @@ public static class S57ExchangeSetReader
             throw new Iso8211Exception("S-57 dataset-general-information record is missing DSID.");
         var dssiField = generalData.FindFields("DSSI").SingleOrDefault() ??
             throw new Iso8211Exception("S-57 dataset-general-information record is missing DSSI.");
-        if (generalData.FindFields("DSID").Count != 1 || generalData.FindFields("DSSI").Count != 1)
+        if (generalData.Fields.Count != 3 ||
+            generalData.FindFields("DSID").Count != 1 || generalData.FindFields("DSSI").Count != 1)
             throw new Iso8211Exception("S-57 dataset-general-information record must contain exactly one DSID and one DSSI.");
         var dataSetIdentification = S57DataSetMetadataReader.ReadIdentification(dsidField);
         var dataSetStructure = S57DataSetMetadataReader.ReadStructure(dssiField);
@@ -57,7 +58,7 @@ public static class S57ExchangeSetReader
         var unclassified = new List<S57UnclassifiedRecord>();
         S57DataSetParameters? parameters = null;
         var recordCount = 1;
-        var identities = new HashSet<(int Name, long Id)>();
+        var identities = new HashSet<(int Name, long Id)> { generalIdentity };
         var featureIdentifiers = new HashSet<(string Agency, long FeatureId, int Subdivision)>();
 
         while (reader.ReadNext() is { } isoRecord)
