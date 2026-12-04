@@ -1282,6 +1282,13 @@ static void TestS57FeatureUpdateTransaction()
         S57FeatureUpdateTransaction.Apply([original],
         [update with
         {
+            SpatialPointerControl = new S57IndexedUpdateControl(
+                S57RecordUpdateInstruction.Insert, 0, 1)
+        }]));
+    AssertThrows<Iso8211Exception>(() =>
+        S57FeatureUpdateTransaction.Apply([original],
+        [update with
+        {
             InsertedFeature = original,
             FeatureRecordIdentifier = frid with { RecordVersion = 1 }
         }]));
