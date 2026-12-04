@@ -105,9 +105,12 @@ public static class S57FeatureGeometryBuilder
                 Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
         if (node.RealCoordinates2D.Count == 1 && node.Coordinates2D.Count == 0 &&
             node.Coordinates3D.Count == 0 && node.RealCoordinates3D.Count == 0)
+        {
+            RequireDirectAsciiMultipliers(multipliers, threeDimensional: false);
             return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
                 [node.RealCoordinates2D[0].ToGeographicPosition(multipliers.Units)],
                 Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
+        }
 
         if (node.Coordinates2D.Count == 0 && node.RealCoordinates2D.Count == 0 &&
             node.RealCoordinates3D.Count == 0 && node.Coordinates3D.Count > 0)
@@ -122,6 +125,7 @@ public static class S57FeatureGeometryBuilder
         if (node.Coordinates2D.Count == 0 && node.RealCoordinates2D.Count == 0 &&
             node.Coordinates3D.Count == 0 && node.RealCoordinates3D.Count > 0)
         {
+            RequireDirectAsciiMultipliers(multipliers, threeDimensional: true);
             var scaled = node.RealCoordinates3D
                 .Select(coordinate => coordinate.ToScaledCoordinate(multipliers.Units)).ToArray();
             var positions = scaled.Select(coordinate => new GeoPosition(coordinate.Y, coordinate.X)).ToArray();
@@ -260,8 +264,11 @@ public static class S57FeatureGeometryBuilder
                 return edge.Coordinates2D.Select(coordinate =>
                     coordinate.ToGeographicPosition(multipliers)).ToList();
             if (edge.RealCoordinates2D.Count >= 2 && edge.Coordinates2D.Count == 0)
+            {
+                RequireDirectAsciiMultipliers(multipliers, threeDimensional: false);
                 return edge.RealCoordinates2D.Select(coordinate =>
                     coordinate.ToGeographicPosition(multipliers.Units)).ToList();
+            }
             throw new Iso8211Exception("A spaghetti edge must contain at least two SG2D coordinates.");
         }
 
@@ -281,9 +288,12 @@ public static class S57FeatureGeometryBuilder
         if (edge.Coordinates2D.Count != 0)
             coordinates.AddRange(edge.Coordinates2D.Select(
                 coordinate => coordinate.ToGeographicPosition(multipliers)));
-        else
+        else if (edge.RealCoordinates2D.Count != 0)
+        {
+            RequireDirectAsciiMultipliers(multipliers, threeDimensional: false);
             coordinates.AddRange(edge.RealCoordinates2D.Select(
                 coordinate => coordinate.ToGeographicPosition(multipliers.Units)));
+        }
         coordinates.Add(GetConnectedNodePosition(endNode, multipliers));
         return coordinates;
     }
@@ -297,8 +307,19 @@ public static class S57FeatureGeometryBuilder
         if (node.Coordinates2D.Count == 1 && node.RealCoordinates2D.Count == 0)
             return node.Coordinates2D[0].ToGeographicPosition(multipliers);
         if (node.RealCoordinates2D.Count == 1 && node.Coordinates2D.Count == 0)
+        {
+            RequireDirectAsciiMultipliers(multipliers, threeDimensional: false);
             return node.RealCoordinates2D[0].ToGeographicPosition(multipliers.Units);
+        }
         throw new Iso8211Exception("An S-57 edge endpoint must contain exactly one SG2D coordinate in a single encoding.");
+    }
+
+    private static void RequireDirectAsciiMultipliers(
+        S57CoordinateMultipliers multipliers, bool threeDimensional)
+    {
+        if (multipliers.CoordinateMultiplier != 1 ||
+            (threeDimensional && multipliers.SoundingMultiplier != 1))
+            throw new NotSupportedException("ASCII real coordinates are currently supported only with direct values (DSPM COMF=1 and, for SG3D, SOMF=1); scaled ASCII integer coordinates are not inferred.");
     }
 
     private static void ApplyOrientation(List<GeoPosition> coordinates, S57PointerOrientation orientation)
