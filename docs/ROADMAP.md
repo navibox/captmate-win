@@ -59,7 +59,7 @@
 - [x] Reconstruct point features from node coordinates and line features from ordered edge/node topology, honoring edge orientation and validating connected endpoints.
 - [x] Reconstruct edge-based area polygon rings in FSPT sequence, preserving exterior/interior/truncated boundary roles and requiring explicit closure.
 - [ ] Decode ASCII variable-width SG2D/SG3D values and DSPM metadata; reconstruct full-topology face boundaries and curved geometry, validate ring winding/containment, and apply ENC updates.
-- [ ] Complete S-57 format-control coverage (remaining binary and variable-width forms), attribute catalogue/domain interpretation, spatial object model, geometry reconstruction and update application.
+- [ ] Complete remaining S-57 format controls, attribute catalogue/domain interpretation, ASCII coordinate/DSPM decoding, full-topology face and curved geometry, ring winding/containment validation, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
