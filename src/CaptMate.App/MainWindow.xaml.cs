@@ -142,8 +142,9 @@ public partial class MainWindow : Window
             };
             if (certificateDialog.ShowDialog(this) != true) return;
             var ihoCertificateBytes = File.ReadAllBytes(certificateDialog.FileName);
+            using var ihoCertificateStream = new MemoryStream(ihoCertificateBytes, writable: false);
             var ihoCertificate = new Org.BouncyCastle.X509.X509CertificateParser()
-                .ReadCertificate(ihoCertificateBytes);
+                .ReadCertificate(ihoCertificateStream);
             ihoCertificate.CheckValidity(DateTime.UtcNow);
             if (ihoCertificate.GetPublicKey() is not Org.BouncyCastle.Crypto.Parameters.DsaPublicKeyParameters ihoPublicKey)
                 throw new InvalidDataException("IHO.CRT does not contain a DSA public key.");
