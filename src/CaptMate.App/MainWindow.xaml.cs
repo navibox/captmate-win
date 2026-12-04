@@ -141,18 +141,18 @@ public partial class MainWindow : Window
                 CheckFileExists = true
             };
             if (certificateDialog.ShowDialog(this) != true) return;
-            using (var ihoCertificate = new System.Security.Cryptography.X509Certificates.X509Certificate2(
-                       File.ReadAllBytes(certificateDialog.FileName)))
-            {
-                using var ihoPublicKey = ihoCertificate.GetDSAPublicKey()
-                    ?? throw new InvalidDataException("IHO.CRT does not contain a DSA public key.");
-                var publicKeyY = Convert.ToHexString(ihoPublicKey.ExportParameters(false).Y
-                    ?? throw new InvalidDataException("IHO.CRT has no DSA public key Y value."));
-                var certificateDetails = $"Subject: {ihoCertificate.Subject}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nDSA public key Y: {publicKeyY}\nSHA-1 thumbprint: {ihoCertificate.Thumbprint}\n\nCompare DSA public key Y with the independently published IHO Scheme Administrator Public Key before continuing.";
-                if (MessageBox.Show(this, certificateDetails, "Verify IHO.CRT trust anchor",
-                        MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-                    return;
-            }
+            var ihoCertificateBytes = File.ReadAllBytes(certificateDialog.FileName);
+            var ihoCertificate = new Org.BouncyCastle.X509.X509CertificateParser()
+                .ReadCertificate(ihoCertificateBytes);
+            ihoCertificate.CheckValidity(DateTime.UtcNow);
+            if (ihoCertificate.GetPublicKey() is not Org.BouncyCastle.Crypto.Parameters.DsaPublicKeyParameters ihoPublicKey)
+                throw new InvalidDataException("IHO.CRT does not contain a DSA public key.");
+            var publicKeyY = Convert.ToHexString(ihoPublicKey.Y.ToByteArrayUnsigned());
+            var thumbprint = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(ihoCertificateBytes));
+            var certificateDetails = $"Subject: {ihoCertificate.SubjectDN}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nDSA public key Y: {publicKeyY}\nSHA-1 thumbprint: {thumbprint}\n\nCompare DSA public key Y with the independently published IHO Scheme Administrator Public Key before continuing.";
+            if (MessageBox.Show(this, certificateDetails, "Verify IHO.CRT trust anchor",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
             var hardwareId = new WindowsS63HardwareIdProvider().GetHardwareId();
 
             var loader = new S63ChartLoader(
