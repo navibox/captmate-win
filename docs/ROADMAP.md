@@ -13,10 +13,11 @@
 - Add deterministic, dependency-free core checks.
 - No live device connection until the data contracts are reviewed.
 
-## Stage 3 — NMEA/AIS connectivity
-- TCP client, UDP listener and connection lifecycle.
-- NMEA 0183 validation/parsing and AIS decoding.
-- Reconnect behavior, diagnostics and recording/replay.
+## Stage 3 — NMEA/AIS connectivity (in progress)
+- [x] NMEA 0183 sentence framing, identifier/field parsing and checksum status.
+- [ ] TCP client, UDP listener and connection lifecycle.
+- [ ] AIS decoding, including multipart VDM/VDO assembly.
+- [ ] Reconnect behavior, diagnostics and recording/replay.
 
 ## Stage 4 — Chart foundation
 - Chart viewport, coordinate/projection services and layer model.
