@@ -17,6 +17,7 @@ var tests = new (string Name, Action Run)[]
     ("Chart viewport and layer models", TestChartModels),
     ("Geographic chart coverage and antimeridian", TestGeographicBounds),
     ("ISO 8211 record framing and directory validation", TestIso8211Reader),
+    ("S-57 DDR field definition parsing", TestS57DataDescriptiveRecord),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -761,6 +762,44 @@ static byte[] CreateIso8211TestRecord(bool overlapping = false)
     record[baseAddress + 5] = 0x1E;
     record[^1] = 0x1D;
     return record;
+}
+
+static void TestS57DataDescriptiveRecord()
+{
+    static byte[] Field(string controls, string name, string array, string format) =>
+        Encoding.ASCII.GetBytes(controls + name + "\\x1F" + array + "\\x1F" + format);
+
+    var controlField = Encoding.ASCII.GetBytes("0000;&   " + "\\x1F" + "0001FRID");
+    var record = new Iso8211Record(300, '3', 'L', 9, 100,
+    [
+        new Iso8211Field("0000", controlField),
+        new Iso8211Field("0001", Field("0100;&   ", "ISO 8211 Record Identifier", "RCNM!RCID", "(A(2),I(10))")),
+        new Iso8211Field("FRID", Field("1600;&   ", "Feature record identifier field", "RCNM!RCID!PRIM", "(A(2),I(10),A(1))"))
+    ]);
+
+    var ddr = S57DataDescriptiveRecordReader.Read(record);
+    Assert(ddr.FieldTagPairs.Count == 1 &&
+        ddr.FieldTagPairs[0] == new S57FieldTagPair("0001", "FRID"),
+        "S-57 0000 field should expose the parent/child tag hierarchy.");
+    Assert(ddr.FindField("FRID") is { DataStructureCode: '1', DataTypeCode: '6' } definition &&
+        definition.Name == "Feature record identifier field" &&
+        definition.ArrayDescriptor == "RCNM!RCID!PRIM" &&
+        definition.FormatControls == "(A(2),I(10),A(1))",
+        "S-57 DDR should retain field controls, name, array descriptor and format controls.");
+
+    var wrongRecord = record with { LeaderIdentifier = 'D' };
+    AssertThrows<Iso8211Exception>(() => S57DataDescriptiveRecordReader.Read(wrongRecord));
+
+    var brokenHierarchy = record with
+    {
+        Fields = new[]
+        {
+            new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\\x1F" + "0001XXXX")),
+            record.Fields[1],
+            record.Fields[2]
+        }
+    };
+    AssertThrows<Iso8211Exception>(() => S57DataDescriptiveRecordReader.Read(brokenHierarchy));
 }
 
 static void TestGeographicBounds()
