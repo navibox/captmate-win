@@ -1953,6 +1953,7 @@ static void TestS57ObjectCatalogueReader()
         bytes.AddRange(Encoding.ASCII.GetBytes("US"));
         return bytes.ToArray();
     }
+    static byte[] Reference(string type, string value) => Encoding.ASCII.GetBytes(type + value);
     static byte[] SchemaIdentifier(int id, int objectCode) =>
         Encoding.ASCII.GetBytes("IS" + id.ToString("D10") + objectCode.ToString("D5"));
     static byte[] SchemaAttribute(int code, string group) =>
@@ -1971,7 +1972,8 @@ static void TestS57ObjectCatalogueReader()
         ("DDSC", Field("Schema field", "ATLB!ASET!AUTH", "(I(5),A(1),A(2))")));
     var records = new List<byte[]>();
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 1)),
-        ("DDDF", Definition(1, "O", "DEPARE", 42, "Depth area", "G", "An area of depth."))));
+        ("DDDF", Definition(1, "O", "DEPARE", 42, "Depth area", "G", "An area of depth.")),
+        ("DDDR", Reference("EX", "Object definition reference"))));
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 2)),
         ("DDDF", Definition(2, "A", "CATDEP", 42, "Category of depth", "F", "Depth category."))));
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 3)),
@@ -1981,7 +1983,8 @@ static void TestS57ObjectCatalogueReader()
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IO", 1)),
         ("DDDI", DomainIdentifier(1, 42, "E")),
         ("DDOM", DomainValue("V", "1", "Very shallow")),
-        ("DDOM", DomainValue("V", "2", "Deep area"))));
+        ("DDOM", DomainValue("V", "2", "Deep area")),
+        ("DDRF", Reference("EX", "Domain definition reference"))));
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IO", 2)),
         ("DDDI", DomainIdentifier(2, 43, "F", "m", "F(5.1)")),
         ("DDOM", DomainValue("N", "0", "Minimum")),
@@ -2006,6 +2009,11 @@ static void TestS57ObjectCatalogueReader()
         [new S57FeatureAttribute(S57AttributeSet.Feature, 42, "2"), new S57FeatureAttribute(S57AttributeSet.Feature, 43, "12.5"), new S57FeatureAttribute(S57AttributeSet.Feature, 44, "1,2")],
         Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureSpatialPointer>());
     var interpretation = S57FeatureAttributeInterpreter.Interpret(feature, imported.Catalogue);
+    var importedObject = imported.Catalogue.FindObjectClass(42)!;
+    var importedAttribute = imported.Catalogue.FindAttribute(S57AttributeSet.Feature, 42)!;
+    Assert(importedObject.References!.Single().Value == "Object definition reference" &&
+        importedAttribute.DomainReferences!.Single().Value == "Domain definition reference",
+        "OCDD DDDR/DDRF references must be preserved as catalogue metadata.");
     Assert(interpretation.ObjectClassAcronym == "DEPARE" &&
         interpretation.Attributes.Single(item => item.Code == 42).DisplayValue == "Deep area" &&
         interpretation.Attributes.Single(item => item.Code == 43).Value is decimal depth && depth == 12.5m &&
