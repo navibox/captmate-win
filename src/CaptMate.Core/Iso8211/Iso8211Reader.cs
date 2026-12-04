@@ -71,7 +71,7 @@ public sealed class Iso8211Reader
     public IEnumerable<Iso8211Record> ReadRecords(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        Span<byte> leader = stackalloc byte[LeaderLength];
+        var leader = new byte[LeaderLength];
         while (true)
         {
             var first = stream.ReadByte();
@@ -79,13 +79,13 @@ public sealed class Iso8211Reader
                 yield break;
 
             leader[0] = (byte)first;
-            ReadExactly(stream, leader[1..]);
-            var length = ParseNumber(leader[..5], "record length");
+            ReadExactly(stream, leader.AsSpan(1));
+            var length = ParseNumber(leader.AsSpan(0, 5), "record length");
             if (length < LeaderLength + 1)
                 throw new InvalidDataException("ISO 8211 record length is invalid.");
 
             var record = new byte[length];
-            leader.CopyTo(record);
+            leader.CopyTo(record, 0);
             ReadExactly(stream, record.AsSpan(LeaderLength));
             yield return ReadRecord(record);
         }
