@@ -53,7 +53,8 @@
 - [x] Freshness-aware approximate AIS CPA/TCPA calculation; stale or missing motion data returns unavailable.
 - [x] WPF TCP/UDP source profile controls, live source lifecycle, own-ship RMC/GGA/VTG/HDT/ROT status and AIS target count.
 - [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
-- [ ] Add detailed AIS target list, chart target vectors, CPA/TCPA alarms and alarm acknowledgement lifecycle.
+- [x] AIS target list with freshness-aware approximate CPA/TCPA advisory, warning state and acknowledgement lifecycle.
+- [ ] Chart target vectors, configurable thresholds, persistent alarm history and full alarm lifecycle UX.
 - [ ] Route editing, active-leg monitoring and persistent route catalogue.
 
 ## Stage 7 — DOCK and vessel motion (prediction core in progress)
