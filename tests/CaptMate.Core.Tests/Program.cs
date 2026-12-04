@@ -787,9 +787,9 @@ static byte[] CreateIso8211TestRecord(bool overlapping = false)
 static void TestS57DataDescriptiveRecord()
 {
     static byte[] Field(string controls, string name, string array, string format) =>
-        Encoding.ASCII.GetBytes(controls + name + "\x1F" + array + "\x1F" + format);
+        Encoding.ASCII.GetBytes(controls + name + "\u001F" + array + "\u001F" + format);
 
-    var controlField = Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001FRID");
+    var controlField = Encoding.ASCII.GetBytes("0000;&   " + "\u001F" + "0001FRID");
     var record = new Iso8211Record(300, '3', 'L', 9, 100,
     [
         new Iso8211Field("0000", controlField),
@@ -814,7 +814,7 @@ static void TestS57DataDescriptiveRecord()
     {
         Fields = new[]
         {
-            new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001XXXX")),
+            new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\u001F" + "0001XXXX")),
             record.Fields[1],
             record.Fields[2]
         }
@@ -825,10 +825,10 @@ static void TestS57DataDescriptiveRecord()
 static void TestS57DataRecord()
 {
     static byte[] Field(string controls, string name, string array, string format) =>
-        Encoding.ASCII.GetBytes(controls + name + "\x1F" + array + "\x1F" + format);
+        Encoding.ASCII.GetBytes(controls + name + "\u001F" + array + "\u001F" + format);
     var ddr = S57DataDescriptiveRecordReader.Read(new Iso8211Record(300, '3', 'L', 9, 100,
     [
-        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001FRID")),
+        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\u001F" + "0001FRID")),
         new Iso8211Field("0001", Field("0100;&   ", "ISO 8211 Record Identifier", "RCNM!RCID", "(A(2),I(10))")),
         new Iso8211Field("FRID", Field("1600;&   ", "Feature record identifier field", "RCNM!RCID!PRIM", "(A(2),I(10),A(1))"))
     ]));
@@ -861,10 +861,10 @@ static void TestS57DataRecord()
 static void TestS57FormatControlDecoder()
 {
     static byte[] Field(string controls, string name, string array, string format) =>
-        Encoding.ASCII.GetBytes(controls + name + "\x1F" + array + "\x1F" + format);
+        Encoding.ASCII.GetBytes(controls + name + "\u001F" + array + "\u001F" + format);
     var ddr = S57DataDescriptiveRecordReader.Read(new Iso8211Record(300, '3', 'L', 9, 100,
     [
-        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001FRID")),
+        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\u001F" + "0001FRID")),
         new Iso8211Field("0001", Field("0100;&   ", "Record identifier", "RCNM!RCID", "(A(2),I(4))")),
         new Iso8211Field("FRID", Field("1600;&   ", "Feature identifier", "RCNM!RCID!PRIM", "(A(2),I(4),I(1),R(6.2))"))
     ]));
@@ -912,7 +912,7 @@ static void TestS57FormatControlDecoder()
 
     var coordinateDefinition = definition with { FormatControls = "(2R)" };
     var coordinates = S57FormatControlDecoder.Decode(
-        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.123456\x1F-80.654321")),
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.123456\u001F-80.654321")),
         coordinateDefinition);
     Assert(coordinates.Count == 2 &&
         coordinates[0] == new S57DecodedValue(S57DecodedValueKind.Real, 25.123456m) &&
@@ -920,7 +920,7 @@ static void TestS57FormatControlDecoder()
         "Variable-width R subfields must use ISO 8211 unit terminators and preserve decimal precision.");
 
     var repeatedCoordinates = S57FormatControlDecoder.Decode(
-        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("1.25\x1F2.5\x1F3.75\x1F4.0")),
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("1.25\u001F2.5\u001F3.75\u001F4.0")),
         coordinateDefinition);
     Assert(repeatedCoordinates.Count == 4 &&
         Equals(repeatedCoordinates[2].Value, 3.75m) &&
@@ -931,7 +931,7 @@ static void TestS57FormatControlDecoder()
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.1-80.2")),
         coordinateDefinition));
     AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
-        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.1\x1F")),
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("25.1\u001F")),
         coordinateDefinition));
 }
 
@@ -1084,7 +1084,7 @@ static void TestS57FeatureObject()
         new Iso8211Field("0001", Encoding.ASCII.GetBytes("FE0000001234")),
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE0000001234A00100042002I")),
         new Iso8211Field("FOID", Encoding.ASCII.GetBytes("US000098765400012")),
-        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\x1F")),
+        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\u001F")),
         new Iso8211Field("FSPT", Encoding.ASCII.GetBytes("VE0000000001FES"))
     ]), S57IdentityEncoding.Ascii, S57AttributeEncoding.Ascii, S57PointerEncoding.Ascii);
     Assert(rawAsciiFeature.FeatureIdentifier.AgencyCode == "US" &&
@@ -1093,7 +1093,7 @@ static void TestS57FeatureObject()
         "Raw ASCII feature identity, attribute and spatial-pointer fields should assemble consistently.");
 
     var asciiAttribute = S57AttributeFieldReader.Read(
-        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\x1F")),
+        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\u001F")),
         S57AttributeSet.Feature, S57AttributeEncoding.Ascii);
     Assert(asciiAttribute == new S57FeatureAttribute(S57AttributeSet.Feature, 42, "DEPARE"),
         "ASCII S-57 ATTL should decode as five decimal digits without confusing it with binary ATTL.");
@@ -1207,7 +1207,7 @@ static void TestS57VectorRecord()
     var asciiPointRecord = new S57DataRecord(
     [
         new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000001001I")),
-        new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.123456\x1F55.654321"))
+        new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.123456\u001F55.654321"))
     ]);
     var asciiPointVector = S57VectorRecordReader.Read(asciiPointRecord, asciiVectorDdr);
     Assert(asciiPointVector.RealCoordinates2D.Single() ==
@@ -1218,7 +1218,7 @@ static void TestS57VectorRecord()
     [
         new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000002001I")),
         new Iso8211Field("SG3D", Encoding.ASCII.GetBytes(
-            "25.1\x1F55.2\x1F-12.3\x1F25.2\x1F55.3\x1F-15.4"))
+            "25.1\u001F55.2\u001F-12.3\u001F25.2\u001F55.3\u001F-15.4"))
     ]);
     var asciiSoundingVector = S57VectorRecordReader.Read(asciiSoundingRecord, asciiVectorDdr);
     Assert(asciiSoundingVector.RealCoordinates3D.Count == 2 &&
@@ -1228,7 +1228,7 @@ static void TestS57VectorRecord()
         new S57DataRecord(
         [
             new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000003001I")),
-            new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.1\x1F55.2\x1F3.4"))
+            new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.1\u001F55.2\u001F3.4"))
         ]), asciiVectorDdr));
 
     AssertThrows<NotSupportedException>(() => S57VectorRecordReader.Read(new S57DataRecord(
@@ -1310,13 +1310,13 @@ static void TestS57GeometryBuilder()
     var asciiPointVector = S57VectorRecordReader.Read(new S57DataRecord(
     [
         new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000001001I")),
-        new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.123456\x1F55.654321"))
+        new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.123456\u001F55.654321"))
     ]), asciiGeometryDdr);
     var asciiSoundingVector = S57VectorRecordReader.Read(new S57DataRecord(
     [
         new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000002001I")),
         new Iso8211Field("SG3D", Encoding.ASCII.GetBytes(
-            "25.1\x1F55.2\x1F-12.3\x1F25.2\x1F55.3\x1F-15.4"))
+            "25.1\u001F55.2\u001F-12.3\u001F25.2\u001F55.3\u001F-15.4"))
     ]), asciiGeometryDdr);
 
     var asciiPointFeature = Feature(S57FeaturePrimitive.Point,
@@ -1601,8 +1601,8 @@ static void TestS57DataSetParameters()
         "RCNM!RCID!HDAT!VDAT!SDAT!CSCL!DUNI!HUNI!PUNI!COUN!COMF!SOMF!COMT",
         "(A(2),I(10),I(3),I(2),I(2),I,I(2),I(2),I(2),A(2),I,I,A)");
     var asciiData = "DP" + "0000000001" + "002" + "01" + "01" +
-        "25000\x1F" + "01" + "01" + "01" + "LL" +
-        "100000\x1F" + "10\x1F" + "ENC test";
+        "25000\u001F" + "01" + "01" + "01" + "LL" +
+        "100000\u001F" + "10\u001F" + "ENC test";
     var asciiParameters = S57DataSetParametersReader.ReadAscii(
         new Iso8211Field("DSPM", Encoding.ASCII.GetBytes(asciiData)), asciiDefinition);
     Assert(asciiParameters.RecordId == 1 &&
