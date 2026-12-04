@@ -61,7 +61,7 @@ public static class S57FormatControlDecoder
                 }
 
                 var trimmed = raw.Trim();
-                if (trimmed.Length == 0)
+                if (trimmed.Length == 0 && format.Code != 'A')
                     throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an empty {format.Code} value.");
 
                 switch (format.Code)
@@ -161,12 +161,6 @@ public static class S57FormatControlDecoder
                             if (width <= 0) throw Error("Format width must be positive");
                         }
                     }
-                    else if (code != 'R')
-                    {
-                        throw Error("A and I format codes must specify a width; only R may be variable-width");
-                    }
-                    if (width is null && code != 'R')
-                        throw Error("Only real format controls may omit a field width");
                     AddRepeated([new FormatItem(code, width)], repeat ?? 1);
                 }
 
