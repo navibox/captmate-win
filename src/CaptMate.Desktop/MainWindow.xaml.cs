@@ -79,7 +79,7 @@ public partial class MainWindow : Window
 
         EnsureBaseLayer();
         // Migrate pre-layer-source settings into the new per-layer source model.
-        if (_layerSources.Count == 0)
+        if (!_layerSources.Any(item => item.Layer.Id == "base-raster"))
         {
             if (_source is not null)
                 _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
@@ -336,7 +336,7 @@ public partial class MainWindow : Window
 
     private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_source is null && _mbTilesReader is null) return;
+        if (!HasConfiguredRasterLayer()) return;
         _dragOrigin = e.GetPosition(ChartCanvas);
         _dragCenter = _center;
         ChartCanvas.CaptureMouse();
@@ -366,7 +366,7 @@ public partial class MainWindow : Window
 
     private async void ChartCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if ((_source is null && _mbTilesReader is null) || ChartCanvas.ActualWidth <= 0 || ChartCanvas.ActualHeight <= 0) return;
+        if (!HasConfiguredRasterLayer() || ChartCanvas.ActualWidth <= 0 || ChartCanvas.ActualHeight <= 0) return;
         var anchor = e.GetPosition(ChartCanvas);
         var oldCenterPixel = WebMercatorProjection.Project(_center, _zoom);
         var anchorGeo = WebMercatorProjection.Unproject(
@@ -438,6 +438,10 @@ public partial class MainWindow : Window
         UpdateZoomLabel();
         await Task.CompletedTask;
     }
+
+    private bool HasConfiguredRasterLayer() =>
+        _layers.Any(layer => layer.Kind == ChartLayerKind.RasterTiles && layer.IsVisible &&
+            _layerSources.Any(source => source.Layer.Id == layer.Id));
 
     private async Task RestoreConfiguredLayerReadersAsync()
     {
@@ -655,6 +659,14 @@ public partial class MainWindow : Window
                 {
                     failed++;
                     layerErrors.Add($"{layer.Name}: offline source unavailable");
+                    continue;
+                }
+
+                var minimumZoom = source?.MinimumZoom ?? reader!.Metadata.MinimumZoom;
+                var maximumZoom = source?.MaximumZoom ?? reader!.Metadata.MaximumZoom;
+                if (_zoom < minimumZoom || _zoom > maximumZoom)
+                {
+                    layerErrors.Add($"{layer.Name}: unavailable at zoom {_zoom} (supported {minimumZoom}–{maximumZoom})");
                     continue;
                 }
 
