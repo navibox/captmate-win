@@ -283,6 +283,7 @@ public static class S57VectorUpdateTransaction
                     var pointers = ApplyIndexed(target.Pointers, update.PointerControl,
                         update.PointerUpdates, "VRPC");
                     var coordinates = ApplyCoordinates(target, update);
+                    var arcCurves = ApplyCurveCoordinates(target, update);
                     records[key] = target with
                     {
                         Identifier = target.Identifier with
@@ -295,7 +296,8 @@ public static class S57VectorUpdateTransaction
                         Coordinates2D = coordinates.Integer2D,
                         Coordinates3D = coordinates.Integer3D,
                         RealCoordinates2D = coordinates.Real2D,
-                        RealCoordinates3D = coordinates.Real3D
+                        RealCoordinates3D = coordinates.Real3D,
+                        ArcCurves = arcCurves
                     };
                     break;
 
@@ -391,6 +393,129 @@ public static class S57VectorUpdateTransaction
         return result.ToArray();
     }
 
+    private sealed record CurvePoint(int DefinitionIndex, string FieldTag, S57Coordinate2D Coordinate);
+
+    private static IReadOnlyList<S57ArcCurveDefinition> ApplyCurveCoordinates(
+        S57VectorRecord target, S57VectorUpdate update)
+    {
+        var updates = update.CurveCoordinateUpdates ?? Array.Empty<S57CurveCoordinateUpdate>();
+        if (target.ArcCurves.Count == 0)
+        {
+            if (updates.Count != 0)
+                throw new Iso8211Exception("S-57 AR2D/EL2D update coordinates target a vector record without curve definitions.");
+            return target.ArcCurves;
+        }
+        if (update.CoordinateControl is null)
+        {
+            if (updates.Count != 0)
+                throw new Iso8211Exception("S-57 AR2D/EL2D coordinate changes require SGCC.");
+            return target.ArcCurves;
+        }
+
+        var points = new List<CurvePoint>();
+        for (var definitionIndex = 0; definitionIndex < target.ArcCurves.Count; definitionIndex++)
+        {
+            var definition = target.ArcCurves[definitionIndex];
+            if (definition.Type == S57ArcCurveType.ArcThreePointCentre)
+            {
+                foreach (var arc in definition.Arcs)
+                {
+                    points.Add(new CurvePoint(definitionIndex, "AR2D", arc.Start));
+                    points.Add(new CurvePoint(definitionIndex, "AR2D", arc.Centre));
+                    points.Add(new CurvePoint(definitionIndex, "AR2D", arc.End));
+                }
+            }
+            else if (definition.Type == S57ArcCurveType.EllipticalArc)
+            {
+                foreach (var ellipse in definition.EllipticalArcs)
+                {
+                    points.Add(new CurvePoint(definitionIndex, "EL2D", ellipse.Start));
+                    points.Add(new CurvePoint(definitionIndex, "EL2D", ellipse.Centre));
+                    points.Add(new CurvePoint(definitionIndex, "EL2D", ellipse.End));
+                    points.Add(new CurvePoint(definitionIndex, "EL2D", ellipse.MajorAxisPoint));
+                    points.Add(new CurvePoint(definitionIndex, "EL2D", ellipse.MinorAxisPoint));
+                }
+            }
+            else
+            {
+                throw new NotSupportedException("SGCC updates to CT2D spline control points are not defined by the supported S-57 vector update profile.");
+            }
+        }
+
+        var control = update.CoordinateControl;
+        if (control.Index > int.MaxValue || control.Count > int.MaxValue)
+            throw new Iso8211Exception("S-57 SGCC index/count exceeds supported limits.");
+        var index = (int)control.Index - 1;
+        var count = (int)control.Count;
+        var replacements = updates.SelectMany(item => item.Coordinates.Select(point =>
+            new CurvePoint(-1, item.FieldTag, point))).ToArray();
+
+        switch (control.Instruction)
+        {
+            case S57RecordUpdateInstruction.Insert:
+                if (index > points.Count || replacements.Length != count || replacements.Length == 0)
+                    throw new Iso8211Exception("S-57 SGCC curve insert index/count is outside the target coordinate sequence.");
+                if (replacements.Select(item => item.FieldTag).Distinct(StringComparer.Ordinal).Count() != 1)
+                    throw new NotSupportedException("A single SGCC insertion cannot span both AR2D and EL2D coordinate fields.");
+                var insertTag = replacements[0].FieldTag;
+                var definitionAtIndex = index < points.Count ? points[index].DefinitionIndex :
+                    index > 0 ? points[index - 1].DefinitionIndex : -1;
+                if (definitionAtIndex < 0 || target.ArcCurves[definitionAtIndex].Type !=
+                    (insertTag == "AR2D" ? S57ArcCurveType.ArcThreePointCentre : S57ArcCurveType.EllipticalArc))
+                    throw new Iso8211Exception("S-57 SGCC curve insertion must target an existing curve definition of the same field type.");
+                if (index < points.Count && points[index].FieldTag != insertTag ||
+                    index > 0 && points[index - 1].FieldTag != insertTag)
+                    throw new Iso8211Exception("S-57 SGCC curve insertion cannot cross an AR2D/EL2D definition boundary.");
+                points.InsertRange(index, replacements.Select(item => item with { DefinitionIndex = definitionAtIndex }));
+                break;
+            case S57RecordUpdateInstruction.Delete:
+                if (index > points.Count - count || count == 0)
+                    throw new Iso8211Exception("S-57 SGCC curve delete index/count is outside the target coordinate sequence.");
+                points.RemoveRange(index, count);
+                break;
+            case S57RecordUpdateInstruction.Modify:
+                if (index > points.Count - count || replacements.Length != count)
+                    throw new Iso8211Exception("S-57 SGCC curve modify index/count is outside the target coordinate sequence.");
+                for (var offset = 0; offset < count; offset++)
+                {
+                    if (points[index + offset].FieldTag != replacements[offset].FieldTag)
+                        throw new Iso8211Exception("S-57 SGCC curve update field type does not match the addressed target coordinate.");
+                    points[index + offset] = points[index + offset] with { Coordinate = replacements[offset].Coordinate };
+                }
+                break;
+            default:
+                throw new Iso8211Exception("Unsupported S-57 SGCC curve update instruction.");
+        }
+
+        var result = new List<S57ArcCurveDefinition>();
+        for (var definitionIndex = 0; definitionIndex < target.ArcCurves.Count; definitionIndex++)
+        {
+            var definition = target.ArcCurves[definitionIndex];
+            var coordinates = points.Where(point => point.DefinitionIndex == definitionIndex).ToArray();
+            if (coordinates.Length == 0) continue;
+            var expectedTag = definition.Type == S57ArcCurveType.ArcThreePointCentre ? "AR2D" : "EL2D";
+            var groupSize = expectedTag == "AR2D" ? 3 : 5;
+            if (coordinates.Any(point => point.FieldTag != expectedTag) || coordinates.Length % groupSize != 0)
+                throw new Iso8211Exception("S-57 SGCC curve update leaves an incomplete AR2D/EL2D coordinate group.");
+            if (expectedTag == "AR2D")
+            {
+                var arcs = new List<S57Arc>();
+                for (var offset = 0; offset < coordinates.Length; offset += 3)
+                    arcs.Add(new S57Arc(coordinates[offset].Coordinate, coordinates[offset + 1].Coordinate, coordinates[offset + 2].Coordinate));
+                result.Add(definition with { Arcs = arcs, EllipticalArcs = Array.Empty<S57EllipticalArc>(), ControlPoints = Array.Empty<S57Coordinate2D>() });
+            }
+            else
+            {
+                var ellipses = new List<S57EllipticalArc>();
+                for (var offset = 0; offset < coordinates.Length; offset += 5)
+                    ellipses.Add(new S57EllipticalArc(coordinates[offset].Coordinate, coordinates[offset + 1].Coordinate,
+                        coordinates[offset + 2].Coordinate, coordinates[offset + 3].Coordinate, coordinates[offset + 4].Coordinate));
+                result.Add(definition with { Arcs = Array.Empty<S57Arc>(), EllipticalArcs = ellipses, ControlPoints = Array.Empty<S57Coordinate2D>() });
+            }
+        }
+        return result;
+    }
+
     private static (IReadOnlyList<S57Coordinate2D> Integer2D,
         IReadOnlyList<S57Coordinate3D> Integer3D,
         IReadOnlyList<S57RealCoordinate2D> Real2D,
@@ -427,7 +552,12 @@ public static class S57VectorUpdateTransaction
         }
 
         if (target.ArcCurves.Count != 0)
-            throw new NotSupportedException("SGCC updates to AR2D/EL2D/CT2D curve coordinates are not yet supported.");
+        {
+            if (hasUpdateCoordinates)
+                throw new Iso8211Exception("S-57 SGCC update cannot mix curve coordinates with SG2D/SG3D coordinates.");
+            return (target.Coordinates2D, target.Coordinates3D,
+                target.RealCoordinates2D, target.RealCoordinates3D);
+        }
         var control = update.CoordinateControl;
         var hasInteger2D = target.Coordinates2D.Count != 0 || update.CoordinateUpdates2D.Count != 0;
         var hasInteger3D = target.Coordinates3D.Count != 0 || update.CoordinateUpdates3D.Count != 0;
