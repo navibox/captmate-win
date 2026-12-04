@@ -200,7 +200,9 @@ public sealed class MbTilesReader : IDisposable
                 !double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) ||
                 !double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var e) ||
                 !double.TryParse(parts[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ||
-                w is < -180 or > 180 || e is < -180 or > 180 || s is < -90 or > 90 || n is < -90 or > 90 || s > n)
+                !double.IsFinite(w) || !double.IsFinite(s) || !double.IsFinite(e) || !double.IsFinite(n) ||
+                w is < -180 or > 180 || e is < -180 or > 180 ||
+                s is < -90 or > 90 || n is < -90 or > 90 || s > n)
                 throw new MbTilesException("MBTiles bounds metadata is invalid.");
             (west, south, east, north) = (w, s, e, n);
         }
