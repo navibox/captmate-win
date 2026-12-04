@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly TileLoader _tileLoader;
     private readonly ChartSettingsStore _settingsStore;
     private MbTilesReader? _mbTilesReader;
+    private string? _offlineMbTilesPath;
     private CancellationTokenSource? _renderCancellation;
     private TileSourceDefinition? _source;
     private GeoPosition _center = new(0, 0);
@@ -48,7 +49,11 @@ public partial class MainWindow : Window
             _source = loaded.Settings.TileSource;
             UpdateCenterFields();
             UpdateZoomLabel();
-            if (_source is not null)
+            if (!string.IsNullOrWhiteSpace(loaded.Settings.OfflineMbTilesPath))
+            {
+                await RestoreOfflineMbTilesAsync(loaded.Settings.OfflineMbTilesPath);
+            }
+            else if (_source is not null)
             {
                 SourceNameBox.Text = _source.Name;
                 UrlTemplateBox.Text = _source.UrlTemplate;
@@ -98,6 +103,7 @@ public partial class MainWindow : Window
         _mbTilesReader?.Dispose();
         _mbTilesReader = null;
         _source = candidate;
+        _offlineMbTilesPath = null;
         _zoom = GetZoomRange().Clamp(_zoom);
         UpdateZoomLabel();
         ConnectionStatus.Text = "CHART SOURCE CONFIGURED";
@@ -132,6 +138,7 @@ public partial class MainWindow : Window
             }
             _mbTilesReader?.Dispose();
             _source = null;
+            _offlineMbTilesPath = Path.GetFullPath(dialog.FileName);
             _mbTilesReader = candidate;
             _zoom = GetZoomRange().Clamp(_zoom);
             SourceNameBox.Text = metadata.Name;
@@ -151,6 +158,7 @@ public partial class MainWindow : Window
 
             UpdateCenterFields();
             UpdateZoomLabel();
+            await SaveSettingsAsync();
             await RenderVisibleTilesAsync();
         }
         catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -258,6 +266,56 @@ public partial class MainWindow : Window
     }
 
 
+    private async Task RestoreOfflineMbTilesAsync(string savedPath)
+    {
+        try
+        {
+            var fullPath = Path.GetFullPath(savedPath);
+            if (!File.Exists(fullPath))
+            {
+                _offlineMbTilesPath = fullPath;
+                SourceStatusText.Text = $"Saved offline chart is unavailable. File not found:\n{fullPath}";
+                ChartMessage.Text = "The saved MBTiles file is missing. Select the file again to restore offline charts.";
+                ConnectionStatus.Text = "OFFLINE CHART MISSING";
+                ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+                EmptyState.Visibility = Visibility.Visible;
+                return;
+            }
+
+            var candidate = MbTilesReader.Open(fullPath);
+            if (!candidate.Metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate.Dispose();
+                throw new MbTilesException("The saved file contains vector tiles; PBF/MVT rendering is not implemented.");
+            }
+
+            _mbTilesReader?.Dispose();
+            _mbTilesReader = candidate;
+            _offlineMbTilesPath = fullPath;
+            var metadata = candidate.Metadata;
+            SourceNameBox.Text = metadata.Name;
+            AttributionBox.Text = metadata.Attribution;
+            AttributionText.Text = metadata.Attribution;
+            SourceStatusText.Text = $"Restored offline MBTiles · {metadata.Name}\n{metadata.Format.ToUpperInvariant()} · {metadata.Scheme} · Zoom {metadata.MinimumZoom}–{metadata.MaximumZoom}\n{fullPath}";
+            ConnectionStatus.Text = "OFFLINE MBTILES RESTORED";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+            EmptyState.Visibility = Visibility.Collapsed;
+            _zoom = GetZoomRange().Clamp(_zoom);
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _offlineMbTilesPath = savedPath;
+            SourceStatusText.Text = $"Saved offline chart could not be opened: {exception.Message}\n{savedPath}";
+            ChartMessage.Text = "Offline chart restore failed. The saved path is retained; choose a valid MBTiles file to recover.";
+            ConnectionStatus.Text = "OFFLINE CHART RESTORE ERROR";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+            EmptyState.Visibility = Visibility.Visible;
+        }
+        UpdateCenterFields();
+        UpdateZoomLabel();
+        await Task.CompletedTask;
+    }
+
     private ChartZoomRange GetZoomRange()
     {
         if (_mbTilesReader is not null)
@@ -280,6 +338,7 @@ public partial class MainWindow : Window
             await _settingsStore.SaveAsync(new ChartUserSettings
             {
                 TileSource = _source,
+                OfflineMbTilesPath = _offlineMbTilesPath,
                 Center = _center,
                 Zoom = _zoom
             });
