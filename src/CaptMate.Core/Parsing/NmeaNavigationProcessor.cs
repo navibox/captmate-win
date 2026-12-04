@@ -112,12 +112,17 @@ public sealed class NmeaNavigationProcessor
     private void ProcessHdt(NmeaSentence sentence, DataQuality quality)
     {
         RequireFields(sentence, 2);
+        if (!string.Equals(sentence.Fields[1], "T", StringComparison.OrdinalIgnoreCase))
+            throw new FormatException("HDT heading reference must be true (T).");
         _state = _state with { HeadingTrueDegrees = ParseBearing(sentence.Fields[0], sentence, quality) ?? _state.HeadingTrueDegrees };
     }
 
     private void ProcessRot(NmeaSentence sentence, DataQuality quality)
     {
         RequireFields(sentence, 1);
+        if (sentence.Fields.Count > 1 &&
+            !string.Equals(sentence.Fields[1], "A", StringComparison.OrdinalIgnoreCase))
+            throw new FormatException("ROT status is not valid.");
         var value = ParseSignedOptional(sentence.Fields[0], sentence, quality);
         if (value is null)
             throw new FormatException("ROT value is empty or invalid.");
