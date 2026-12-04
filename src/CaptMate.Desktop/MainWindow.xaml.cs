@@ -82,8 +82,6 @@ public partial class MainWindow : Window
 
     private async void ApplySource_Click(object sender, RoutedEventArgs e)
     {
-        _mbTilesReader?.Dispose();
-        _mbTilesReader = null;
         var urlTemplate = UrlTemplateBox.Text.Trim();
         var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
             ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
@@ -97,7 +95,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        _mbTilesReader?.Dispose();
+        _mbTilesReader = null;
         _source = candidate;
+        _zoom = GetZoomRange().Clamp(_zoom);
+        UpdateZoomLabel();
         ConnectionStatus.Text = "CHART SOURCE CONFIGURED";
         ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
         SourceStatusText.Text = $"Configured: {candidate.Name}\nTiles load on demand from the supplied endpoint.";
@@ -124,13 +126,15 @@ public partial class MainWindow : Window
             var candidate = MbTilesReader.Open(dialog.FileName);
             _mbTilesReader?.Dispose();
             _mbTilesReader = candidate;
-            _source = null;
             var metadata = candidate.Metadata;
             if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
             {
                 candidate.Dispose();
                 throw new MbTilesException("This MBTiles file contains vector tiles. PBF/MVT rendering is not implemented yet; only raster PNG/JPEG/WebP tiles can be displayed.");
             }
+            _source = null;
+            _mbTilesReader = candidate;
+            _zoom = GetZoomRange().Clamp(_zoom);
             SourceNameBox.Text = metadata.Name;
             AttributionBox.Text = metadata.Attribution;
             AttributionText.Text = metadata.Attribution;
@@ -173,7 +177,10 @@ public partial class MainWindow : Window
             _center = new GeoPosition(latitude, longitude);
             if (zoom is < 0 or > WebMercatorProjection.MaximumTileZoom)
                 throw new ArgumentOutOfRangeException(nameof(zoom));
-            _zoom = zoom;
+            var range = GetZoomRange();
+            _zoom = range.Clamp(zoom);
+            if (_zoom != zoom)
+                ChartMessage.Text = $"Requested zoom {zoom} is outside the active chart range ({range.Minimum}–{range.Maximum}); using {_zoom}.";
             UpdateZoomLabel();
             await SaveSettingsAsync();
             await RenderVisibleTilesAsync();
@@ -186,7 +193,7 @@ public partial class MainWindow : Window
 
     private async void ZoomIn_Click(object sender, RoutedEventArgs e)
     {
-        _zoom = Math.Min(WebMercatorProjection.MaximumTileZoom, _zoom + 1);
+        _zoom = GetZoomRange().Clamp(_zoom + 1);
         UpdateZoomLabel();
         await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
@@ -194,7 +201,7 @@ public partial class MainWindow : Window
 
     private async void ZoomOut_Click(object sender, RoutedEventArgs e)
     {
-        _zoom = Math.Max(0, _zoom - 1);
+        _zoom = GetZoomRange().Clamp(_zoom - 1);
         UpdateZoomLabel();
         await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
@@ -202,7 +209,7 @@ public partial class MainWindow : Window
 
     private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_source is null) return;
+        if (_source is null && _mbTilesReader is null) return;
         _dragOrigin = e.GetPosition(ChartCanvas);
         _dragCenter = _center;
         ChartCanvas.CaptureMouse();
@@ -232,13 +239,13 @@ public partial class MainWindow : Window
 
     private async void ChartCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (_source is null || ChartCanvas.ActualWidth <= 0 || ChartCanvas.ActualHeight <= 0) return;
+        if ((_source is null && _mbTilesReader is null) || ChartCanvas.ActualWidth <= 0 || ChartCanvas.ActualHeight <= 0) return;
         var anchor = e.GetPosition(ChartCanvas);
         var oldCenterPixel = WebMercatorProjection.Project(_center, _zoom);
         var anchorGeo = WebMercatorProjection.Unproject(
             new MapPoint(oldCenterPixel.X + anchor.X - ChartCanvas.ActualWidth / 2,
                 oldCenterPixel.Y + anchor.Y - ChartCanvas.ActualHeight / 2), _zoom);
-        var nextZoom = Math.Clamp(_zoom + (e.Delta > 0 ? 1 : -1), 0, WebMercatorProjection.MaximumTileZoom);
+        var nextZoom = GetZoomRange().Clamp(_zoom + (e.Delta > 0 ? 1 : -1));
         if (nextZoom == _zoom) return;
         var anchorAtNewZoom = WebMercatorProjection.Project(anchorGeo, nextZoom);
         _zoom = nextZoom;
@@ -249,6 +256,16 @@ public partial class MainWindow : Window
         UpdateCenterFields();
         await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
+    }
+
+
+    private ChartZoomRange GetZoomRange()
+    {
+        if (_mbTilesReader is not null)
+            return new ChartZoomRange(_mbTilesReader.Metadata.MinimumZoom, _mbTilesReader.Metadata.MaximumZoom);
+        if (_source is not null)
+            return new ChartZoomRange(_source.MinimumZoom, _source.MaximumZoom);
+        return new ChartZoomRange(0, WebMercatorProjection.MaximumTileZoom);
     }
 
     private static string CreateTileSourceId(string urlTemplate, TileYOrigin yOrigin, int tileSize)
