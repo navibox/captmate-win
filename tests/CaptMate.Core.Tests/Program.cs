@@ -22,6 +22,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 fixed and variable-width ASCII format-control decoding", TestS57FormatControlDecoder),
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
+    ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
     ("S-57 DSPM coordinate multiplier decoding", TestS57DataSetParameters),
@@ -1104,6 +1105,82 @@ static void TestS57FeatureObject()
         raw with { Fields = raw.Fields.Append(new Iso8211Field("ATTF", new byte[] { 42 })).ToArray() }));
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
         raw with { Fields = raw.Fields.Where(field => field.Tag != "0001").ToArray() }));
+}
+
+static void TestS57AttributeCatalogue()
+{
+    var catalogue = new S57AttributeCatalogue(
+    [
+        new S57ObjectClassDefinition(42, "DEPARE",
+        [
+            new S57ObjectClassAttributeReference(S57AttributeSet.Feature, 42),
+            new S57ObjectClassAttributeReference(S57AttributeSet.Feature, 43, IsMandatory: true),
+            new S57ObjectClassAttributeReference(S57AttributeSet.National, 100)
+        ])
+    ],
+    [
+        new S57AttributeDefinition(S57AttributeSet.Feature, 42, "CATDEP",
+            S57AttributeValueType.Enumeration,
+            new Dictionary<string, string> { ["1"] = "Very shallow", ["2"] = "Deep area" }),
+        new S57AttributeDefinition(S57AttributeSet.Feature, 43, "DRVAL1",
+            S57AttributeValueType.Real),
+        new S57AttributeDefinition(S57AttributeSet.Feature, 44, "UNRELATED",
+            S57AttributeValueType.Text),
+        new S57AttributeDefinition(S57AttributeSet.National, 100, "LOCAL",
+            S57AttributeValueType.Text)
+    ]);
+    var feature = new S57FeatureObject(
+        new S57RecordIdentity("FE", 10),
+        new S57FeatureRecordIdentifier("FE", 10, S57FeaturePrimitive.Area, 1, 42, 1,
+            S57RecordUpdateInstruction.Insert),
+        new S57FeatureObjectIdentifier("US", 123, 1),
+        [
+            new S57FeatureAttribute(S57AttributeSet.Feature, 42, "2"),
+            new S57FeatureAttribute(S57AttributeSet.Feature, 43, "12.5"),
+            new S57FeatureAttribute(S57AttributeSet.Feature, 44, "not-allowed"),
+            new S57FeatureAttribute(S57AttributeSet.Feature, 999, "unknown"),
+            new S57FeatureAttribute(S57AttributeSet.National, 100, "local value")
+        ],
+        Array.Empty<S57FeatureAttribute>(),
+        Array.Empty<S57FeatureSpatialPointer>());
+    var interpreted = S57FeatureAttributeInterpreter.Interpret(feature, catalogue);
+    Assert(interpreted.ObjectClassAcronym == "DEPARE" &&
+        interpreted.Attributes.Single(item => item.Code == 42).DisplayValue == "Deep area",
+        "Catalogue enumeration values should resolve to their trusted display labels.");
+    Assert(interpreted.Attributes.Single(item => item.Code == 43).Value is decimal depth && depth == 12.5m,
+        "Catalogue real attributes should be parsed as invariant decimal values.");
+    Assert(interpreted.Attributes.Single(item => item.Code == 44).Status ==
+        S57AttributeInterpretationStatus.NotAllowedForObjectClass,
+        "Known attributes not declared for the feature object class should be diagnosed.");
+    Assert(interpreted.Attributes.Single(item => item.Code == 999).Status ==
+        S57AttributeInterpretationStatus.UnknownAttribute,
+        "Unknown attribute codes should remain visible as catalogue diagnostics.");
+    Assert(interpreted.Attributes.Single(item => item.Code == 100).Status ==
+        S57AttributeInterpretationStatus.Recognized,
+        "National attributes should be interpreted in their separate namespace.");
+
+    var missingMandatory = feature with
+    {
+        Attributes = [new S57FeatureAttribute(S57AttributeSet.Feature, 42, "1")]
+    };
+    var missing = S57FeatureAttributeInterpreter.Interpret(missingMandatory, catalogue);
+    Assert(missing.Diagnostics.Any(item =>
+        item.Code == 43 && item.Status == S57AttributeInterpretationStatus.MissingRequiredAttribute),
+        "Missing mandatory object-class attributes should be reported explicitly.");
+
+    var invalidDomain = feature with
+    {
+        Attributes = [
+            new S57FeatureAttribute(S57AttributeSet.Feature, 42, "99"),
+            new S57FeatureAttribute(S57AttributeSet.Feature, 43, "not-a-number")
+        ]
+    };
+    var invalid = S57FeatureAttributeInterpreter.Interpret(invalidDomain, catalogue);
+    Assert(invalid.Diagnostics.Count(item => item.Status == S57AttributeInterpretationStatus.InvalidValue) == 2,
+        "Out-of-domain enumerations and malformed numeric values should be rejected.");
+    AssertThrows<ArgumentException>(() => new S57AttributeCatalogue(
+        [new S57ObjectClassDefinition(1, "BAD", [new S57ObjectClassAttributeReference(S57AttributeSet.Feature, 9)])],
+        Array.Empty<S57AttributeDefinition>()));
 }
 
 static void TestS57SpatialPointers()
