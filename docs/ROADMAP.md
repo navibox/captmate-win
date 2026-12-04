@@ -66,6 +66,7 @@
 - [ ] Licensed weather/current/tide providers, timestamped forecasts and route overlays.
 - [x] NMEA log recording/replay controls integrated with live source input and timestamp-ordered playback.
 - [x] Persistent diagnostic snapshot history core service with corruption reporting.
+- [x] Self-contained Windows x64 portable ZIP packaging workflow.
 - [ ] Desktop recording controls, settings migration, signed installer, release packaging and end-to-end release checks.
 
 The order may be adjusted after each stage review. Do not treat roadmap entries as implemented features. Raster tiles, approximate CPA and kinematic predictions are not certified navigation systems; ENC/S-57/S-52 remains a hard release blocker for any claim of professional chart capability.
