@@ -1326,6 +1326,47 @@ static void TestS57GeometryBuilder()
         fullTopologyPolygon.Rings[1].Usage == S57PointerUsage.Interior,
         "Full-topology face records should resolve their ordered edge pointers into exterior and interior rings.");
 
+    var outsideHoleNodes = new[]
+    {
+        Node(120, 30, 2_000_000, 2_000_000),
+        Node(120, 31, 2_000_000, 3_000_000),
+        Node(120, 32, 3_000_000, 3_000_000),
+        Node(120, 33, 3_000_000, 2_000_000)
+    };
+    var outsideHoleEdges = new[]
+    {
+        Edge(30, 30, 31), Edge(31, 31, 32), Edge(32, 32, 33), Edge(33, 33, 30)
+    };
+    var outsideHoleFeature = Feature(S57FeaturePrimitive.Area,
+        areaFeature.SpatialPointers.Take(4).Concat(outsideHoleEdges.Select((edge, index) =>
+            new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, edge.Identifier.RecordId),
+                S57PointerOrientation.Forward, S57PointerUsage.Interior, S57PointerMasking.Show))).ToArray());
+    AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
+        outsideHoleFeature,
+        new S57VectorRecordStore(areaNodes.Concat(areaEdges.Take(4)).Concat(outsideHoleNodes).Concat(outsideHoleEdges)),
+        multipliers));
+
+    var crossingNodes = new[]
+    {
+        Node(120, 40, 0, 0),
+        Node(120, 41, 3_000_000, 2_000_000),
+        Node(120, 42, 0, 4_000_000),
+        Node(120, 43, 2_000_000, 0),
+        Node(120, 44, 2_000_000, 4_000_000)
+    };
+    var crossingEdges = new[]
+    {
+        Edge(40, 40, 41), Edge(41, 41, 42), Edge(42, 42, 43),
+        Edge(43, 43, 44), Edge(44, 44, 40)
+    };
+    var crossingFeature = Feature(S57FeaturePrimitive.Area, crossingEdges.Select(edge =>
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, edge.Identifier.RecordId),
+            S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show)).ToArray());
+    AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
+        crossingFeature,
+        new S57VectorRecordStore(crossingNodes.Concat(crossingEdges)),
+        multipliers));
+
     AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
         Feature(S57FeaturePrimitive.Area, areaFeature.SpatialPointers.Take(3).ToArray()),
         areaStore, multipliers));
