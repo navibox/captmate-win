@@ -18,7 +18,9 @@
 - [x] TCP client and UDP listener primitives with cancellation and source metadata.
 - [x] Verify TCP/UDP loopback receive, stream framing and cancellation in automated checks.
 - [ ] AIS decoding, including multipart VDM/VDO assembly.
-- [ ] Reconnect behavior, diagnostics and recording/replay.
+- [x] TCP reconnect loop with backoff, connection-state callbacks and cancellation.
+- [x] NMEA connection profile model and validation for TCP/UDP source settings.
+- [ ] Multi-source connection lifecycle, diagnostics and recording/replay.
 
 ## Stage 4 — Chart foundation
 - Chart viewport, coordinate/projection services and layer model.
