@@ -19,7 +19,10 @@ public sealed record Iso8211Record(
     char LeaderIdentifier,
     int FieldControlLength,
     int BaseAddress,
-    IReadOnlyList<Iso8211Field> Fields);
+    IReadOnlyList<Iso8211Field> Fields)
+{
+    public bool IsDataDescriptiveRecord => LeaderIdentifier == 'L';
+}
 
 /// <summary>
 /// Strict ISO 8211 record framing and directory reader. It deliberately does
@@ -60,6 +63,11 @@ public sealed class Iso8211Reader : IDisposable
         if (record[^1] != RecordTerminator)
             throw new Iso8211Exception("ISO 8211 record is missing its record terminator.");
 
+        if (leader[5] is not ((byte)'1') and not ((byte)'2') and not ((byte)'3'))
+            throw new Iso8211Exception("ISO 8211 interchange level must be 1, 2 or 3.");
+        if (leader[6] is not ((byte)'D') and not ((byte)'L'))
+            throw new Iso8211Exception("ISO 8211 leader identifier must be D (data) or L (DDR).");
+
         var fieldControlLength = ParseDigits(leader, 10, 2, "field control length");
         var baseAddress = ParseDigits(leader, 12, 5, "base address");
         var fieldLengthWidth = ParseSingleDigit(leader, 20, "field length width");
@@ -80,6 +88,7 @@ public sealed class Iso8211Reader : IDisposable
             throw new Iso8211Exception("ISO 8211 directory length is not a whole number of entries.");
 
         var fields = new List<Iso8211Field>();
+        var fieldRanges = new List<(int Start, int End, string Tag)>();
         for (var offset = 24; offset < directoryEnd; offset += entryWidth)
         {
             var tag = Encoding.ASCII.GetString(record, offset, fieldTagWidth);
@@ -94,6 +103,9 @@ public sealed class Iso8211Reader : IDisposable
                 throw new Iso8211Exception($"ISO 8211 field '{tag}' points outside its record.");
             if (record[end - 1] != FieldTerminator)
                 throw new Iso8211Exception($"ISO 8211 field '{tag}' is missing its field terminator.");
+            if (fieldRanges.Any(range => start < range.End && range.Start < end))
+                throw new Iso8211Exception($"ISO 8211 field '{tag}' overlaps another field in the record.");
+            fieldRanges.Add((start, end, tag));
             var data = record.AsSpan(start, fieldLength - 1).ToArray();
             fields.Add(new Iso8211Field(tag, data));
         }
