@@ -62,7 +62,7 @@
 - [x] Import a binary S-57 base-cell stream from its DDR, decode DSPM/feature/vector records, preserve unknown record classes, reject update records in the base-cell path, validate feature-to-spatial references and enforce exchange-set-wide FOID uniqueness before returning the cell.
 - [x] Interpret feature and national attributes through an immutable caller-supplied, edition-matched catalogue, including typed text/integer/real/enumeration values, object-class applicability, mandatory attributes and explicit domain diagnostics.
 - [x] Decode binary ARCC/AR2D/EL2D/CT2D definitions only on edge records, validate type/surface/order/resolution metadata, and preserve arc, ellipse and polynomial control coordinates without assuming a spline implementation.
-- [x] Densify planar three-point circular arcs clockwise using S-57 chart-scale resolution and explicit caller-supplied projected coordinate units; preserve exact endpoints and reject invalid radii or unsafe segment counts.
+- [x] Densify planar three-point circular and elliptical arcs clockwise using S-57 chart-scale resolution and explicit caller-supplied projected coordinate units; preserve exact endpoints and reject invalid radii/axes or unsafe segment counts.
 - [ ] Densify ellipsoidal circular/elliptical arcs with construction-surface-aware transformations; implement or explicitly profile spline regeneration before geometry use.
 - [x] Decode binary and ASCII FFPC/FSPC/VRPC/SGCC pointer and coordinate update controls with strict instruction/index/count validation.
 - [x] Decode ATTF/NATF update values with lexical-level-specific delete markers, preserving empty values as distinct from deletions.
