@@ -126,6 +126,7 @@ public sealed record S57VectorRecord(
 {
     public IReadOnlyList<S57RealCoordinate2D> RealCoordinates2D { get; init; } = Array.Empty<S57RealCoordinate2D>();
     public IReadOnlyList<S57RealCoordinate3D> RealCoordinates3D { get; init; } = Array.Empty<S57RealCoordinate3D>();
+    public IReadOnlyList<S57ArcCurveDefinition> ArcCurves { get; init; } = Array.Empty<S57ArcCurveDefinition>();
 }
 
 /// <summary>
@@ -141,11 +142,10 @@ public static class S57VectorRecordReader
         ArgumentNullException.ThrowIfNull(record);
         if (!Enum.IsDefined(encoding))
             throw new ArgumentOutOfRangeException(nameof(encoding));
-        if (record.FindFields("ARCC").Count != 0 ||
-            record.FindFields("AR2D").Count != 0 ||
-            record.FindFields("EL2D").Count != 0 ||
-            record.FindFields("CT2D").Count != 0)
-            throw new NotSupportedException("S-57 arc and curve coordinate fields are not yet supported; refusing to approximate curved edges as straight lines.");
+        var hasCurves = record.Fields.Any(field =>
+            field.Tag is "ARCC" or "AR2D" or "EL2D" or "CT2D");
+        if (hasCurves && encoding != S57PointerEncoding.Binary)
+            throw new NotSupportedException("ASCII S-57 ARCC/AR2D/EL2D/CT2D decoding is not yet supported.");
 
         var identifiers = record.FindFields("VRID");
         if (identifiers.Count != 1)
@@ -153,6 +153,8 @@ public static class S57VectorRecordReader
         var identifier = ReadIdentifier(identifiers[0].Data, encoding);
         var pointers = record.FindFields("VRPT")
             .Select(field => ReadPointer(field.Data, encoding)).ToArray();
+        if (record.Fields.Any(field => field.Tag is "ARCC" or "AR2D" or "EL2D" or "CT2D"))
+            throw new NotSupportedException("ASCII S-57 ARCC/AR2D/EL2D/CT2D decoding is not yet supported.");
         var coordinate2DFields = record.FindFields("SG2D");
         var coordinate3DFields = record.FindFields("SG3D");
         if (coordinate2DFields.Count != 0 && coordinate3DFields.Count != 0)
@@ -162,7 +164,13 @@ public static class S57VectorRecordReader
             .SelectMany(field => ReadCoordinates2D(field.Data, encoding)).ToArray();
         var coordinates3D = coordinate3DFields
             .SelectMany(field => ReadCoordinates3D(field.Data, encoding)).ToArray();
-        return new S57VectorRecord(identifier, pointers, coordinates2D, coordinates3D);
+        var curves = encoding == S57PointerEncoding.Binary
+            ? S57ArcCurveReader.ReadBinary(record)
+            : Array.Empty<S57ArcCurveDefinition>();
+        return new S57VectorRecord(identifier, pointers, coordinates2D, coordinates3D)
+        {
+            ArcCurves = curves
+        };
     }
 
     public static S57VectorRecord Read(S57DataRecord record, S57DataDescriptiveRecord ddr)
