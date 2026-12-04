@@ -141,6 +141,7 @@ var tests = new (string Name, Action Run)[]
     }),
     ("AIS payload decoding", TestAisPayloadDecoding),
     ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
+    ("AIS target aggregation and expiry", TestAisTargetStore),
     ("NMEA TCP stream line framing", () =>
     {
         var framer = new NmeaLineFramer();
@@ -278,6 +279,74 @@ static void TestAisPayloadDecoding()
     Assert(!AisPayloadDecoder.TryDecode(unsupported, out _, out var unsupportedError) &&
         unsupportedError!.Contains("not supported", StringComparison.OrdinalIgnoreCase),
         "Unsupported message types must be explicit.");
+}
+
+
+static void TestAisTargetStore()
+{
+    var store = new AisTargetStore();
+    var t0 = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+
+    var staticReport = new AisDecodedMessage(
+        5, 123456789, "VDM", "ais-static", t0,
+        CallSign: "CALL123", Name: "TEST VESSEL", ShipType: 70);
+    Assert(store.Apply(staticReport), "A valid static report should create a target.");
+
+    var dynamicReport = new AisDecodedMessage(
+        1, 123456789, "VDM", "ais-dynamic", t0.AddSeconds(10),
+        NavigationStatus: 0, LatitudeDegrees: 25.1, LongitudeDegrees: 55.2,
+        SpeedOverGroundKnots: 12.3, CourseOverGroundDegrees: 90, HeadingDegrees: 88);
+    Assert(store.Apply(dynamicReport), "A dynamic report should update the existing target.");
+
+    Assert(store.TryGet(123456789, out var merged), "The MMSI should be queryable.");
+    Assert(merged!.Name == "TEST VESSEL" && merged.CallSign == "CALL123" &&
+        merged.ShipType == 70 && merged.HasUsablePosition,
+        "Dynamic data must merge without erasing static vessel particulars.");
+    Assert(merged.SpeedOverGroundKnots!.Value == 12.3 &&
+        merged.SpeedOverGroundKnots.SourceId == "ais-dynamic",
+        "Dynamic values must retain their source identity.");
+
+    var olderDynamic = dynamicReport with
+    {
+        ReceivedAt = t0.AddSeconds(5),
+        SpeedOverGroundKnots = 3.0,
+        LatitudeDegrees = 1.0,
+        LongitudeDegrees = 2.0
+    };
+    Assert(!store.Apply(olderDynamic), "An older dynamic report must not overwrite newer dynamic data.");
+
+    var unavailableDynamic = dynamicReport with
+    {
+        ReceivedAt = t0.AddSeconds(20),
+        SpeedOverGroundKnots = null,
+        LatitudeDegrees = null,
+        LongitudeDegrees = null
+    };
+    Assert(store.Apply(unavailableDynamic), "A newer report with unavailable fields should still be accepted.");
+    Assert(store.TryGet(123456789, out merged) &&
+        merged!.SpeedOverGroundKnots!.Value == 12.3 && merged.HasUsablePosition,
+        "Unavailable AIS fields must not erase the last known values.");
+
+    var olderStatic = staticReport with { ReceivedAt = t0.AddSeconds(-1), Name = "OLD NAME" };
+    Assert(!store.Apply(olderStatic), "Older static data must not overwrite newer static data.");
+    var newerStatic = staticReport with
+    {
+        ReceivedAt = t0.AddSeconds(30),
+        Name = "UPDATED VESSEL",
+        CallSign = "NEWCALL"
+    };
+    Assert(store.Apply(newerStatic), "Newer static data should be accepted.");
+    Assert(store.TryGet(123456789, out merged) && merged!.Name == "UPDATED VESSEL" &&
+        merged.SpeedOverGroundKnots!.Value == 12.3,
+        "Static updates must preserve dynamic navigation data.");
+
+    var otherVessel = dynamicReport with { Mmsi = 987654321 };
+    Assert(store.Apply(otherVessel) && store.GetSnapshot().Count == 2,
+        "Different MMSIs must remain separate targets.");
+
+    Assert(store.RemoveStale(t0.AddMinutes(2), TimeSpan.FromMinutes(1)) == 2,
+        "Targets older than the configured age should be removed.");
+    Assert(store.GetSnapshot().Count == 0, "Expired targets should no longer appear in snapshots.");
 }
 
 static string BuildAisPayload(
