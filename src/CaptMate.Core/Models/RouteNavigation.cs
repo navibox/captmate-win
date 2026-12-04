@@ -19,7 +19,8 @@ public static class RouteNavigation
         int legIndex,
         GeoPosition ownShipPosition,
         DataValue<double>? speedOverGroundKnots,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        TimeSpan? maximumSpeedAge = null)
     {
         ArgumentNullException.ThrowIfNull(route);
         if (legIndex < 0 || legIndex >= route.LegCount)
@@ -33,8 +34,12 @@ public static class RouteNavigation
             remaining += NavigationMath.DistanceNauticalMiles(
                 route.Waypoints[index].Position, route.Waypoints[index + 1].Position);
 
+        var speedAgeLimit = maximumSpeedAge ?? TimeSpan.FromSeconds(30);
+        if (speedAgeLimit < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(maximumSpeedAge));
         var validSpeed = speedOverGroundKnots?.IsUsable == true &&
-            speedOverGroundKnots.Value > 0 && double.IsFinite(speedOverGroundKnots.Value);
+            speedOverGroundKnots.Value > 0 && double.IsFinite(speedOverGroundKnots.Value) &&
+            now - speedOverGroundKnots.ReceivedAt <= speedAgeLimit;
         DateTimeOffset? eta = null;
         if (validSpeed)
         {
