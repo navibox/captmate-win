@@ -140,17 +140,57 @@ public static class S57FeatureGeometryBuilder
     {
         if (feature.SpatialPointers.Count == 0)
             throw new Iso8211Exception("An S-57 area feature must reference at least one edge or face.");
-        if (feature.SpatialPointers.Any(pointer => pointer.Target.RecordNameCode == 140))
-            throw new NotSupportedException("Full-topology area faces require face-to-edge ring decoding, which is not yet implemented.");
-        if (feature.SpatialPointers.Any(pointer => pointer.Target.RecordNameCode != 130))
-            throw new Iso8211Exception("An edge-based S-57 area feature must reference only edge records.");
+
+        IReadOnlyList<S57GeometryRing> rings;
+        if (feature.SpatialPointers.All(pointer => pointer.Target.RecordNameCode == 140))
+        {
+            var faceRings = new List<S57GeometryRing>();
+            foreach (var facePointer in feature.SpatialPointers)
+            {
+                var face = store.Get(facePointer.Target);
+                if (face.Identifier.RecordNameCode != 140 || face.Pointers.Count == 0)
+                    throw new Iso8211Exception("An S-57 face record must contain edge pointers.");
+                if (face.Pointers.Any(pointer => pointer.Target.RecordNameCode != 130 ||
+                    pointer.Topology != S57TopologyIndicator.Null))
+                    throw new Iso8211Exception("A full-topology face must reference edges with a null topology indicator.");
+
+                var edgePointers = face.Pointers.Select(pointer => new S57FeatureSpatialPointer(
+                    pointer.Target, pointer.Orientation, pointer.Usage, pointer.Masking)).ToArray();
+                faceRings.AddRange(BuildEdgeRings(edgePointers, store, multipliers));
+            }
+            rings = faceRings;
+        }
+        else
+        {
+            if (feature.SpatialPointers.Any(pointer => pointer.Target.RecordNameCode != 130))
+                throw new Iso8211Exception("An edge-based S-57 area feature must reference only edge records.");
+            rings = BuildEdgeRings(feature.SpatialPointers, store, multipliers);
+        }
+
+        if (rings.Count == 0 || rings[0].Usage == S57PointerUsage.Interior)
+            throw new Iso8211Exception("An S-57 area must encode an exterior boundary before interior boundaries.");
+
+        var coordinates = rings.SelectMany(ring => ring.Coordinates).ToArray();
+        return new S57FeatureGeometry(S57FeatureGeometryKind.Polygon,
+            coordinates, Array.Empty<decimal>(), rings);
+    }
+
+    private static IReadOnlyList<S57GeometryRing> BuildEdgeRings(
+        IReadOnlyList<S57FeatureSpatialPointer> edgePointers,
+        S57VectorRecordStore store,
+        S57CoordinateMultipliers multipliers)
+    {
+        if (edgePointers.Count == 0)
+            throw new Iso8211Exception("An S-57 area boundary must contain edge pointers.");
 
         var rings = new List<S57GeometryRing>();
         var current = new List<GeoPosition>();
         S57PointerUsage? currentUsage = null;
 
-        foreach (var featurePointer in feature.SpatialPointers)
+        foreach (var featurePointer in edgePointers)
         {
+            if (featurePointer.Target.RecordNameCode != 130)
+                throw new Iso8211Exception("An S-57 area boundary must reference edge records.");
             if (featurePointer.Orientation == S57PointerOrientation.Null)
                 throw new Iso8211Exception("An S-57 area edge pointer must specify forward or reverse orientation.");
             if (featurePointer.Usage is not (S57PointerUsage.Exterior or
@@ -181,12 +221,7 @@ public static class S57FeatureGeometryBuilder
 
         if (current.Count != 0)
             rings.Add(FinalizeRing(currentUsage!.Value, current));
-        if (rings.Count == 0 || rings[0].Usage == S57PointerUsage.Interior)
-            throw new Iso8211Exception("An S-57 area must encode an exterior boundary before interior boundaries.");
-
-        var coordinates = rings.SelectMany(ring => ring.Coordinates).ToArray();
-        return new S57FeatureGeometry(S57FeatureGeometryKind.Polygon,
-            coordinates, Array.Empty<decimal>(), rings);
+        return rings;
     }
 
     private static List<GeoPosition> BuildEdgeCoordinates(
