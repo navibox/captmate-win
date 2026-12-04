@@ -6,9 +6,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using Microsoft.Win32;
 using CaptMate.Core.Charts;
 using CaptMate.Core.Geo;
+using CaptMate.Core.Models;
+using CaptMate.Core.Recording;
 
 namespace CaptMate.Desktop;
 
@@ -18,6 +22,8 @@ public partial class MainWindow : Window
     private readonly ChartSettingsStore _settingsStore;
     private readonly List<ChartLayer> _layers = new();
     private readonly List<ChartLayerSourceSettings> _layerSources = new();
+    private readonly List<RoutePlan> _routes = new();
+    private RoutePlan? _selectedRoute;
     private readonly Dictionary<string, MbTilesReader> _layerReaders = new(StringComparer.Ordinal);
     private readonly List<MbTilesReader> _retiredReaders = new();
     private MbTilesReader? _mbTilesReader;
@@ -277,6 +283,135 @@ public partial class MainWindow : Window
         finally
         {
             candidate?.Dispose();
+        }
+    }
+
+    private async void ImportGpxRoutes_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import GPX routes",
+            Filter = "GPX files (*.gpx)|*.gpx|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var imported = new List<RoutePlan>();
+            foreach (var path in dialog.FileNames)
+                imported.AddRange(await GpxRouteStore.ReadRoutesAsync(path));
+
+            _routes.AddRange(imported);
+            RouteListBox.ItemsSource = null;
+            RouteListBox.ItemsSource = _routes.ToArray();
+            if (imported.Count > 0)
+                RouteListBox.SelectedItem = imported[0];
+            RouteSummaryText.Text = $"Imported {imported.Count} route(s). Review route geometry and source data before any operational use.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
+        {
+            ChartMessage.Text = $"GPX import failed: {exception.Message}";
+        }
+    }
+
+    private void RouteListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedRoute = RouteListBox.SelectedItem as RoutePlan;
+        if (_selectedRoute is null)
+        {
+            RouteSummaryText.Text = "No route selected.";
+        }
+        else
+        {
+            RouteSummaryText.Text = $"{_selectedRoute.Waypoints.Count} waypoints · {_selectedRoute.TotalDistanceNauticalMiles:F1} NM planned distance";
+        }
+        RenderSelectedRouteOverlay();
+    }
+
+    private async void ExportSelectedRoute_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedRoute is null)
+        {
+            ChartMessage.Text = "Select a route before exporting.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export selected GPX route",
+            Filter = "GPX files (*.gpx)|*.gpx",
+            DefaultExt = ".gpx",
+            AddExtension = true,
+            FileName = string.Join("_", _selectedRoute.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries))
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            await GpxRouteStore.WriteRouteAsync(dialog.FileName, _selectedRoute);
+            ChartMessage.Text = $"Exported route '{_selectedRoute.Name}' to GPX.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"GPX export failed: {exception.Message}";
+        }
+    }
+
+    private void RenderSelectedRouteOverlay()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is Shape shape && Equals(shape.Tag, "route-overlay"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        if (_selectedRoute is null || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        var tileSize = 256.0;
+        var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
+        var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+        var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+        var points = new PointCollection();
+        foreach (var waypoint in _selectedRoute.Waypoints)
+        {
+            var pixel = WebMercatorProjection.Project(waypoint.Position, _zoom, tileSize);
+            var x = pixel.X - topLeftX;
+            var y = pixel.Y - topLeftY;
+            if (double.IsFinite(x) && double.IsFinite(y))
+                points.Add(new Point(x, y));
+        }
+        if (points.Count < 2) return;
+
+        var line = new Polyline
+        {
+            Points = points,
+            Stroke = Brushes.Gold,
+            StrokeThickness = 2.5,
+            StrokeLineJoin = PenLineJoin.Round,
+            Opacity = 0.95,
+            IsHitTestVisible = false,
+            Tag = "route-overlay"
+        };
+        Panel.SetZIndex(line, int.MaxValue - 1);
+        ChartCanvas.Children.Add(line);
+
+        for (var index = 0; index < points.Count; index++)
+        {
+            var marker = new Ellipse
+            {
+                Width = index == 0 || index == points.Count - 1 ? 11 : 8,
+                Height = index == 0 || index == points.Count - 1 ? 11 : 8,
+                Fill = index == 0 ? Brushes.LightGreen : index == points.Count - 1 ? Brushes.Orange : Brushes.White,
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                IsHitTestVisible = false,
+                Tag = "route-overlay"
+            };
+            Canvas.SetLeft(marker, points[index].X - marker.Width / 2);
+            Canvas.SetTop(marker, points[index].Y - marker.Height / 2);
+            Panel.SetZIndex(marker, int.MaxValue);
+            ChartCanvas.Children.Add(marker);
         }
     }
 
@@ -918,6 +1053,7 @@ public partial class MainWindow : Window
             }
 
             if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
+            RenderSelectedRouteOverlay();
             ChartMessage.Text = failed == 0
                 ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
