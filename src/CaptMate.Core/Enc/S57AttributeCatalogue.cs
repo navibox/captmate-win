@@ -80,9 +80,9 @@ public sealed record S57FeatureAttributeInterpretation(
 }
 
 /// <summary>
-/// Immutable, caller-supplied S-57 object/attribute catalogue. The core does
-/// not ship invented catalogue codes: applications must load a trusted,
-/// edition-matched IHO or national catalogue before interpreting values.
+/// Immutable S-57 object/attribute catalogue. Catalogue data is supplied by
+/// an edition-matched IHO OCDD import or a trusted national catalogue; the
+/// core never invents object or attribute codes.
 /// </summary>
 public sealed class S57AttributeCatalogue
 {
@@ -108,7 +108,8 @@ public sealed class S57AttributeCatalogue
                 throw new ArgumentException($"Duplicate S-57 object-class code {item.Code}.", nameof(objectClasses));
             if (item.Attributes.Select(attribute => (attribute.Set, attribute.Code)).Distinct().Count() != item.Attributes.Count)
                 throw new ArgumentException($"S-57 object class {item.Code} contains duplicate attribute references.", nameof(objectClasses));
-            if (item.Attributes.Any(attribute => attribute.Code is < 1 or > 65535 || !Enum.IsDefined(attribute.Set)))
+            if (item.Attributes.Any(attribute => attribute.Code is < 1 or > 65535 || !Enum.IsDefined(attribute.Set) ||
+                (attribute.AttributeGroup is not null && attribute.AttributeGroup is not ("A" or "B" or "C"))))
                 throw new ArgumentException($"S-57 object class {item.Code} contains an invalid attribute reference.", nameof(objectClasses));
         }
 
@@ -127,6 +128,14 @@ public sealed class S57AttributeCatalogue
             if (item.ValueType is not (S57AttributeValueType.Enumeration or S57AttributeValueType.List) &&
                 item.EnumeratedValues is { Count: > 0 })
                 throw new ArgumentException($"Non-enumerated S-57 attribute {item.Acronym} cannot declare an enumeration domain.", nameof(attributes));
+            if (item.ValueType == S57AttributeValueType.Integer &&
+                ((!string.IsNullOrWhiteSpace(item.MinimumValue) && !long.TryParse(item.MinimumValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)) ||
+                 (!string.IsNullOrWhiteSpace(item.MaximumValue) && !long.TryParse(item.MaximumValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))))
+                throw new ArgumentException($"Integer S-57 attribute {item.Acronym} has an invalid numeric range.", nameof(attributes));
+            if (item.ValueType == S57AttributeValueType.Real &&
+                ((!string.IsNullOrWhiteSpace(item.MinimumValue) && !decimal.TryParse(item.MinimumValue, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) ||
+                 (!string.IsNullOrWhiteSpace(item.MaximumValue) && !decimal.TryParse(item.MaximumValue, NumberStyles.Float, CultureInfo.InvariantCulture, out _))))
+                throw new ArgumentException($"Real S-57 attribute {item.Acronym} has an invalid numeric range.", nameof(attributes));
             var immutableAttribute = item with
             {
                 EnumeratedValues = item.EnumeratedValues is null
@@ -247,7 +256,7 @@ public static class S57FeatureAttributeInterpreter
                             definition.Acronym, integer, integer, null);
                     else
                         Add(S57AttributeInterpretationStatus.InvalidValue,
-                            definition.Acronym, null, null, $"Attribute {definition.Acronym} is not a valid integer.");
+                            definition.Acronym, null, null, $"Attribute {definition.Acronym} is not a valid integer or is outside its declared range.");
                     break;
                 case S57AttributeValueType.Real:
                     if (decimal.TryParse(attribute.Value,
@@ -258,7 +267,7 @@ public static class S57FeatureAttributeInterpreter
                             definition.Acronym, real, real, null);
                     else
                         Add(S57AttributeInterpretationStatus.InvalidValue,
-                            definition.Acronym, null, null, $"Attribute {definition.Acronym} is not a valid real number.");
+                            definition.Acronym, null, null, $"Attribute {definition.Acronym} is not a valid real number or is outside its declared range.");
                     break;
                 case S57AttributeValueType.Enumeration:
                     if (definition.EnumeratedValues!.TryGetValue(attribute.Value, out var label))
