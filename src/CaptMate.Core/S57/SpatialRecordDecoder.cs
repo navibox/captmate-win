@@ -8,8 +8,8 @@ public static class SpatialRecordDecoder
     public static SpatialRecordIdentifier DecodeVrid(ReadOnlySpan<byte> field)
     {
         // RCNM(1), RCID(4), RVER(2), RUIN(1), (RIND/COMT are record-type dependent).
-        if (field.Length < 8)
-            throw new InvalidDataException("VRID field is truncated.");
+        if (field.Length != 8)
+            throw new InvalidDataException("VRID field must contain exactly eight bytes.");
 
         var name = field[0];
         var id = BinaryPrimitives.ReadUInt32BigEndian(field.Slice(1, 4));
@@ -19,8 +19,11 @@ public static class SpatialRecordDecoder
             throw new InvalidDataException($"Unsupported VRID record name {name}.");
 
         var primitive = (SpatialRecordType)name;
-        var use = field.Length > 8 ? field[8] : (byte)0;
-        return new SpatialRecordIdentifier(name, id, version, update, primitive, use);
+        if (id == 0)
+            throw new InvalidDataException("VRID record identifier cannot be zero.");
+        if (update is < 1 or > 3)
+            throw new InvalidDataException($"VRID update instruction {update} is invalid.");
+        return new SpatialRecordIdentifier(name, id, version, update, primitive);
     }
 
     public static IReadOnlyList<FeatureSpatialReference> DecodeFeatureSpatialReferences(ReadOnlySpan<byte> data)

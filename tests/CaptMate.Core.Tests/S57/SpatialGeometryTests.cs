@@ -8,8 +8,8 @@ public sealed class SpatialGeometryTests
     public void BuildGeometry_RespectsSpatialReferenceOrientation()
     {
         var chart = new ChartDataset();
-        var nodeId = new SpatialRecordIdentifier(110, 1, 1, 1, SpatialRecordType.IsolatedNode, 0);
-        var edgeId = new SpatialRecordIdentifier(130, 2, 1, 1, SpatialRecordType.Edge, 0);
+        var nodeId = new SpatialRecordIdentifier(110, 1, 1, 1, SpatialRecordType.IsolatedNode);
+        var edgeId = new SpatialRecordIdentifier(130, 2, 1, 1, SpatialRecordType.Edge);
         chart.AddSpatialObject(new SpatialObject(nodeId, [new GeoCoordinate(10, 20)], []));
         chart.AddSpatialObject(new SpatialObject(edgeId,
             [new GeoCoordinate(11, 21), new GeoCoordinate(12, 22)], [

@@ -13,8 +13,7 @@ public sealed record SpatialRecordIdentifier(
     uint RecordId,
     ushort RecordVersion,
     byte UpdateInstruction,
-    SpatialRecordType Primitive,
-    byte RecordUse);
+    SpatialRecordType Primitive);
 
 public readonly record struct GeoCoordinate(double Longitude, double Latitude, double? Depth = null);
 
