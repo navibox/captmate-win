@@ -1329,11 +1329,11 @@ static void TestS57GeometryBuilder()
     AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
         Feature(S57FeaturePrimitive.Area, areaFeature.SpatialPointers.Take(3).ToArray()),
         areaStore, multipliers));
-    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+    AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
         Feature(S57FeaturePrimitive.Area,
         [
             new S57FeatureSpatialPointer(new S57SpatialRecordReference(140, 1),
-                S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show)
+                S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
         ]), areaStore, multipliers));
 
     var noGeometry = S57FeatureGeometryBuilder.Build(
