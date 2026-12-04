@@ -1256,6 +1256,51 @@ static void TestS57GeometryBuilder()
     AssertNear(11, line.Coordinates[2].LatitudeDegrees, 1e-9);
     AssertNear(12, line.Coordinates[3].LatitudeDegrees, 1e-9);
 
+    var areaNodes = new[]
+    {
+        Node(120, 10, 0, 0),
+        Node(120, 11, 0, 1_000_000),
+        Node(120, 12, 1_000_000, 1_000_000),
+        Node(120, 13, 1_000_000, 0)
+    };
+    S57VectorRecord Edge(long id, long start, long end) => new(
+        new S57VectorRecordIdentifier(130, id, 1, S57RecordUpdateInstruction.Insert),
+        [NodePointer(start, S57TopologyIndicator.BeginningNode),
+         NodePointer(end, S57TopologyIndicator.EndNode)],
+        Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>());
+    var areaEdges = new[]
+    {
+        Edge(20, 10, 11), Edge(21, 11, 12),
+        Edge(22, 12, 13), Edge(23, 13, 10)
+    };
+    var areaFeature = Feature(S57FeaturePrimitive.Area,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 20),
+            S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show),
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 21),
+            S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show),
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 22),
+            S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show),
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 23),
+            S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show)
+    ]);
+    var areaStore = new S57VectorRecordStore(areaNodes.Concat(areaEdges));
+    var polygon = S57FeatureGeometryBuilder.Build(areaFeature, areaStore, multipliers);
+    Assert(polygon.Kind == S57FeatureGeometryKind.Polygon &&
+        polygon.Rings.Count == 1 && polygon.Rings[0].Usage == S57PointerUsage.Exterior &&
+        polygon.Rings[0].Coordinates.Count == 5 &&
+        polygon.Rings[0].Coordinates[0] == polygon.Rings[0].Coordinates[^1],
+        "Area geometry should reconstruct an explicitly closed exterior ring from ordered edge records.");
+    AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
+        Feature(S57FeaturePrimitive.Area, areaFeature.SpatialPointers.Take(3).ToArray()),
+        areaStore, multipliers));
+    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+        Feature(S57FeaturePrimitive.Area,
+        [
+            new S57FeatureSpatialPointer(new S57SpatialRecordReference(140, 1),
+                S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show)
+        ]), areaStore, multipliers));
+
     var noGeometry = S57FeatureGeometryBuilder.Build(
         Feature(S57FeaturePrimitive.NoGeometry, Array.Empty<S57FeatureSpatialPointer>()),
         new S57VectorRecordStore(Array.Empty<S57VectorRecord>()), multipliers);
