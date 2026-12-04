@@ -25,6 +25,42 @@ var tests = new (string Name, Action Run)[]
         AssertNear(350, NavigationMath.NormalizeBearing(-10), 1e-9);
         AssertNear(0, NavigationMath.NormalizeBearing(720), 1e-9);
     }),
+    ("Route planning and progress calculations", () =>
+    {
+        var route = new RoutePlan("route-1", "Northbound test",
+        [
+            new RouteWaypoint("wp-1", "Start", new GeoPosition(0, 0)),
+            new RouteWaypoint("wp-2", "Turn", new GeoPosition(0, 1)),
+            new RouteWaypoint("wp-3", "Finish", new GeoPosition(1, 1))
+        ]);
+        Assert(route.LegCount == 2 && route.TotalDistanceNauticalMiles > 119,
+            "A route should calculate leg count and total great-circle distance.");
+
+        var now = DateTimeOffset.Parse("2026-12-04T10:00:00Z");
+        var speed = new DataValue<double>(10, now, "gps");
+        var progress = RouteNavigation.Calculate(route, 0, new GeoPosition(0.1, 0.5), speed, now);
+        AssertNear(90, progress.LegBearingTrueDegrees, 0.01);
+        Assert(progress.CrossTrackErrorNauticalMiles < 0,
+            "A position left of an eastbound leg should have negative signed XTE.");
+        Assert(progress.DistanceToWaypointNauticalMiles > 29 &&
+            progress.DistanceToWaypointNauticalMiles < 31,
+            "Distance to the active waypoint should be computed from own-ship position.");
+        Assert(progress.EstimatedArrivalAt is not null && progress.HasValidSpeed,
+            "A positive usable speed should produce an ETA.");
+
+        var invalidSpeed = new DataValue<double>(0, now, "gps", DataQuality.Invalid);
+        var noEta = RouteNavigation.Calculate(route, 0, new GeoPosition(0, 0), invalidSpeed, now);
+        Assert(!noEta.HasValidSpeed && noEta.EstimatedArrivalAt is null,
+            "Invalid speed data must not be used to invent an ETA.");
+
+        AssertThrows<ArgumentException>(() => new RoutePlan("bad", "Duplicate IDs",
+        [
+            new RouteWaypoint("same", "A", new GeoPosition(0, 0)),
+            new RouteWaypoint("same", "B", new GeoPosition(0, 1))
+        ]));
+        AssertThrows<ArgumentException>(() => new RoutePlan("short", "Too short",
+            [new RouteWaypoint("only", "Only", new GeoPosition(0, 0))]));
+    }),
     ("Nautical mile distance", () =>
     {
         var start = new GeoPosition(0, 0);
