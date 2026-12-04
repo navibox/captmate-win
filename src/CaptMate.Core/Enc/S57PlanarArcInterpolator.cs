@@ -19,7 +19,7 @@ public static class S57PlanarArcInterpolator
 
     public static IReadOnlyList<IReadOnlyList<S57PlanarCoordinate>> Interpolate(
         S57ArcCurveDefinition definition,
-        int compilationScale,
+        long compilationScale,
         int coordinateMultiplier,
         double coordinateUnitsPerMeter)
     {
@@ -36,6 +36,14 @@ public static class S57PlanarArcInterpolator
             throw new ArgumentOutOfRangeException(nameof(coordinateUnitsPerMeter));
         if (definition.Resolution <= 0)
             throw new Iso8211Exception("S-57 arc resolution must be positive.");
+        if (definition.Type == S57ArcCurveType.ArcThreePointCentre &&
+            (definition.Arcs.Count == 0 || definition.EllipticalArcs.Count != 0 ||
+             definition.ControlPoints.Count != 0))
+            throw new Iso8211Exception("S-57 circular arc definitions must contain circular arcs only.");
+        if (definition.Type == S57ArcCurveType.EllipticalArc &&
+            (definition.EllipticalArcs.Count == 0 || definition.Arcs.Count != 0 ||
+             definition.ControlPoints.Count != 0))
+            throw new Iso8211Exception("S-57 elliptical arc definitions must contain elliptical arcs only.");
 
         // RESO is expressed in chart/map millimetres. Convert it to the
         // caller's projected coordinate units using the compilation scale.
