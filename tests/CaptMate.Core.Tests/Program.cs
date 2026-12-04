@@ -1069,7 +1069,7 @@ static async Task TestMbTilesReaderAsync()
 static async Task CreateMbTilesDatabaseAsync(
     string path, string scheme, int minimumZoom, int maximumZoom, byte[] tileData)
 {
-    var builder = new SqliteConnectionStringBuilder { DataSource = path };
+    var builder = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
     await using var connection = new SqliteConnection(builder.ToString());
     await connection.OpenAsync();
     await using (var command = connection.CreateCommand())
