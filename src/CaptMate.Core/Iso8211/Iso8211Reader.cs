@@ -141,7 +141,6 @@ public sealed class Iso8211Reader
 
     private static int ComputeExtendedRecordLength(ReadOnlySpan<byte> leader, ReadOnlySpan<byte> directory)
     {
-        var fieldControlLength = ParseNumber(leader.Slice(10, 2), "field control length");
         var baseAddress = ParseNumber(leader.Slice(12, 5), "base address");
         const int directoryStart = 0;
         if (directory.Length == 0 || directory[^1] != FieldTerminator)
