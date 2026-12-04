@@ -1269,7 +1269,16 @@ static void TestS57FeatureUpdateTransaction()
                 new S57FeatureAttribute(S57AttributeSet.National, 21, "ADDED"), false)
         ],
         new S57IndexedUpdateControl(S57RecordUpdateInstruction.Insert, 1, 1),
-        [replacementPointer]);
+        [replacementPointer])
+    {
+        FeaturePointerControl = new S57IndexedUpdateControl(
+            S57RecordUpdateInstruction.Insert, 1, 1),
+        FeaturePointerUpdates =
+        [
+            new S57FeatureFeaturePointer(
+                new S57FeatureObjectIdentifier("US", 123456, 1), 3, "peer")
+        ]
+    };
 
     static byte[] RawFrid(uint id, ushort version, byte instruction)
     {
@@ -1341,6 +1350,9 @@ static void TestS57FeatureUpdateTransaction()
     Assert(updated.SpatialPointers.Count == 2 &&
         updated.SpatialPointers[0] == replacementPointer,
         "S-57 FSPC insert must insert replacement pointers at its one-based index.");
+    Assert(updated.FeaturePointers.Single().Target.FeatureId == 123456 &&
+        updated.FeaturePointers.Single().RelationshipCode == 3,
+        "S-57 FFPC insert must add feature-to-feature relationships at the addressed index.");
 
     Assert(original.FeatureRecordIdentifier.RecordVersion == 1 &&
         original.Attributes.Any(item => item.Code == 11),
