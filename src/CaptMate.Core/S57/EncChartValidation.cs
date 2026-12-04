@@ -49,13 +49,18 @@ public sealed class S63ChartLoader(IS63CellDecryptor decryptor, IS63SignatureVer
     private readonly IS63SignatureVerifier _signatureVerifier = signatureVerifier ?? throw new ArgumentNullException(nameof(signatureVerifier));
 
     public ChartDataset Load(Stream encryptedCell, Stream signatureFile, S63Permit permit,
-        string hardwareId, string expectedCellName, DateOnly cellIssueDate,
+        string hardwareId, string expectedCellName, S63CatalogCellInfo catalogInfo,
         ChartDisplayParameters? inheritedParameters = null, bool isUpdate = false,
         string? expectedDataServerId = null)
     {
         ArgumentNullException.ThrowIfNull(encryptedCell);
         ArgumentNullException.ThrowIfNull(signatureFile);
-        var validation = S63CellValidator.ValidatePermit(permit, expectedCellName, cellIssueDate, expectedDataServerId);
+        ArgumentNullException.ThrowIfNull(catalogInfo);
+        if (!string.Equals(catalogInfo.CellName, expectedCellName, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("CATALOG.031 cell name does not match the encrypted ENC cell.");
+        if (catalogInfo.IsCancelled)
+            throw new InvalidDataException($"ENC cell '{expectedCellName}' has been cancelled in CATALOG.031.");
+        var validation = S63CellValidator.ValidatePermit(permit, expectedCellName, catalogInfo.IssueDate, expectedDataServerId);
         if (!validation.IsValid)
             throw new InvalidDataException(string.Join(Environment.NewLine, validation.Errors));
 
