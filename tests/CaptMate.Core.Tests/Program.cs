@@ -708,6 +708,23 @@ static void TestIso8211Reader()
         Assert(stream.CanRead, "leaveOpen should preserve the underlying stream.");
     }
 
+    var invalidLeader = CreateIso8211TestRecord();
+    invalidLeader[6] = (byte)'X';
+    using (var stream = new MemoryStream(invalidLeader))
+    using (var reader = new Iso8211Reader(stream))
+        AssertThrows<Iso8211Exception>(() => reader.ReadNext());
+
+    var invalidLevel = CreateIso8211TestRecord();
+    invalidLevel[5] = (byte)'9';
+    using (var stream = new MemoryStream(invalidLevel))
+    using (var reader = new Iso8211Reader(stream))
+        AssertThrows<Iso8211Exception>(() => reader.ReadNext());
+
+    var overlapping = CreateIso8211TestRecord(overlapping: true);
+    using (var stream = new MemoryStream(overlapping))
+    using (var reader = new Iso8211Reader(stream))
+        AssertThrows<Iso8211Exception>(() => reader.ReadNext());
+
     var truncated = bytes[..^2];
     using (var stream = new MemoryStream(truncated))
     using (var reader = new Iso8211Reader(stream))
@@ -720,25 +737,29 @@ static void TestIso8211Reader()
         AssertThrows<Iso8211Exception>(() => reader.ReadNext());
 }
 
-static byte[] CreateIso8211TestRecord()
+static byte[] CreateIso8211TestRecord(bool overlapping = false)
 {
+    var baseAddress = overlapping ? 47 : 36;
+    var recordLength = overlapping ? 54 : 43;
     var leader = Enumerable.Repeat((byte)'0', 24).ToArray();
-    Encoding.ASCII.GetBytes("00043").CopyTo(leader, 0);
+    Encoding.ASCII.GetBytes(recordLength.ToString("D5", System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 0);
     leader[5] = (byte)'3';
     leader[6] = (byte)'D';
-    Encoding.ASCII.GetBytes("00036").CopyTo(leader, 12);
+    Encoding.ASCII.GetBytes(baseAddress.ToString("D5", System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 12);
     leader[20] = (byte)'3';
     leader[21] = (byte)'4';
     leader[23] = (byte)'4';
-    var directory = Encoding.ASCII.GetBytes("TEST00600000");
+    var directory = Encoding.ASCII.GetBytes(overlapping
+        ? "TEST00600000NEXT00600000"
+        : "TEST00600000");
     var field = Encoding.ASCII.GetBytes("HELLO");
-    var record = new byte[43];
+    var record = new byte[recordLength];
     leader.CopyTo(record, 0);
     directory.CopyTo(record, 24);
-    record[35] = 0x1E;
-    field.CopyTo(record, 36);
-    record[41] = 0x1E;
-    record[42] = 0x1D;
+    record[baseAddress - 1] = 0x1E;
+    field.CopyTo(record, baseAddress);
+    record[baseAddress + 5] = 0x1E;
+    record[^1] = 0x1D;
     return record;
 }
 
