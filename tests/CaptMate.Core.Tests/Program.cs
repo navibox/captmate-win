@@ -1225,7 +1225,7 @@ static void TestS57FeatureUpdateTransaction()
         [update with
         {
             SpatialPointerControl = new S57IndexedUpdateControl(
-                S57RecordUpdateInstruction.Delete, 2, 1),
+                S57RecordUpdateInstruction.Delete, 3, 1),
             SpatialPointerUpdates = Array.Empty<S57FeatureSpatialPointer>()
         }]));
     AssertThrows<Iso8211Exception>(() =>
