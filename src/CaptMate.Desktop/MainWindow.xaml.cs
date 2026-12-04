@@ -7,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Media;
-using System.Windows.Shapes;
+
 using Microsoft.Win32;
 using CaptMate.Core.Charts;
 using CaptMate.Core.Geo;
@@ -362,13 +362,13 @@ public partial class MainWindow : Window
     private void RenderSelectedRouteOverlay()
     {
         for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
-            if (ChartCanvas.Children[index] is Shape shape && Equals(shape.Tag, "route-overlay"))
+            if (ChartCanvas.Children[index] is System.Windows.Shapes.Shape shape && Equals(shape.Tag, "route-overlay"))
                 ChartCanvas.Children.RemoveAt(index);
 
         if (_selectedRoute is null || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
             return;
 
-        var tileSize = 256.0;
+        var tileSize = 256;
         var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
         var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
         var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
@@ -383,7 +383,7 @@ public partial class MainWindow : Window
         }
         if (points.Count < 2) return;
 
-        var line = new Polyline
+        var line = new System.Windows.Shapes.Polyline
         {
             Points = points,
             Stroke = Brushes.Gold,
@@ -398,7 +398,7 @@ public partial class MainWindow : Window
 
         for (var index = 0; index < points.Count; index++)
         {
-            var marker = new Ellipse
+            var marker = new System.Windows.Shapes.Ellipse
             {
                 Width = index == 0 || index == points.Count - 1 ? 11 : 8,
                 Height = index == 0 || index == points.Count - 1 ? 11 : 8,
