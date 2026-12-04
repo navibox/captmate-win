@@ -78,7 +78,8 @@
 - [ ] Handle unclassified update record classes and expand ASCII curve-coordinate update support where permitted.
 - [x] Decode binary/ASCII FFPT LNAM, RIND and COMT; apply FFPC feature-pointer insert/delete/modify updates and validate self-reference/explicit collection relationship constraints.
 - [ ] Resolve FFPT targets across cells and automatically classify collection object classes from the official object catalogue before enforcing collection master/slave/peer rules.
-- [ ] Verify the OCDD reader against the official IHOOCDD.031 distribution and preserve/resolve optional DDDR/DDRF references.
+- [x] Preserve optional OCDD DDDR/DDRF reference type/value metadata for object, attribute and domain records without inventing external reference targets.
+- [ ] Validate the OCDD reader against the actual official IHOOCDD.031 distribution and resolve external reference targets against authoritative files.
 - [ ] Complete remaining S-57 binary format controls, remaining curved geometry and update-application edge cases.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
