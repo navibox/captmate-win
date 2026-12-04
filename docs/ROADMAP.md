@@ -21,7 +21,7 @@
 - [x] TCP reconnect loop with backoff, connection-state callbacks and cancellation.
 - [x] NMEA connection profile model and validation for TCP/UDP source settings.
 - [x] Multi-source connection lifecycle and per-source NMEA diagnostics counters.
-- [ ] NMEA recording/replay and persistent diagnostic history.
+- [x] NMEA recording/replay core with JSONL storage, receive-time playback and cancellation; persistent diagnostic history remains planned.
 
 ## Stage 4 — Chart foundation
 - Chart viewport, coordinate/projection services and layer model.
