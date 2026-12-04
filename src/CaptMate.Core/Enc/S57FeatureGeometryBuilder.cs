@@ -292,6 +292,8 @@ public static class S57FeatureGeometryBuilder
 
         if (edge.ArcCurves.Count != 0)
         {
+            if (edge.Coordinates2D.Count != 0 || edge.RealCoordinates2D.Count != 0)
+                throw new Iso8211Exception("S-57 ARCC curves are mutually exclusive with SG2D coordinate fields.");
             var curveCoordinates = BuildEllipsoidalCurveCoordinates(
                 edge, multipliers, compilationScale, referenceEllipsoid);
             if (edge.Pointers.Count == 0)
