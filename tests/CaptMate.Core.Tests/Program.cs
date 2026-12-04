@@ -103,6 +103,8 @@ var tests = new (string Name, Action Run)[]
     }),
     ("TCP receiver loopback integration", () =>
         TestTcpReceiverAsync().GetAwaiter().GetResult()),
+    ("TCP reconnect loopback integration", () =>
+        TestTcpReconnectAsync().GetAwaiter().GetResult()),
     ("UDP receiver loopback integration", () =>
         TestUdpReceiverAsync().GetAwaiter().GetResult()),
     ("Vessel position availability", () =>
@@ -192,6 +194,60 @@ static async Task TestTcpReceiverAsync()
 
     peer.Close();
     await receiver.WaitAsync(TimeSpan.FromSeconds(5));
+}
+
+static async Task TestTcpReconnectAsync()
+{
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+    var received = new TaskCompletionSource<NmeaReceivedLine>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var statuses = new List<NmeaConnectionStatus>();
+
+    var runner = NmeaTcpReconnectClient.RunAsync(
+        IPAddress.Loopback.ToString(),
+        port,
+        line =>
+        {
+            received.TrySetResult(line);
+            return ValueTask.CompletedTask;
+        },
+        "reconnect-test",
+        status =>
+        {
+            lock (statuses) statuses.Add(status);
+            return ValueTask.CompletedTask;
+        },
+        cancellation.Token,
+        TimeSpan.FromMilliseconds(10),
+        TimeSpan.FromMilliseconds(20));
+
+    using (var firstPeer = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5)))
+    {
+        // Closing the first peer simulates a remote TCP server disconnect.
+    }
+
+    using var secondPeer = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    await using var stream = secondPeer.GetStream();
+    await stream.WriteAsync(Encoding.ASCII.GetBytes("$GPRMC,reconnected*00\r\n"));
+
+    var receivedLine = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Assert(receivedLine.Line == "$GPRMC,reconnected*00", "The reconnected TCP session should deliver NMEA data.");
+    Assert(receivedLine.SourceId == "reconnect-test", "The source ID should survive reconnection.");
+
+    cancellation.Cancel();
+    await AssertCanceledAsync(runner);
+
+    lock (statuses)
+    {
+        Assert(statuses.Count(item => item.State == NmeaConnectionState.Connected) >= 2,
+            "The connection should report both initial and restored sessions.");
+        Assert(statuses.Any(item => item.State == NmeaConnectionState.Reconnecting),
+            "A remote disconnect should report reconnecting.");
+        Assert(statuses[^1].State == NmeaConnectionState.Disconnected,
+            "Cancellation should report the final disconnected state.");
+    }
 }
 
 static async Task TestUdpReceiverAsync()
