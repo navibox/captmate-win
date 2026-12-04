@@ -21,6 +21,17 @@ CaptMate.Desktop (WPF views, view models, application composition)
 
 The first stage creates only the desktop shell. Additional projects are introduced when their first real implementation is ready, rather than creating empty projects prematurely.
 
+## Implemented module boundaries
+- `CaptMate.Core/Parsing`: NMEA 0183 framing/parsing, quality-aware own-ship decoding, AIS assembly/decoding and processing.
+- `CaptMate.Core/Networking`: validated TCP/UDP source profiles, multi-source lifecycle and reconnect handling.
+- `CaptMate.Core/Diagnostics`: per-source counters and append-only diagnostic history.
+- `CaptMate.Core/Recording`: NMEA JSONL recording/replay and secure GPX route import/export/library.
+- `CaptMate.Core/Charts`: Web Mercator raster tiles, source validation, cache, MBTiles read-only access, layer settings and geographic coverage.
+- `CaptMate.Core/Models`: vessel/AIS state, route plans, XTE/ETA, approximate CPA advisories and short-horizon kinematic predictions.
+- `CaptMate.Desktop`: WPF composition, chart rendering, source/recording controls, route and AIS overlays. Runtime network readers and SQLite connections remain outside persisted settings DTOs.
+
+ENC/S-57/S-52, certified chart portrayal, weather/tide provider integrations and installer signing are not implemented. Raster tiles and kinematic/CPA outputs are advisory only and must not be presented as certified navigation or collision-avoidance functions.
+
 ## Design principles
 1. Keep parsing and navigation calculations independent of WPF.
 2. Use asynchronous I/O and cancellation for network and serial data sources.
