@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly TileLoader _tileLoader;
     private readonly ChartSettingsStore _settingsStore;
     private readonly List<ChartLayer> _layers = new();
+    private readonly List<ChartLayerSourceSettings> _layerSources = new();
     private MbTilesReader? _mbTilesReader;
     private string? _offlineMbTilesPath;
     private CancellationTokenSource? _renderCancellation;
@@ -49,6 +50,7 @@ public partial class MainWindow : Window
             _zoom = loaded.Settings.Zoom;
             _source = loaded.Settings.TileSource;
             _layers.AddRange(loaded.Settings.Layers);
+            _layerSources.AddRange(loaded.Settings.LayerSources);
             UpdateCenterFields();
             UpdateZoomLabel();
             if (!string.IsNullOrWhiteSpace(loaded.Settings.OfflineMbTilesPath))
@@ -74,6 +76,16 @@ public partial class MainWindow : Window
         }
 
         EnsureBaseLayer();
+        // Migrate pre-layer-source settings into the new per-layer source model.
+        if (_layerSources.Count == 0)
+        {
+            if (_source is not null)
+                _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+                    onlineTileSource: _source));
+            else if (_offlineMbTilesPath is not null)
+                _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+                    offlineMbTilesPath: _offlineMbTilesPath));
+        }
         RefreshLayerPanel();
         await RenderVisibleTilesAsync();
     }
@@ -109,6 +121,9 @@ public partial class MainWindow : Window
         _source = candidate;
         _offlineMbTilesPath = null;
         EnsureBaseLayer(candidate.Name, candidate.Attribution);
+        _layerSources.RemoveAll(item => item.Layer.Id == "base-raster");
+        _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+            onlineTileSource: candidate));
         RefreshLayerPanel();
         _zoom = GetZoomRange().Clamp(_zoom);
         UpdateZoomLabel();
@@ -147,6 +162,9 @@ public partial class MainWindow : Window
             _offlineMbTilesPath = Path.GetFullPath(dialog.FileName);
             _mbTilesReader = candidate;
             EnsureBaseLayer(metadata.Name, metadata.Attribution);
+            _layerSources.RemoveAll(item => item.Layer.Id == "base-raster");
+            _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+                offlineMbTilesPath: _offlineMbTilesPath));
             RefreshLayerPanel();
             _zoom = GetZoomRange().Clamp(_zoom);
             SourceNameBox.Text = metadata.Name;
@@ -431,6 +449,11 @@ public partial class MainWindow : Window
                 TileSource = _source,
                 OfflineMbTilesPath = _offlineMbTilesPath,
                 Layers = _layers.OrderBy(layer => layer.ZIndex).ToArray(),
+                LayerSources = _layerSources
+                    .Select(source => source with
+                    {
+                        Layer = _layers.FirstOrDefault(layer => layer.Id == source.Layer.Id) ?? source.Layer
+                    }).ToArray(),
                 Center = _center,
                 Zoom = _zoom
             });
