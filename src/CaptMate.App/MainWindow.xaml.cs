@@ -54,28 +54,18 @@ public partial class MainWindow : Window
         {
             var cellDialog = new OpenFileDialog
             {
-                Title = "Select encrypted S-63 ENC cell",
+                Title = "Select S-63 encrypted base cell and updates",
                 Filter = "ENC cell files (*.000;*.001;*.002;*.003)|*.000;*.001;*.002;*.003",
-                CheckFileExists = true
+                CheckFileExists = true,
+                Multiselect = true
             };
             if (cellDialog.ShowDialog(this) != true) return;
 
-            var cellPath = cellDialog.FileName;
-            var cellName = Path.GetFileNameWithoutExtension(cellPath);
-            var signatureName = S63SignatureFileName.FromCellFileName(cellPath);
-            var signaturePath = Path.Combine(Path.GetDirectoryName(cellPath)!, signatureName);
-            if (!File.Exists(signaturePath))
-            {
-                var signatureDialog = new OpenFileDialog
-                {
-                    Title = "Select matching S-63 signature file",
-                    Filter = "Signature files (*.*)|*.*",
-                    InitialDirectory = Path.GetDirectoryName(cellPath),
-                    CheckFileExists = true
-                };
-                if (signatureDialog.ShowDialog(this) != true) return;
-                signaturePath = signatureDialog.FileName;
-            }
+            var selectedCells = cellDialog.FileNames
+                .OrderBy(path => Path.GetExtension(path), StringComparer.OrdinalIgnoreCase).ToArray();
+            if (!string.Equals(Path.GetExtension(selectedCells[0]), ".000", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Select the encrypted base .000 cell together with its update files.");
+            var cellName = Path.GetFileNameWithoutExtension(selectedCells[0]);
 
             var permitDialog = new OpenFileDialog
             {
@@ -115,20 +105,50 @@ public partial class MainWindow : Window
                 CheckFileExists = true
             };
             if (certificateDialog.ShowDialog(this) != true) return;
-
             var hardwareId = S63HardwareIdPrompt.Show(this);
             if (hardwareId is null) return;
 
-            using var encryptedCell = File.OpenRead(cellPath);
-            using var signatureFile = File.OpenRead(signaturePath);
             var loader = new S63ChartLoader(
                 new S63CellDecryptor(),
                 new S63SignatureVerifier(File.ReadAllBytes(certificateDialog.FileName)));
-            _chart = loader.Load(encryptedCell, signatureFile, permit, hardwareId,
-                cellName, product.LatestIssueDate);
-            DisplayChart(_chart, Path.GetFileName(cellPath) + " · S-63", 0);
+            _chart = null;
+            for (var index = 0; index < selectedCells.Length; index++)
+            {
+                var cellPath = selectedCells[index];
+                var extension = Path.GetExtension(cellPath);
+                var isUpdate = !string.Equals(extension, ".000", StringComparison.OrdinalIgnoreCase);
+                var issueDate = isUpdate
+                    ? product.LatestUpdateIssueDate ?? throw new InvalidDataException("PRODUCTS.TXT has no issue date for updates.")
+                    : product.BaseIssueDate;
+
+                var signatureName = S63SignatureFileName.FromCellFileName(cellPath);
+                var signaturePath = Path.Combine(Path.GetDirectoryName(cellPath)!, signatureName);
+                if (!File.Exists(signaturePath))
+                {
+                    var signatureDialog = new OpenFileDialog
+                    {
+                        Title = $"Select matching signature for {Path.GetFileName(cellPath)}",
+                        Filter = "Signature files (*.*)|*.*",
+                        InitialDirectory = Path.GetDirectoryName(cellPath),
+                        CheckFileExists = true
+                    };
+                    if (signatureDialog.ShowDialog(this) != true) return;
+                    signaturePath = signatureDialog.FileName;
+                }
+
+                using var encryptedCell = File.OpenRead(cellPath);
+                using var signatureFile = File.OpenRead(signaturePath);
+                var loadedCell = loader.Load(encryptedCell, signatureFile, permit, hardwareId,
+                    cellName, issueDate, _chart?.DisplayParameters, isUpdate);
+                if (_chart is null)
+                    _chart = loadedCell;
+                else
+                    new EncUpdateApplier().Apply(_chart, loadedCell);
+            }
+
+            DisplayChart(_chart!, Path.GetFileName(selectedCells[0]) + " · S-63", selectedCells.Length - 1);
             if (DateOnly.FromDateTime(DateTime.Today) > DateOnly.ParseExact(permit.ExpiryDate, "yyyyMMdd"))
-                MessageBox.Show(this, "The S-63 subscription permit has expired. The loaded cell issue date is within the permit period; check current subscription status before use.",
+                MessageBox.Show(this, "The S-63 subscription permit has expired. The loaded ENC issue date is within the permit period; check current subscription status before use.",
                     "S-63 permit warning", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex)
