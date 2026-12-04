@@ -6,6 +6,8 @@ namespace CaptMate.Core.Enc;
 
 public sealed record S57UpdateSet(
     S57DataDescriptiveRecord DataDescriptiveRecord,
+    S57DataSetIdentification DataSetIdentification,
+    S57DataSetStructureInformation DataSetStructureInformation,
     IReadOnlyList<S57FeatureUpdate> FeatureUpdates,
     IReadOnlyList<S57VectorUpdate> VectorUpdates,
     int DataRecordCount);
@@ -45,6 +47,25 @@ public static class S57UpdateSetReader
         var first = reader.ReadNext() ??
             throw new Iso8211Exception("S-57 update set is empty; a DDR is required.");
         var ddr = S57DataDescriptiveRecordReader.Read(first);
+        var generalRecord = reader.ReadNext() ??
+            throw new Iso8211Exception("S-57 update set is missing its dataset-general-information record.");
+        var generalData = S57DataRecordReader.Read(generalRecord, ddr);
+        var generalIdentity = ReadRecordIdentity(generalData.RecordIdentifier, identityEncoding);
+        if (generalIdentity.Name != 10)
+            throw new Iso8211Exception("The first S-57 update data record must be the dataset-general-information record (RCNM 10).");
+        var dsidField = generalData.FindFields("DSID").SingleOrDefault() ??
+            throw new Iso8211Exception("S-57 update dataset-general-information record is missing DSID.");
+        var dssiField = generalData.FindFields("DSSI").SingleOrDefault() ??
+            throw new Iso8211Exception("S-57 update dataset-general-information record is missing DSSI.");
+        if (generalData.FindFields("DSID").Count != 1 || generalData.FindFields("DSSI").Count != 1)
+            throw new Iso8211Exception("S-57 update dataset-general-information record must contain exactly one DSID and one DSSI.");
+        var dataSetIdentification = S57DataSetMetadataReader.ReadIdentification(dsidField);
+        var dataSetStructure = S57DataSetMetadataReader.ReadStructure(dssiField);
+        if (dataSetIdentification.RecordId != generalIdentity.Id ||
+            dataSetIdentification.ExchangePurpose != S57ExchangePurpose.Revision ||
+            dataSetIdentification.ApplicationProfile != 2)
+            throw new Iso8211Exception("S-57 update metadata must identify a revision using the ER application profile.");
+
         var featureUpdates = new List<S57FeatureUpdate>();
         var vectorUpdates = new List<S57VectorUpdate>();
         var identities = new HashSet<(int Name, long Id)>();
@@ -75,7 +96,8 @@ public static class S57UpdateSetReader
             }
         }
 
-        return new S57UpdateSet(ddr, featureUpdates, vectorUpdates, count);
+        return new S57UpdateSet(ddr, dataSetIdentification, dataSetStructure,
+            featureUpdates, vectorUpdates, count);
     }
 
     public static S57ExchangeSet Apply(
@@ -90,8 +112,32 @@ public static class S57UpdateSetReader
         ArgumentNullException.ThrowIfNull(baseCell);
         var updateSet = Read(updateStream, identityEncoding, pointerEncoding,
             attributeEncoding, lexicalLevel, leaveOpen);
-        return S57UpdateTransaction.Apply(baseCell,
+        ValidateUpdateSequence(baseCell.DataSetIdentification, updateSet.DataSetIdentification);
+        var updated = S57UpdateTransaction.Apply(baseCell,
             updateSet.FeatureUpdates, updateSet.VectorUpdates);
+        return updated with { DataSetIdentification = updateSet.DataSetIdentification };
+    }
+
+
+    private static void ValidateUpdateSequence(
+        S57DataSetIdentification baseDataSet, S57DataSetIdentification updateDataSet)
+    {
+        if (!string.Equals(baseDataSet.DataSetName, updateDataSet.DataSetName, StringComparison.OrdinalIgnoreCase))
+            throw new Iso8211Exception("S-57 update DSNM does not match the base-cell dataset name.");
+        if (!string.Equals(baseDataSet.EditionNumber, updateDataSet.EditionNumber, StringComparison.Ordinal))
+            throw new Iso8211Exception("S-57 update EDTN does not match the base-cell edition.");
+        if (baseDataSet.IntendedUsage != updateDataSet.IntendedUsage ||
+            baseDataSet.ProductSpecification != updateDataSet.ProductSpecification ||
+            !string.Equals(baseDataSet.ProductSpecificationEdition, updateDataSet.ProductSpecificationEdition, StringComparison.Ordinal))
+            throw new Iso8211Exception("S-57 update metadata does not match the base-cell product profile.");
+        if (updateDataSet.UpdateNumber != checked(baseDataSet.UpdateNumber + 1))
+            throw new Iso8211Exception($"S-57 update UPDN must be exactly {baseDataSet.UpdateNumber + 1} after base/update number {baseDataSet.UpdateNumber}.");
+        if (updateDataSet.IssueDate < baseDataSet.IssueDate)
+            throw new Iso8211Exception("S-57 update ISDT must not precede the base-cell issue date.");
+        if (baseDataSet.UpdateApplicationDate is DateOnly previousApplicationDate &&
+            updateDataSet.UpdateApplicationDate is DateOnly nextApplicationDate &&
+            nextApplicationDate < previousApplicationDate)
+            throw new Iso8211Exception("S-57 update UADT must not precede the previous update application date.");
     }
 
     private static (int Name, long Id) ReadRecordIdentity(
