@@ -101,6 +101,12 @@
                         <Button Content="Update selected layer · online source" Click="UpdateSelectedOnlineLayer_Click" Padding="8"/>
                         <Button Content="Update selected layer · offline MBTiles…" Click="UpdateSelectedOfflineLayer_Click" Padding="8" Margin="0,6,0,8"/>
                         <StackPanel x:Name="LayerPanel"/>
+                        <TextBlock Text="ROUTES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Imported GPX routes are planning overlays only; they are not checked for navigational safety." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <Button Content="Import GPX routes…" Click="ImportGpxRoutes_Click" Padding="8"/>
+                        <ListBox x:Name="RouteListBox" DisplayMemberPath="Name" SelectionChanged="RouteListBox_SelectionChanged" MinHeight="72" MaxHeight="150" Margin="0,8,0,6"/>
+                        <TextBlock x:Name="RouteSummaryText" Text="No route selected." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <Button Content="Export selected route…" Click="ExportSelectedRoute_Click" Padding="8"/>
                         <TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="LatitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>
