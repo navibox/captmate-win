@@ -20,12 +20,15 @@ public sealed record S63ValidationResult(bool IsValid, IReadOnlyList<string> Err
 /// <summary>Validates S-63 cell permit identity, key formats and issue-date licensing rules.</summary>
 public static class S63CellValidator
 {
-    public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, DateOnly cellIssueDate)
+    public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, DateOnly cellIssueDate, string? expectedDataServerId = null)
     {
         ArgumentNullException.ThrowIfNull(permit);
         var errors = new List<string>();
         if (!string.Equals(permit.CellName, expectedCellName, StringComparison.OrdinalIgnoreCase))
             errors.Add("Permit cell name does not match the requested ENC cell.");
+        if (!string.IsNullOrWhiteSpace(permit.DataServerId) &&
+            !string.Equals(permit.DataServerId, expectedDataServerId, StringComparison.OrdinalIgnoreCase))
+            errors.Add("Permit Data Server ID does not match SERIAL.ENC.");
         if (permit.ServiceLevelIndicator is not (0 or 1))
             errors.Add("Permit service level indicator must be 0 or 1.");
         foreach (var field in new[] { permit.EncryptedCellKey1, permit.EncryptedCellKey2, permit.EncryptedChecksum })

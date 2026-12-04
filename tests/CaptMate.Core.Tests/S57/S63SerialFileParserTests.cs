@@ -8,7 +8,7 @@ public sealed class S63SerialFileParserTests
     [Fact]
     public void Parse_ReadsFixedWidthSerialRecord()
     {
-        var data = Encoding.ASCII.GetBytes("PRWK15-99 19990414BASE      02.00B02X03");
+        var data = Encoding.ASCII.GetBytes("PR" + "WK15-99   " + "19990414" + "BASE      " + "02.00" + "B02X03");
         var record = new byte[data.Length + 3];
         data.CopyTo(record, 0);
         record[^3] = 0x0B; record[^2] = 0x0D; record[^1] = 0x0A;

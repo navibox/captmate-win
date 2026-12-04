@@ -50,11 +50,12 @@ public sealed class S63ChartLoader(IS63CellDecryptor decryptor, IS63SignatureVer
 
     public ChartDataset Load(Stream encryptedCell, Stream signatureFile, S63Permit permit,
         string hardwareId, string expectedCellName, DateOnly cellIssueDate,
-        ChartDisplayParameters? inheritedParameters = null, bool isUpdate = false)
+        ChartDisplayParameters? inheritedParameters = null, bool isUpdate = false,
+        string? expectedDataServerId = null)
     {
         ArgumentNullException.ThrowIfNull(encryptedCell);
         ArgumentNullException.ThrowIfNull(signatureFile);
-        var validation = S63CellValidator.ValidatePermit(permit, expectedCellName, cellIssueDate);
+        var validation = S63CellValidator.ValidatePermit(permit, expectedCellName, cellIssueDate, expectedDataServerId);
         if (!validation.IsValid)
             throw new InvalidDataException(string.Join(Environment.NewLine, validation.Errors));
 

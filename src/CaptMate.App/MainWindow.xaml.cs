@@ -98,6 +98,17 @@ public partial class MainWindow : Window
             if (!product.IsEncrypted)
                 throw new InvalidDataException($"PRODUCTS.TXT marks {cellName} as unencrypted.");
 
+            var serialDialog = new OpenFileDialog
+            {
+                Title = "Select SERIAL.ENC for Data Server validation",
+                Filter = "S-63 serial file (SERIAL.ENC)|SERIAL.ENC|All files (*.*)|*.*",
+                CheckFileExists = true
+            };
+            if (serialDialog.ShowDialog(this) != true) return;
+            S63SerialInfo serial;
+            using (var serialStream = File.OpenRead(serialDialog.FileName))
+                serial = S63SerialFileParser.Parse(serialStream);
+
             var certificateDialog = new OpenFileDialog
             {
                 Title = "Select independently installed IHO.CRT",
@@ -138,7 +149,7 @@ public partial class MainWindow : Window
                 using var encryptedCell = File.OpenRead(cellPath);
                 using var signatureFile = File.OpenRead(signaturePath);
                 var loadedCell = loader.Load(encryptedCell, signatureFile, permit, hardwareId,
-                    cellName, issueDate, _chart?.DisplayParameters, isUpdate);
+                    cellName, issueDate, _chart?.DisplayParameters, isUpdate, serial.DataServerId);
                 if (_chart is null)
                     _chart = loadedCell;
                 else
