@@ -48,5 +48,7 @@ public sealed class FeatureRecordDecoderTests
         var dspm = ChartDisplayParameters.DecodeDspm(data);
         Assert.Equal(10000000, dspm.CoordinateMultiplier);
         Assert.Equal(10, dspm.SoundingMultiplier);
+        BinaryPrimitives.WriteInt32BigEndian(data.AsSpan(16, 4), -1);
+        Assert.Throws<InvalidDataException>(() => ChartDisplayParameters.DecodeDspm(data));
     }
 }

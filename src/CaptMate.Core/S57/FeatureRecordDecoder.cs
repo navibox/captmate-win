@@ -45,7 +45,7 @@ public sealed record ChartDisplayParameters(int CoordinateMultiplier, int Soundi
             throw new InvalidDataException("DSPM field is truncated.");
         var coordinate = BinaryPrimitives.ReadInt32BigEndian(data.Slice(16, 4));
         var sounding = BinaryPrimitives.ReadInt32BigEndian(data.Slice(20, 4));
-        if (coordinate == 0 || sounding == 0)
+        if (coordinate <= 0 || sounding <= 0)
             throw new InvalidDataException("DSPM coordinate multipliers cannot be zero.");
         return new ChartDisplayParameters(coordinate, sounding);
     }

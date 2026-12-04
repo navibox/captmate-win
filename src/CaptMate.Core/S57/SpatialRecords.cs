@@ -33,7 +33,7 @@ public static class SpatialCoordinateDecoder
     public static IReadOnlyList<GeoCoordinate> Decode2D(
         ReadOnlySpan<byte> data, int coordinateMultiplier)
     {
-        if (coordinateMultiplier == 0)
+        if (coordinateMultiplier <= 0)
             throw new ArgumentOutOfRangeException(nameof(coordinateMultiplier));
         if (data.Length % 8 != 0)
             throw new InvalidDataException("SG2D data length must be a multiple of eight bytes.");
@@ -51,7 +51,7 @@ public static class SpatialCoordinateDecoder
     public static IReadOnlyList<GeoCoordinate> Decode3D(
         ReadOnlySpan<byte> data, int coordinateMultiplier, int soundingMultiplier)
     {
-        if (coordinateMultiplier == 0 || soundingMultiplier == 0)
+        if (coordinateMultiplier <= 0 || soundingMultiplier <= 0)
             throw new ArgumentOutOfRangeException(nameof(coordinateMultiplier));
         if (data.Length % 12 != 0)
             throw new InvalidDataException("SG3D data length must be a multiple of twelve bytes.");
