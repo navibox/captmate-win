@@ -1,4 +1,5 @@
 using CaptMate.Core.Geo;
+using CaptMate.Core.Diagnostics;
 using CaptMate.Core.Models;
 using CaptMate.Core.Parsing;
 using CaptMate.Core.Networking;
@@ -142,6 +143,7 @@ var tests = new (string Name, Action Run)[]
     ("AIS payload decoding", TestAisPayloadDecoding),
     ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
     ("AIS target aggregation and expiry", TestAisTargetStore),
+    ("NMEA per-source diagnostics", TestNmeaDiagnostics),
     ("NMEA TCP stream line framing", () =>
     {
         var framer = new NmeaLineFramer();
@@ -205,6 +207,51 @@ foreach (var test in tests)
 
 Console.WriteLine($"\n{tests.Length - failures}/{tests.Length} checks passed.");
 return failures == 0 ? 0 : 1;
+
+
+static void TestNmeaDiagnostics()
+{
+    var diagnostics = new NmeaDiagnostics();
+    var start = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+    const string payload = "GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W";
+    var checksum = Nmea0183Parser.ComputeChecksum(payload).ToString("X2");
+    var validLine = "$" + payload + "*" + checksum;
+    var invalidLine = validLine[..^2] + "00";
+
+    var valid = diagnostics.Observe(new NmeaReceivedLine(validLine, "gps-a", start, "192.168.1.10:10110"));
+    Assert(valid.Parsed && valid.ChecksumStatus == NmeaChecksumStatus.Valid &&
+        valid.Formatter == "RMC", "Valid NMEA lines should be classified and counted.");
+
+    var invalid = diagnostics.Observe(new NmeaReceivedLine(invalidLine, "gps-a", start.AddSeconds(1), "192.168.1.10:10110"));
+    Assert(invalid.Parsed && invalid.ChecksumStatus == NmeaChecksumStatus.Invalid,
+        "Checksum failures should remain parsed but be counted separately.");
+
+    var missing = diagnostics.Observe(new NmeaReceivedLine("$GPGGA,one,,three", "gps-a", start.AddSeconds(2), "192.168.1.10:10110"));
+    Assert(missing.Parsed && missing.ChecksumStatus == NmeaChecksumStatus.NotPresent,
+        "Missing checksums should be counted separately.");
+
+    var malformed = diagnostics.Observe(new NmeaReceivedLine("not-nmea", "gps-a", start.AddSeconds(3), "192.168.1.10:10110"));
+    Assert(!malformed.Parsed && malformed.Error is not null,
+        "Malformed lines should return a useful diagnostic without throwing.");
+
+    diagnostics.Observe(new NmeaReceivedLine(validLine, "ais-b", start.AddSeconds(4), "192.168.1.11:10110"));
+    Assert(diagnostics.TryGetSnapshot("gps-a", start.AddSeconds(4), TimeSpan.FromSeconds(10), out var gps),
+        "A source snapshot should be queryable.");
+    Assert(gps!.TotalLines == 4 && gps.ParsedLines == 3 && gps.MalformedLines == 1 &&
+        gps.ValidChecksums == 1 && gps.InvalidChecksums == 1 && gps.MissingChecksums == 1,
+        "Per-source counters should distinguish parse and checksum outcomes.");
+    Assert(gps.FormatterCounts["RMC"] == 2 && gps.FormatterCounts["GGA"] == 1,
+        "Formatter totals should be tracked per source.");
+    Assert(!gps.IsStale && diagnostics.GetSnapshot(start.AddMinutes(1), TimeSpan.FromSeconds(10))
+        .Single(item => item.SourceId == "gps-a").IsStale,
+        "Source freshness should be calculated from its last received line.");
+
+    Parallel.For(0, 100, i =>
+        diagnostics.Observe(new NmeaReceivedLine(validLine, "parallel", start.AddSeconds(5 + i), "loopback")));
+    Assert(diagnostics.TryGetSnapshot("parallel", start.AddMinutes(1), TimeSpan.FromMinutes(2), out var parallel) &&
+        parallel!.TotalLines == 100 && parallel.ValidChecksums == 100,
+        "Concurrent observations must not lose diagnostic counts.");
+}
 
 static void TestAisPayloadDecoding()
 {
