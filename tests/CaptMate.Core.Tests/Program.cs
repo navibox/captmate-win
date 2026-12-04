@@ -32,6 +32,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
     ("S-57 planar circular arc interpolation", TestS57PlanarArcInterpolator),
+    ("S-57 ellipsoidal circular arc interpolation", TestS57EllipsoidalArcInterpolator),
     ("S-57 update control field decoding", TestS57UpdateControlReader),
     ("S-57 DSPM coordinate multiplier decoding", TestS57DataSetParameters),
     ("S-57 point, line and polygon topology reconstruction", TestS57GeometryBuilder),
@@ -2514,6 +2515,52 @@ static void TestS57PlanarArcInterpolator()
         S57PlanarArcInterpolator.Interpolate(
             definition with { Resolution = 0 },
             50_000, 1, 1));
+}
+
+static void TestS57EllipsoidalArcInterpolator()
+{
+    var definition = new S57ArcCurveDefinition(
+        S57ArcCurveType.ArcThreePointCentre,
+        S57ConstructionSurface.Ellipsoidal,
+        1,
+        1m,
+        1,
+        [
+            new S57Arc(
+                new S57Coordinate2D(0, 100_000),
+                new S57Coordinate2D(0, 0),
+                new S57Coordinate2D(0, -100_000))
+        ],
+        Array.Empty<S57EllipticalArc>(),
+        Array.Empty<S57Coordinate2D>());
+    var paths = S57EllipsoidalArcInterpolator.Interpolate(
+        definition, compilationScale: 10_000,
+        coordinateMultiplier: 1_000_000, S57ReferenceEllipsoid.Wgs84);
+    var points = paths.Single();
+    Assert(points.Count > 3000 && points.Count < 4000 &&
+        points[0] == new S57GeographicCoordinate(0, 0.1) &&
+        points[^1] == new S57GeographicCoordinate(0, -0.1),
+        "Ellipsoidal arc interpolation should preserve endpoints and use chart-scale resolution.");
+    Assert(points[points.Count / 2].LatitudeDegrees < 0,
+        "Ellipsoidal circular arcs must progress clockwise from east through the southern hemisphere.");
+
+    AssertThrows<Iso8211Exception>(() =>
+        S57EllipsoidalArcInterpolator.Interpolate(
+            definition with
+            {
+                Arcs =
+                [
+                    definition.Arcs[0] with
+                    {
+                        End = new S57Coordinate2D(0, -110_000)
+                    }
+                ]
+            },
+            10_000, 1_000_000, S57ReferenceEllipsoid.Wgs84));
+    AssertThrows<NotSupportedException>(() =>
+        S57EllipsoidalArcInterpolator.Interpolate(
+            definition with { Type = S57ArcCurveType.UniformBSpline },
+            10_000, 1_000_000, S57ReferenceEllipsoid.Wgs84));
 }
 
 static void TestS57UpdateControlReader()
