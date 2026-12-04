@@ -1179,6 +1179,13 @@ static void TestS57AttributeCatalogue()
     var invalid = S57FeatureAttributeInterpreter.Interpret(invalidDomain, catalogue);
     Assert(invalid.Diagnostics.Count(item => item.Status == S57AttributeInterpretationStatus.InvalidValue) == 2,
         "Out-of-domain enumerations and malformed numeric values should be rejected.");
+    var unknownObjectClass = S57FeatureAttributeInterpreter.Interpret(
+        feature with { FeatureRecordIdentifier = feature.FeatureRecordIdentifier with { ObjectClassCode = 999 } },
+        catalogue);
+    Assert(unknownObjectClass.Diagnostics.Any(item =>
+        item.Status == S57AttributeInterpretationStatus.UnknownObjectClass),
+        "Unknown object-class codes must not be reported as valid merely because no catalogue attributes were supplied.");
+
     AssertThrows<ArgumentException>(() => new S57AttributeCatalogue(
         [new S57ObjectClassDefinition(1, "BAD", [new S57ObjectClassAttributeReference(S57AttributeSet.Feature, 9)])],
         Array.Empty<S57AttributeDefinition>()));
