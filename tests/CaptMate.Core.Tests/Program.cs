@@ -758,6 +758,28 @@ static async Task TestChartSettingsStoreAsync()
             loaded.Settings.TileSource.Attribution == expectedSource.Attribution,
             "Tile source configuration and attribution should round-trip.");
 
+        var offlinePath = Path.Combine(directory, "offline-chart.mbtiles");
+        await missingStore.SaveAsync(new ChartUserSettings
+        {
+            OfflineMbTilesPath = offlinePath,
+            Center = expected.Center,
+            Zoom = 7
+        });
+        var offlineLoaded = await missingStore.LoadAsync();
+        Assert(offlineLoaded.Status == ChartSettingsLoadStatus.Loaded &&
+            offlineLoaded.Settings.OfflineMbTilesPath == offlinePath &&
+            offlineLoaded.Settings.TileSource is null,
+            "Offline MBTiles path should round-trip without requiring the file to exist.");
+
+        await File.WriteAllTextAsync(path, """
+            {"Center":{"latitudeDegrees":12.5,"longitudeDegrees":-45.25},"Zoom":6}
+            """);
+        var legacy = await missingStore.LoadAsync();
+        Assert(legacy.Status == ChartSettingsLoadStatus.Loaded &&
+            legacy.Settings.OfflineMbTilesPath is null && legacy.Settings.TileSource is null &&
+            legacy.Settings.Zoom == 6,
+            "Legacy settings without the offline path property must remain compatible.");
+
         await File.WriteAllTextAsync(path, "{ invalid json");
         var invalid = await missingStore.LoadAsync();
         Assert(invalid.Status == ChartSettingsLoadStatus.Invalid && !string.IsNullOrWhiteSpace(invalid.Error),
@@ -765,6 +787,8 @@ static async Task TestChartSettingsStoreAsync()
 
         await AssertThrowsAsync<ArgumentException>(() => missingStore.SaveAsync(
             expected with { Zoom = WebMercatorProjection.MaximumTileZoom + 1 }));
+        await AssertThrowsAsync<ArgumentException>(() => missingStore.SaveAsync(
+            new ChartUserSettings { TileSource = expectedSource, OfflineMbTilesPath = offlinePath }));
     }
     finally
     {
