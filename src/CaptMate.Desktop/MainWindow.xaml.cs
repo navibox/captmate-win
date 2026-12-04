@@ -33,6 +33,8 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
     private readonly AisTargetStore _aisTargets = new();
     private readonly NmeaDiagnostics _nmeaDiagnostics = new();
+    private NmeaRecordingWriter? _recordingWriter;
+    private bool _replayRunning;
     private RoutePlan? _selectedRoute;
     private readonly Dictionary<string, MbTilesReader> _layerReaders = new(StringComparer.Ordinal);
     private readonly List<MbTilesReader> _retiredReaders = new();
@@ -129,6 +131,11 @@ public partial class MainWindow : Window
         _closing = true;
         _renderCancellation?.Cancel();
         await _nmeaSources.DisposeAsync();
+        if (_recordingWriter is not null)
+        {
+            await _recordingWriter.DisposeAsync();
+            _recordingWriter = null;
+        }
         _tileLoader.Dispose();
         var readers = new HashSet<MbTilesReader>(_layerReaders.Values);
         if (_mbTilesReader is not null) readers.Add(_mbTilesReader);
@@ -312,6 +319,91 @@ public partial class MainWindow : Window
         }
     }
 
+    private void StartRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recordingWriter is not null)
+        {
+            RecordingStatusText.Text = "A recording is already active.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Record incoming NMEA data",
+            Filter = "CaptMate NMEA log (*.jsonl)|*.jsonl|All files (*.*)|*.*",
+            DefaultExt = ".jsonl",
+            AddExtension = true,
+            FileName = $"captmate-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            _recordingWriter = new NmeaRecordingWriter(dialog.FileName);
+            RecordingStatusText.Text = $"Recording to {dialog.FileName}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            RecordingStatusText.Text = $"Could not start recording: {exception.Message}";
+        }
+    }
+
+    private async void StopRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recordingWriter is null)
+        {
+            RecordingStatusText.Text = "No recording is active.";
+            return;
+        }
+
+        var writer = _recordingWriter;
+        _recordingWriter = null;
+        try
+        {
+            await writer.DisposeAsync();
+            RecordingStatusText.Text = "Recording saved and closed.";
+        }
+        catch (IOException exception)
+        {
+            RecordingStatusText.Text = $"Recording close failed: {exception.Message}";
+        }
+    }
+
+    private async void ReplayRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_replayRunning)
+        {
+            RecordingStatusText.Text = "A replay is already running.";
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Replay CaptMate NMEA log",
+            Filter = "CaptMate NMEA log (*.jsonl)|*.jsonl|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        _replayRunning = true;
+        try
+        {
+            var player = new NmeaReplayPlayer();
+            var count = await player.PlayAsync(dialog.FileName,
+                line => HandleNmeaLineAsync(line, record: false), speed: 1.0);
+            RecordingStatusText.Text = $"Replay complete · {count} NMEA lines.";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
+        {
+            RecordingStatusText.Text = $"Replay failed: {exception.Message}";
+        }
+        finally
+        {
+            _replayRunning = false;
+        }
+    }
+
     private async void AddNmeaProfile_Click(object sender, RoutedEventArgs e)
     {
         var id = NmeaSourceIdBox.Text.Trim();
@@ -393,9 +485,11 @@ public partial class MainWindow : Window
         NmeaStatusText.Text = $"Stopped {profile.Name}.";
     }
 
-    private async ValueTask HandleNmeaLineAsync(NmeaReceivedLine line)
+    private async ValueTask HandleNmeaLineAsync(NmeaReceivedLine line, bool record = true)
     {
         _nmeaDiagnostics.Observe(line);
+        if (record && _recordingWriter is not null)
+            await _recordingWriter.WriteAsync(line);
         if (_navigationProcessors.TryGetValue(line.SourceId, out var navigation))
         {
             if (Nmea0183Parser.TryParse(line.Line, out var sentence, out _, line.SourceId, line.ReceivedAt) &&
