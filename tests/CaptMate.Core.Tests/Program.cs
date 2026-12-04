@@ -2417,6 +2417,38 @@ static void TestS57GeometryBuilder()
         pointFeature, pointStore,
         new S57CoordinateMultipliers(1_000_000, 10, S57CoordinateUnits.Projected)));
     AssertThrows<Iso8211Exception>(() => _ = new S57VectorRecordStore([node1, node1]));
+
+    var ellipsoidalCurve = new S57ArcCurveDefinition(
+        S57ArcCurveType.ArcThreePointCentre, S57ConstructionSurface.Ellipsoidal,
+        1, 1m, 1,
+        [new S57Arc(new S57Coordinate2D(0, 100_000),
+            new S57Coordinate2D(0, 0), new S57Coordinate2D(0, -100_000))],
+        Array.Empty<S57EllipticalArc>(), Array.Empty<S57Coordinate2D>());
+    var curvedEdge = new S57VectorRecord(
+        new S57VectorRecordIdentifier(130, 99, 1, S57RecordUpdateInstruction.Insert),
+        Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(),
+        Array.Empty<S57Coordinate3D>())
+    {
+        ArcCurves = [ellipsoidalCurve]
+    };
+    var curvedFeature = Feature(S57FeaturePrimitive.Line,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 99),
+            S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null)
+    ]);
+    var curveParameters = new S57DataSetParameters(
+        1, 0, 0, 0, 10_000, 0, 0, 0,
+        S57CoordinateUnits.Geographic, 1_000_000, 10);
+    var curvedGeometry = S57FeatureGeometryBuilder.Build(
+        curvedFeature, new S57VectorRecordStore([curvedEdge]),
+        curveParameters, S57ReferenceEllipsoid.Wgs84);
+    Assert(curvedGeometry.Kind == S57FeatureGeometryKind.LineString &&
+        curvedGeometry.Coordinates.Count > 3000 &&
+        curvedGeometry.Coordinates[0].LongitudeDegrees == 0.1 &&
+        curvedGeometry.Coordinates[^1].LongitudeDegrees == -0.1,
+        "Explicit WGS 84 DSPM parameters should integrate ellipsoidal ARCC curves into feature geometry.");
+    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+        curvedFeature, new S57VectorRecordStore([curvedEdge]), multipliers));
 }
 
 static void TestS57PlanarArcInterpolator()
