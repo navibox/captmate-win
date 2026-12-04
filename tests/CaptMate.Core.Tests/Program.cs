@@ -74,9 +74,9 @@ var tests = new (string Name, Action Run)[]
     ("NMEA TCP stream line framing", () =>
     {
         var framer = new NmeaLineFramer();
-        var first = System.Text.Encoding.ASCII.GetBytes("$GPRMC,one*00\\r");
-        var second = System.Text.Encoding.ASCII.GetBytes("\\n$GPGGA,two*00\\r\\n$GP");
-        var third = System.Text.Encoding.ASCII.GetBytes("VTG,three*00\\n");
+        var first = System.Text.Encoding.ASCII.GetBytes("$GPRMC,one*00\r");
+        var second = System.Text.Encoding.ASCII.GetBytes("\n$GPGGA,two*00\r\n$GP");
+        var third = System.Text.Encoding.ASCII.GetBytes("VTG,three*00\n");
 
         Assert(framer.Feed(first).Count == 0, "A partial CRLF line must remain buffered.");
         var lines = framer.Feed(second);
