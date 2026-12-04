@@ -383,8 +383,11 @@ public partial class MainWindow : Window
         var state = _navigationProcessors.Values
             .Select(item => item.Snapshot)
             .FirstOrDefault(item => item.HasUsablePosition &&
+                item.LatitudeDegrees?.IsUsable == true && item.LongitudeDegrees?.IsUsable == true &&
                 item.CourseOverGroundDegrees?.IsUsable == true &&
                 item.SpeedOverGroundKnots?.IsUsable == true &&
+                predictionNow - item.LatitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
+                predictionNow - item.LongitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
                 predictionNow - item.CourseOverGroundDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
                 predictionNow - item.SpeedOverGroundKnots.ReceivedAt <= TimeSpan.FromSeconds(15));
         if (state is null || !state.HasUsablePosition)
@@ -453,8 +456,11 @@ public partial class MainWindow : Window
         var ownShip = _navigationProcessors.Values
             .Select(item => item.Snapshot)
             .FirstOrDefault(item => item.HasUsablePosition &&
+                item.LatitudeDegrees?.IsUsable == true && item.LongitudeDegrees?.IsUsable == true &&
                 item.CourseOverGroundDegrees?.IsUsable == true &&
                 item.SpeedOverGroundKnots?.IsUsable == true &&
+                now - item.LatitudeDegrees.ReceivedAt <= TimeSpan.FromMinutes(2) &&
+                now - item.LongitudeDegrees.ReceivedAt <= TimeSpan.FromMinutes(2) &&
                 now - item.CourseOverGroundDegrees.ReceivedAt <= TimeSpan.FromMinutes(2) &&
                 now - item.SpeedOverGroundKnots.ReceivedAt <= TimeSpan.FromMinutes(2));
 
@@ -850,9 +856,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        var now = DateTimeOffset.UtcNow;
         var state = _navigationProcessors.Values
             .Select(item => item.Snapshot)
-            .FirstOrDefault(item => item.HasUsablePosition);
+            .FirstOrDefault(item => item.HasUsablePosition &&
+                item.LatitudeDegrees?.IsUsable == true && item.LongitudeDegrees?.IsUsable == true &&
+                now - item.LatitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
+                now - item.LongitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15));
         if (state is null || !state.HasUsablePosition)
         {
             RouteProgressText.Text = "Route monitoring unavailable · own-ship position missing.";
