@@ -94,6 +94,12 @@
                         <TextBlock Text="Offline MBTiles files are opened read-only. Their metadata and attribution are shown; missing tiles remain blank." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <TextBlock Text="CHART LAYERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
                         <TextBlock Text="Toggle visibility, adjust raster opacity, and change draw order. Vector/ENC rendering is not enabled yet." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Selected layer" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,4"/>
+                        <ComboBox x:Name="LayerSourceTargetBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="LayerSourceTarget_SelectionChanged" Padding="6" Margin="0,0,0,8"/>
+                        <TextBlock Text="Layer display name" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="LayerNameBox" Padding="7" Margin="0,0,0,8"/>
+                        <Button Content="Update selected layer · online source" Click="UpdateSelectedOnlineLayer_Click" Padding="8"/>
+                        <Button Content="Update selected layer · offline MBTiles…" Click="UpdateSelectedOfflineLayer_Click" Padding="8" Margin="0,6,0,8"/>
                         <StackPanel x:Name="LayerPanel"/>
                         <TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
