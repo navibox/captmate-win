@@ -33,7 +33,10 @@ public static class S57FormatControlDecoder
         {
             if (offset + format.Width > field.Data.Length)
                 throw new Iso8211Exception($"S-57 field '{field.Tag}' is shorter than its declared format controls.");
-            var raw = Encoding.ASCII.GetString(field.Data, offset, format.Width);
+            var bytes = field.Data.AsSpan(offset, format.Width);
+            if (bytes.Any(value => value < 0x20 || value > 0x7E))
+                throw new Iso8211Exception($"S-57 field '{field.Tag}' contains non-printable or non-ASCII data.");
+            var raw = Encoding.ASCII.GetString(bytes);
             offset += format.Width;
             if (raw.Any(character => character > 0x7F || character < 0x20))
                 throw new Iso8211Exception($"S-57 field '{field.Tag}' contains non-printable or non-ASCII data.");
@@ -104,6 +107,7 @@ public static class S57FormatControlDecoder
                     ParseSequence(')');
                     var group = _items.Skip(start).ToArray();
                     if (group.Length == 0) throw Error("Repeated format group cannot be empty");
+                    _items.RemoveRange(start, _items.Count - start);
                     AddRepeated(group, repeat ?? 1);
                 }
                 else
