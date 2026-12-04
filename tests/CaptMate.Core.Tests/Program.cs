@@ -23,6 +23,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("S-57 attribute update and delete markers", TestS57AttributeUpdateReader),
+    ("S-57 transactional feature update application", TestS57FeatureUpdateTransaction),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
@@ -1143,6 +1144,97 @@ static void TestS57AttributeUpdateReader()
     AssertThrows<Iso8211Exception>(() => S57AttributeUpdateReader.Read(
         new Iso8211Field("ATTF", new byte[] { 5, 0, 0x7F }),
         S57AttributeSet.Feature, S57AttributeEncoding.Binary, S57LexicalLevel.Level0));
+}
+
+static void TestS57FeatureUpdateTransaction()
+{
+    var recordIdentity = new S57RecordIdentity("FE", 1234);
+    var featureIdentity = new S57FeatureObjectIdentifier("US", 987654, 12);
+    var frid = new S57FeatureRecordIdentifier(
+        "FE", 1234, S57FeaturePrimitive.Line, 1, 42, 1,
+        S57RecordUpdateInstruction.Insert);
+    var original = new S57FeatureObject(
+        recordIdentity, frid, featureIdentity,
+        [
+            new S57FeatureAttribute(S57AttributeSet.Feature, 10, "OLD"),
+            new S57FeatureAttribute(S57AttributeSet.Feature, 11, "REMOVE")
+        ],
+        [new S57FeatureAttribute(S57AttributeSet.National, 20, "LOCAL")],
+        [
+            new S57FeatureSpatialPointer(
+                new S57SpatialRecordReference(130, 1),
+                S57PointerOrientation.Forward, S57PointerUsage.Exterior,
+                S57PointerMasking.Show)
+        ]);
+
+    var updateFrid = frid with
+    {
+        RecordVersion = 2,
+        UpdateInstruction = S57RecordUpdateInstruction.Modify
+    };
+    var replacementPointer = new S57FeatureSpatialPointer(
+        new S57SpatialRecordReference(130, 2),
+        S57PointerOrientation.Reverse, S57PointerUsage.Interior,
+        S57PointerMasking.Mask);
+    var update = new S57FeatureUpdate(
+        recordIdentity, updateFrid, null,
+        [
+            new S57AttributeUpdate(
+                new S57FeatureAttribute(S57AttributeSet.Feature, 10, "NEW"), false),
+            new S57AttributeUpdate(
+                new S57FeatureAttribute(S57AttributeSet.Feature, 11, null), true),
+            new S57AttributeUpdate(
+                new S57FeatureAttribute(S57AttributeSet.National, 21, "ADDED"), false)
+        ],
+        new S57IndexedUpdateControl(S57RecordUpdateInstruction.Insert, 1, 1),
+        [replacementPointer]);
+
+    var updated = S57FeatureUpdateTransaction.Apply([original], [update]).Single();
+    Assert(updated.FeatureRecordIdentifier.RecordVersion == 2 &&
+        updated.FeatureRecordIdentifier.UpdateInstruction == S57RecordUpdateInstruction.Insert,
+        "Applying an S-57 feature modify must advance RVER and normalize the stored RUIN to insert.");
+    Assert(updated.Attributes.Single(item => item.Code == 10).Value == "NEW" &&
+        updated.Attributes.All(item => item.Code != 11) &&
+        updated.NationalAttributes.Any(item => item.Code == 21 && item.Value == "ADDED"),
+        "S-57 feature updates must replace, delete and insert ATTF/NATF attributes.");
+    Assert(updated.SpatialPointers.Count == 2 &&
+        updated.SpatialPointers[0] == replacementPointer,
+        "S-57 FSPC insert must insert replacement pointers at its one-based index.");
+
+    Assert(original.FeatureRecordIdentifier.RecordVersion == 1 &&
+        original.Attributes.Any(item => item.Code == 11),
+        "S-57 update transactions must leave the input base-cell objects unchanged.");
+
+    var delete = new S57FeatureUpdate(
+        recordIdentity,
+        updateFrid with
+        {
+            RecordVersion = 3,
+            UpdateInstruction = S57RecordUpdateInstruction.Delete
+        },
+        null, Array.Empty<S57AttributeUpdate>(), null,
+        Array.Empty<S57FeatureSpatialPointer>());
+    Assert(S57FeatureUpdateTransaction.Apply(updated.AsEnumerable(), [delete]).Count == 0,
+        "A correctly versioned S-57 feature delete must remove the target record.");
+
+    AssertThrows<Iso8211Exception>(() =>
+        S57FeatureUpdateTransaction.Apply([original],
+        [update with { FeatureRecordIdentifier = updateFrid with { RecordVersion = 3 } }]));
+    AssertThrows<Iso8211Exception>(() =>
+        S57FeatureUpdateTransaction.Apply([original],
+        [update with
+        {
+            SpatialPointerControl = new S57IndexedUpdateControl(
+                S57RecordUpdateInstruction.Delete, 2, 1),
+            SpatialPointerUpdates = Array.Empty<S57FeatureSpatialPointer>()
+        }]));
+    AssertThrows<Iso8211Exception>(() =>
+        S57FeatureUpdateTransaction.Apply([original],
+        [update with
+        {
+            InsertedFeature = original,
+            FeatureRecordIdentifier = frid with { RecordVersion = 1 }
+        }]));
 }
 
 static void TestS57AttributeCatalogue()
