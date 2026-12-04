@@ -90,7 +90,7 @@ public static class NmeaTcpReconnectClient
                         attempt,
                         exception.Message)).ConfigureAwait(false);
                 }
-                catch (IOException exception) when (exception is not InvalidDataException)
+                catch (IOException exception)
                 {
                     await onStatus(new NmeaConnectionStatus(
                         NmeaConnectionState.Reconnecting,
