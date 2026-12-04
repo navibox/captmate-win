@@ -1799,7 +1799,9 @@ static void TestS57UpdateSetReader()
     var updated = S57UpdateSetReader.Apply(
         new MemoryStream(updateBytes), baseCell);
     Assert(updated.Features.Count == 0 && updated.SpatialRecords.Count == 2 &&
-        updated.DataRecordCount == 3 && updated.DataSetIdentification.UpdateNumber == 1,
+        updated.DataRecordCount == 3 && updated.DataSetIdentification.UpdateNumber == 1 &&
+        updated.DataSetIdentification.ExchangePurpose == S57ExchangePurpose.NewDataset &&
+        updated.DataSetIdentification.ApplicationProfile == 1,
         "S-57 update-set application should apply feature and vector deletes as one cell transaction.");
 
     AssertThrows<Iso8211Exception>(() =>
