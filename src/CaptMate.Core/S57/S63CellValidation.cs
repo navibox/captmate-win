@@ -17,7 +17,7 @@ public sealed record S63ValidationResult(bool IsValid, IReadOnlyList<string> Err
 /// </summary>
 public static class S63CellValidator
 {
-    public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, DateOnly today)
+    public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, DateOnly cellIssueDate)
     {
         ArgumentNullException.ThrowIfNull(permit);
         var errors = new List<string>();
@@ -38,8 +38,8 @@ public static class S63CellValidator
                 System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None, out var expiry))
             errors.Add("Permit expiry date must use yyyyMMdd.");
-        else if (expiry < today)
-            errors.Add("S-63 permit has expired.");
+        else if (expiry < cellIssueDate)
+            errors.Add("S-63 permit expired before the ENC cell issue date.");
         return errors.Count == 0 ? S63ValidationResult.Success() : new(false, errors);
     }
 }
