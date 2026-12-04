@@ -11,7 +11,7 @@ public sealed class EncCellFileSequenceValidatorTests
             "CELL.002", "CELL.000", "CELL.001"
         ]);
 
-        Assert.Equal(["CELL.000", "CELL.001", "CELL.002"], files);
+        Assert.Equal(new[] { "CELL.000", "CELL.001", "CELL.002" }, files);
     }
 
     [Fact]
