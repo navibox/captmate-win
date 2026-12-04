@@ -1926,7 +1926,7 @@ static void TestS57ObjectCatalogueReader()
         bytes.Add(0x1F);
         bytes.AddRange(Encoding.ASCII.GetBytes(type + definition));
         bytes.Add(0x1F);
-        bytes.AddRange(Encoding.ASCII.GetBytes("IHO"));
+        bytes.AddRange(Encoding.ASCII.GetBytes("US"));
         return bytes.ToArray();
     }
     static byte[] DomainIdentifier(int id, int code, string type, string unit = "", string format = "")
@@ -1936,7 +1936,7 @@ static void TestS57ObjectCatalogueReader()
         bytes.Add(0x1F);
         bytes.AddRange(Encoding.ASCII.GetBytes(format));
         bytes.Add(0x1F);
-        bytes.AddRange(Encoding.ASCII.GetBytes("IHO"));
+        bytes.AddRange(Encoding.ASCII.GetBytes("US"));
         return bytes.ToArray();
     }
     static byte[] DomainValue(string kind, string value, string description)
@@ -1947,7 +1947,7 @@ static void TestS57ObjectCatalogueReader()
         bytes.AddRange(Encoding.ASCII.GetBytes(description));
         bytes.Add(0x1F);
         bytes.Add(0x1F);
-        bytes.AddRange(Encoding.ASCII.GetBytes("IHO"));
+        bytes.AddRange(Encoding.ASCII.GetBytes("US"));
         return bytes.ToArray();
     }
     static byte[] SchemaIdentifier(int id, int objectCode) =>
