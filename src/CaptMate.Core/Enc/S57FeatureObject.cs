@@ -30,6 +30,8 @@ public sealed record S57FeatureObject(
     IReadOnlyList<S57FeatureAttribute> NationalAttributes,
     IReadOnlyList<S57FeatureSpatialPointer> SpatialPointers)
 {
+    public IReadOnlyList<S57FeatureFeaturePointer> FeaturePointers { get; init; } =
+        Array.Empty<S57FeatureFeaturePointer>();
     public S57FeaturePrimitive Primitive => FeatureRecordIdentifier.Primitive;
     public int ObjectClassCode => FeatureRecordIdentifier.ObjectClassCode;
 }
@@ -116,7 +118,7 @@ public static class S57FeatureObjectReader
         var frid = S57FeatureIdentityReader.ReadFrid(decoded);
         var foid = S57FeatureIdentityReader.ReadFoid(decoded);
         var supportedTags = new HashSet<string>(StringComparer.Ordinal)
-            { "0001", "FRID", "FOID", "ATTF", "NATF", "FSPT" };
+            { "0001", "FRID", "FOID", "ATTF", "NATF", "FSPT", "FFPT" };
         foreach (var field in raw.Fields)
             if (!supportedTags.Contains(field.Tag))
                 throw new NotSupportedException($"S-57 feature field '{field.Tag}' is not supported by the current feature-object model.");
@@ -132,8 +134,16 @@ public static class S57FeatureObjectReader
         var nationalAttributes = ReadAttributes(raw, "NATF", S57AttributeSet.National, attributeEncoding);
         var spatialPointers = raw.FindFields("FSPT")
             .Select(field => S57FeatureSpatialPointerReader.Read(field, pointerEncoding)).ToArray();
+        var featurePointers = raw.FindFields("FFPT")
+            .Select(field => S57FeatureFeaturePointerReader.Read(field, pointerEncoding)).ToArray();
         ValidateSpatialPointers(frid.Primitive, spatialPointers);
-        return new S57FeatureObject(recordIdentity, frid, foid, attributes, nationalAttributes, spatialPointers);
+        var feature = new S57FeatureObject(
+            recordIdentity, frid, foid, attributes, nationalAttributes, spatialPointers)
+        {
+            FeaturePointers = featurePointers
+        };
+        S57FeatureRelationshipValidator.Validate(feature);
+        return feature;
     }
 
     private static void ValidateSpatialPointers(
