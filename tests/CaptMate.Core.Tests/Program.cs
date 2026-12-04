@@ -2,6 +2,9 @@ using CaptMate.Core.Geo;
 using CaptMate.Core.Models;
 using CaptMate.Core.Parsing;
 using CaptMate.Core.Networking;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 
 var tests = new (string Name, Action Run)[]
 {
@@ -98,6 +101,10 @@ var tests = new (string Name, Action Run)[]
         AssertThrows<InvalidDataException>(() =>
             new NmeaLineFramer().Feed(new byte[] { 0xFF }));
     }),
+    ("TCP receiver loopback integration", () =>
+        TestTcpReceiverAsync().GetAwaiter().GetResult()),
+    ("UDP receiver loopback integration", () =>
+        TestUdpReceiverAsync().GetAwaiter().GetResult()),
     ("Vessel position availability", () =>
     {
         var state = new VesselState
@@ -143,4 +150,96 @@ static void AssertThrows<TException>(Action action) where TException : Exception
     try { action(); }
     catch (TException) { return; }
     throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
+}
+
+
+static async Task TestTcpReceiverAsync()
+{
+    using var listener = new TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+    var received = new List<NmeaReceivedLine>();
+    var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    var receiver = NmeaNetworkReceiver.RunTcpClientAsync(
+        IPAddress.Loopback.ToString(), port,
+        item =>
+        {
+            lock (received)
+            {
+                received.Add(item);
+                if (received.Count == 2) completed.TrySetResult(true);
+            }
+            return ValueTask.CompletedTask;
+        },
+        "loopback-tcp", cancellation.Token);
+
+    using var peer = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+    await using var stream = peer.GetStream();
+    await stream.WriteAsync(Encoding.ASCII.GetBytes("$GPRMC,loop"));
+    await stream.WriteAsync(Encoding.ASCII.GetBytes(",tcp*00\\r\\n$GPGGA,second*00\\n"));
+    await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+    lock (received)
+    {
+        Assert(received[0].Line == "$GPRMC,loop,tcp*00", "TCP receiver should reconstruct a split sentence.");
+        Assert(received[1].Line == "$GPGGA,second*00", "TCP receiver should emit multiple sentences.");
+        Assert(received.All(item => item.SourceId == "loopback-tcp"), "TCP source ID should be retained.");
+        Assert(received.All(item => item.RemoteEndpoint.Contains(":", StringComparison.Ordinal)),
+            "TCP remote endpoint should be recorded.");
+    }
+
+    peer.Close();
+    await receiver.WaitAsync(TimeSpan.FromSeconds(5));
+}
+
+static async Task TestUdpReceiverAsync()
+{
+    using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+    var listening = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var received = new TaskCompletionSource<NmeaReceivedLine>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    var receiver = NmeaNetworkReceiver.RunUdpListenerAsync(
+        0,
+        item =>
+        {
+            received.TrySetResult(item);
+            return ValueTask.CompletedTask;
+        },
+        "loopback-udp",
+        cancellation.Token,
+        IPAddress.Loopback,
+        onListening: endpoint =>
+        {
+            listening.TrySetResult(endpoint);
+            return ValueTask.CompletedTask;
+        });
+
+    var endpoint = await listening.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    using var sender = new UdpClient(AddressFamily.InterNetwork);
+    var payload = Encoding.ASCII.GetBytes("$GPRMC,udp*00\\r\\n$GPGGA,udp2*00");
+    await sender.SendAsync(payload, endpoint);
+
+    var item = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Assert(item.Line == "$GPRMC,udp*00", "UDP receiver should emit the first sentence in a datagram.");
+    Assert(item.SourceId == "loopback-udp", "UDP source ID should be retained.");
+    Assert(item.RemoteEndpoint.Contains(":", StringComparison.Ordinal), "UDP sender endpoint should be recorded.");
+
+    cancellation.Cancel();
+    await AssertCanceledAsync(receiver);
+}
+
+static async Task AssertCanceledAsync(Task task)
+{
+    try
+    {
+        await task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+    catch (OperationCanceledException)
+    {
+        return;
+    }
+
+    throw new InvalidOperationException("Expected receiver task to stop after cancellation.");
 }
