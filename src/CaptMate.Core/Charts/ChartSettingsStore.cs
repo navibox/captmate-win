@@ -42,7 +42,7 @@ public sealed record ChartUserSettings
                     continue;
                 }
                 errors.AddRange(source.Validate());
-                if (!sourceLayerIds.Add(source.Layer.Id))
+                if (source.Layer is not null && !sourceLayerIds.Add(source.Layer.Id))
                     errors.Add($"Duplicate chart layer source for layer '{source.Layer.Id}'.");
             }
         }
