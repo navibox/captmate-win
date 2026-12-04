@@ -57,6 +57,8 @@ public static class S63CatalogFileParser
                 throw new InvalidDataException($"CATD-COMT contains duplicate DSID key '{key}'.");
         }
 
+        if (!values.TryGetValue("VERSION", out var version) || version != "1.0")
+            throw new InvalidDataException("CATD-COMT VERSION must be 1.0.");
         if (!values.TryGetValue("EDTN", out var editionText) ||
             !ushort.TryParse(editionText, NumberStyles.None, CultureInfo.InvariantCulture, out var edition))
             throw new InvalidDataException("CATD-COMT EDTN is missing or invalid.");
@@ -77,6 +79,11 @@ public static class S63CatalogFileParser
         }
 
         var normalizedFileName = Path.GetFileName(fileName.Trim());
+        var extension = Path.GetExtension(normalizedFileName);
+        if (extension.Equals(".000", StringComparison.OrdinalIgnoreCase) && updateApplicationDate is null)
+            throw new InvalidDataException("Base cell CATD-COMT must contain UADT.");
+        if (!extension.Equals(".000", StringComparison.OrdinalIgnoreCase) && updateApplicationDate is not null)
+            throw new InvalidDataException("Update cell CATD-COMT must not contain UADT.");
         var cellName = Path.GetFileNameWithoutExtension(normalizedFileName);
         if (cellName.Length != 8)
             throw new InvalidDataException($"CATD file name '{normalizedFileName}' is not an eight-character ENC cell name.");
