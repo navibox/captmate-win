@@ -96,10 +96,13 @@ public static class S57FeatureRelationshipValidator
         ArgumentNullException.ThrowIfNull(feature);
         if (feature.FeaturePointers.Any(pointer => pointer.Target == feature.FeatureIdentifier))
             throw new Iso8211Exception("An S-57 feature must not contain an FFPT pointer to itself.");
+    }
 
-        if (feature.Primitive != S57FeaturePrimitive.NoGeometry ||
-            feature.FeaturePointers.Count == 0)
-            return;
+    public static void ValidateCollectionFeature(S57FeatureObject feature)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        if (feature.Primitive != S57FeaturePrimitive.NoGeometry)
+            throw new ArgumentException("An S-57 collection feature must have PRIM=N.", nameof(feature));
         if (feature.FeaturePointers.Count < 2)
             throw new Iso8211Exception("An S-57 collection feature must reference at least two feature objects.");
 
