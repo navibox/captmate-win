@@ -45,18 +45,21 @@ public static class S63ProductsFileParser
                 throw new InvalidDataException($"S-63 product '{fileName}' has an invalid edition number.");
 
             DateOnly? latestUpdateDate = null;
-            if (fields.Length > 3 && !string.IsNullOrWhiteSpace(fields[3]) &&
-                DateOnly.TryParseExact(fields[3].Trim(), "yyyyMMdd",
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out var updateDate))
+            if (fields.Length > 3 && !string.IsNullOrWhiteSpace(fields[3]))
+            {
+                if (!DateOnly.TryParseExact(fields[3].Trim(), "yyyyMMdd",
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out var updateDate))
+                    throw new InvalidDataException($"S-63 product '{fileName}' has an invalid latest update issue date.");
                 latestUpdateDate = updateDate;
+            }
 
             ushort? updateNumber = null;
             if (fields.Length > 4 && ushort.TryParse(fields[4].Trim(), out var number))
                 updateNumber = number;
 
-            var compressed = fields.Length > 26 && fields[26].Trim() == "1";
-            var encrypted = fields.Length > 27 && fields[27].Trim() == "1";
+            var compressed = fields.Length > 30 && fields[30].Trim() == "1";
+            var encrypted = fields.Length > 31 && fields[31].Trim() == "1";
             products[fileName] = new S63ProductInfo(fileName, baseIssueDate, edition,
                 latestUpdateDate, updateNumber, encrypted, compressed);
         }
