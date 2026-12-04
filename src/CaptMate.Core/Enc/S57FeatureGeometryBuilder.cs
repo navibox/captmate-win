@@ -120,9 +120,6 @@ public static class S57FeatureGeometryBuilder
         {
             if (featurePointer.Target.RecordNameCode != 130)
                 throw new Iso8211Exception("An S-57 line feature must reference edge records.");
-            if (featurePointer.Orientation == S57PointerOrientation.Null)
-                throw new Iso8211Exception("A line feature edge pointer must specify forward or reverse orientation.");
-
             var edgeCoordinates = BuildEdgeCoordinates(
                 store.Get(featurePointer.Target), store, multipliers);
             ApplyOrientation(edgeCoordinates, featurePointer.Orientation);
@@ -231,8 +228,8 @@ public static class S57FeatureGeometryBuilder
     {
         if (orientation == S57PointerOrientation.Reverse)
             coordinates.Reverse();
-        else if (orientation != S57PointerOrientation.Forward)
-            throw new Iso8211Exception("S-57 edge orientation must be forward or reverse.");
+        else if (orientation is not (S57PointerOrientation.Forward or S57PointerOrientation.Null))
+            throw new Iso8211Exception("S-57 edge orientation must be forward, reverse or null.");
     }
 
     private static void AppendConnectedPath(
