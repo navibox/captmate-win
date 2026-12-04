@@ -56,11 +56,11 @@ public sealed class AisTargetStore
                 entry.Target = target with
                 {
                     NavigationStatus = message.NavigationStatus ?? target.NavigationStatus,
-                    LatitudeDegrees = MakeValue(message.LatitudeDegrees, message),
-                    LongitudeDegrees = MakeValue(message.LongitudeDegrees, message),
-                    CourseOverGroundDegrees = MakeValue(message.CourseOverGroundDegrees, message),
-                    SpeedOverGroundKnots = MakeValue(message.SpeedOverGroundKnots, message),
-                    HeadingDegrees = MakeValue(message.HeadingDegrees, message),
+                    LatitudeDegrees = MakeValue(message.LatitudeDegrees, message, target.LatitudeDegrees),
+                    LongitudeDegrees = MakeValue(message.LongitudeDegrees, message, target.LongitudeDegrees),
+                    CourseOverGroundDegrees = MakeValue(message.CourseOverGroundDegrees, message, target.CourseOverGroundDegrees),
+                    SpeedOverGroundKnots = MakeValue(message.SpeedOverGroundKnots, message, target.SpeedOverGroundKnots),
+                    HeadingDegrees = MakeValue(message.HeadingDegrees, message, target.HeadingDegrees),
                     LastReceivedAt = Max(target.LastReceivedAt, message.ReceivedAt)
                 };
                 entry.LastDynamicAt = message.ReceivedAt;
@@ -127,10 +127,10 @@ public sealed class AisTargetStore
         }
     }
 
-    private static DataValue<double>? MakeValue(double? value, AisDecodedMessage message) =>
+    private static DataValue<double>? MakeValue(double? value, AisDecodedMessage message, DataValue<double>? previous) =>
         value is { } actual
             ? new DataValue<double>(actual, message.ReceivedAt, message.SourceId)
-            : null;
+            : previous;
 
     private static DateTimeOffset Max(DateTimeOffset left, DateTimeOffset right) =>
         left >= right ? left : right;
