@@ -7,9 +7,11 @@ public sealed class EncChartReader
 {
     private readonly Iso8211Reader _reader = new();
 
-    public ChartDataset Read(Stream stream, string? datasetName = null)
+    public ChartDataset Read(Stream stream, string? datasetName = null, ChartDisplayParameters? inheritedParameters = null)
     {
         var chart = new ChartDataset { DatasetName = datasetName };
+        if (inheritedParameters is not null)
+            chart.DisplayParameters = inheritedParameters;
         foreach (var record in _reader.ReadRecords(stream))
         {
             if (record.TryGetField("DSPM", out var dspm))

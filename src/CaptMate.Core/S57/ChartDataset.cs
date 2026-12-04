@@ -13,6 +13,27 @@ public sealed class ChartDataset
     public void AddFeature(FeatureObject feature) => _features[feature.Frid.RecordId] = feature;
     public void AddSpatialObject(SpatialObject spatial) => _spatialObjects[new SpatialObjectKey(spatial.Identifier.RecordName, spatial.Identifier.RecordId)] = spatial;
 
+    public void ApplyFeatureUpdate(FeatureObject feature)
+    {
+        switch (feature.Frid.UpdateInstruction)
+        {
+            case 1: case 3: AddFeature(feature); break;
+            case 2: _features.Remove(feature.Frid.RecordId); break;
+            default: throw new InvalidDataException($"Unsupported feature update instruction {feature.Frid.UpdateInstruction}.");
+        }
+    }
+
+    public void ApplySpatialUpdate(SpatialObject spatial)
+    {
+        var key = new SpatialObjectKey(spatial.Identifier.RecordName, spatial.Identifier.RecordId);
+        switch (spatial.Identifier.UpdateInstruction)
+        {
+            case 1: case 3: AddSpatialObject(spatial); break;
+            case 2: _spatialObjects.Remove(key); break;
+            default: throw new InvalidDataException($"Unsupported spatial update instruction {spatial.Identifier.UpdateInstruction}.");
+        }
+    }
+
     public IReadOnlyList<GeoCoordinate> BuildGeometry(FeatureObject feature)
     {
         var result = new List<GeoCoordinate>();
