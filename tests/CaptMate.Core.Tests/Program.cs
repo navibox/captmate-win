@@ -14,6 +14,7 @@ var tests = new (string Name, Action Run)[]
     ("Web Mercator projection and tile addressing", TestWebMercator),
     ("Chart viewport and layer models", TestChartModels),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
+    ("Chart settings persistence", () => TestChartSettingsStoreAsync().GetAwaiter().GetResult()),
     ("Bearing normalization", () =>
     {
         AssertNear(350, NavigationMath.NormalizeBearing(-10), 1e-9);
@@ -707,6 +708,57 @@ static void TestAisNmeaProcessing()
     Assert(invalid.IsAisSentence && !invalid.IsCompleteMessage &&
         invalid.Error!.Contains("checksum", StringComparison.OrdinalIgnoreCase),
         "AIS with an invalid NMEA checksum must be rejected with a diagnostic.");
+}
+
+
+static async Task TestChartSettingsStoreAsync()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "CaptMateSettingsTests", Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(directory, "chart-settings.json");
+    try
+    {
+        var missingStore = new ChartSettingsStore(path);
+        var missing = await missingStore.LoadAsync();
+        Assert(missing.Status == ChartSettingsLoadStatus.NotFound,
+            "A missing settings file should return explicit NotFound status.");
+
+        var expectedSource = new TileSourceDefinition("test-source", "Test provider",
+            "https://tiles.example/{z}/{x}/{y}.png", "Test attribution", 0, 18, 256);
+        var expected = new ChartUserSettings
+        {
+            TileSource = expectedSource,
+            Center = new GeoPosition(25.2048, 55.2708),
+            Zoom = 9
+        };
+        await missingStore.SaveAsync(expected);
+        var loaded = await missingStore.LoadAsync();
+        Assert(loaded.Status == ChartSettingsLoadStatus.Loaded && loaded.Settings.Zoom == 9,
+            "Saved chart zoom should round-trip.");
+        AssertNear(expected.Center.LatitudeDegrees, loaded.Settings.Center.LatitudeDegrees, 1e-9);
+        AssertNear(expected.Center.LongitudeDegrees, loaded.Settings.Center.LongitudeDegrees, 1e-9);
+        Assert(loaded.Settings.TileSource?.UrlTemplate == expectedSource.UrlTemplate &&
+            loaded.Settings.TileSource.Attribution == expectedSource.Attribution,
+            "Tile source configuration and attribution should round-trip.");
+
+        await File.WriteAllTextAsync(path, "{ invalid json");
+        var invalid = await missingStore.LoadAsync();
+        Assert(invalid.Status == ChartSettingsLoadStatus.Invalid && !string.IsNullOrWhiteSpace(invalid.Error),
+            "Corrupt settings JSON should be reported as Invalid instead of silently accepted.");
+
+        await AssertThrowsAsync<ArgumentException>(() => missingStore.SaveAsync(
+            expected with { Zoom = WebMercatorProjection.MaximumTileZoom + 1 }));
+    }
+    finally
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+    }
+}
+
+static async Task AssertThrowsAsync<TException>(Func<Task> action) where TException : Exception
+{
+    try { await action(); }
+    catch (TException) { return; }
+    throw new InvalidOperationException($"Expected {typeof(TException).Name}.");
 }
 
 static void Assert(bool condition, string message)
