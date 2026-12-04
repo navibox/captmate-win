@@ -18,7 +18,7 @@ var tests = new (string Name, Action Run)[]
     ("Geographic chart coverage and antimeridian", TestGeographicBounds),
     ("ISO 8211 record framing and directory validation", TestIso8211Reader),
     ("S-57 DDR field definition parsing", TestS57DataDescriptiveRecord),
-    ("S-57 data-record DDR schema validation", TestS57DataRecord);
+    ("S-57 data-record DDR schema validation", TestS57DataRecord),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
