@@ -141,8 +141,12 @@ public static class S57FeatureUpdateTransaction
             {
                 case S57RecordUpdateInstruction.Insert:
                     if (frid.RecordVersion != 1 || update.InsertedFeature is null ||
+                        update.InsertedFeature.RecordIdentifier.RecordName != "FE" ||
                         update.InsertedFeature.RecordIdentifier.RecordId != frid.RecordId ||
-                        update.InsertedFeature.FeatureRecordIdentifier.RecordVersion != 1 ||
+                        update.InsertedFeature.FeatureRecordIdentifier != frid ||
+                        update.AttributeUpdates.Count != 0 ||
+                        update.SpatialPointerControl is not null ||
+                        update.SpatialPointerUpdates.Count != 0 ||
                         records.ContainsKey(frid.RecordId))
                         throw new Iso8211Exception("S-57 feature insert requires a new FE record with RVER=1.");
                     records.Add(frid.RecordId, update.InsertedFeature);
@@ -212,6 +216,9 @@ public static class S57FeatureUpdateTransaction
         var seen = new HashSet<(S57AttributeSet Set, int Code)>();
         foreach (var update in updates)
         {
+            if (!Enum.IsDefined(update.Attribute.Set) ||
+                update.Attribute.Code is < 1 or > 65535)
+                throw new Iso8211Exception("S-57 feature update contains an invalid attribute identity.");
             if (!seen.Add((update.Attribute.Set, update.Attribute.Code)))
                 throw new Iso8211Exception("S-57 feature update contains duplicate attribute operations.");
             var values = update.Attribute.Set == S57AttributeSet.Feature ? feature : national;
@@ -245,9 +252,11 @@ public static class S57FeatureUpdateTransaction
             return target;
         }
 
+        if (control.Index > int.MaxValue || control.Count > int.MaxValue)
+            throw new Iso8211Exception("S-57 FSPC index/count exceeds the supported in-memory collection range.");
         var result = target.ToList();
-        var index = checked((int)control.Index - 1);
-        var count = checked((int)control.Count);
+        var index = (int)control.Index - 1;
+        var count = (int)control.Count;
         switch (control.Instruction)
         {
             case S57RecordUpdateInstruction.Insert:
