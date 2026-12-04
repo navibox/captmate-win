@@ -1,4 +1,5 @@
 using CaptMate.Core.Geo;
+using CaptMate.Core.Charts;
 using CaptMate.Core.Diagnostics;
 using CaptMate.Core.Models;
 using CaptMate.Core.Parsing;
@@ -10,6 +11,8 @@ using System.Text;
 
 var tests = new (string Name, Action Run)[]
 {
+    ("Web Mercator projection and tile addressing", TestWebMercator),
+    ("Chart viewport and layer models", TestChartModels),
     ("Bearing normalization", () =>
     {
         AssertNear(350, NavigationMath.NormalizeBearing(-10), 1e-9);
@@ -210,6 +213,55 @@ foreach (var test in tests)
 Console.WriteLine($"\n{tests.Length - failures}/{tests.Length} checks passed.");
 return failures == 0 ? 0 : 1;
 
+
+
+static void TestWebMercator()
+{
+    var origin = WebMercatorProjection.Project(new GeoPosition(0, 0), 0);
+    AssertNear(128, origin.X, 1e-9);
+    AssertNear(128, origin.Y, 1e-9);
+
+    var position = new GeoPosition(25, 55);
+    var projected = WebMercatorProjection.Project(position, 8);
+    var restored = WebMercatorProjection.Unproject(projected, 8);
+    AssertNear(position.LatitudeDegrees, restored.LatitudeDegrees, 1e-9);
+    AssertNear(position.LongitudeDegrees, restored.LongitudeDegrees, 1e-9);
+
+    var centerTile = WebMercatorProjection.GetTile(new GeoPosition(0, 0), 2);
+    Assert(centerTile == new TileCoordinate(2, 2, 2),
+        "The equator and prime meridian should resolve to the expected XYZ tile.");
+
+    var eastEdge = WebMercatorProjection.GetTile(new GeoPosition(0, 180), 2);
+    Assert(eastEdge.X == 0 && eastEdge.Y == 2,
+        "The antimeridian must wrap to the first tile column.");
+
+    var polar = WebMercatorProjection.Project(new GeoPosition(90, 0), 4);
+    var maxY = 256 * Math.Pow(2, 4);
+    Assert(polar.Y >= 0 && polar.Y < maxY / 2,
+        "Polar input must be clamped to the Web Mercator latitude limit.");
+
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        WebMercatorProjection.Project(new GeoPosition(0, 0), 23));
+}
+
+static void TestChartModels()
+{
+    var viewport = new ChartViewport(new GeoPosition(0, 0), 3, 800, 600);
+    var center = viewport.ScreenToPosition(400, 300);
+    AssertNear(0, center.LatitudeDegrees, 1e-9);
+    AssertNear(0, center.LongitudeDegrees, 1e-9);
+
+    var layer = new ChartLayer("base-map", "Base map", ChartLayerKind.RasterTiles,
+        isVisible: true, opacity: 0.75, zIndex: 10, attribution: "Chart provider");
+    Assert(layer.Id == "base-map" && layer.IsVisible && layer.Opacity == 0.75 &&
+        layer.ZIndex == 10 && layer.Attribution == "Chart provider",
+        "Chart layers must retain visibility, opacity, order and attribution metadata.");
+
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        _ = new ChartLayer("bad", "Bad opacity", ChartLayerKind.Overlay, opacity: 1.5));
+    AssertThrows<ArgumentOutOfRangeException>(() =>
+        _ = new ChartViewport(new GeoPosition(0, 0), 3, 0, 600));
+}
 
 static void TestNmeaDiagnostics()
 {
