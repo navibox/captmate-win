@@ -307,7 +307,7 @@ static string BuildAisPayload(
 
 static int AisTextCode(char character)
 {
-    const string table = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^- !\"#$%&'()*+,-./0123456789:;<=>?";
+    const string table = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./0123456789:;<=>?";
     return table.IndexOf(character);
 }
 
