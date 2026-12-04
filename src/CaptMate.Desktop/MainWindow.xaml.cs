@@ -321,6 +321,71 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RenderOwnShipMotionOverlay()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is System.Windows.Shapes.Shape shape && Equals(shape.Tag, "motion-overlay"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        var state = _navigationProcessors.Values
+            .Select(item => item.Snapshot)
+            .FirstOrDefault(item => item.HasUsablePosition);
+        if (state is null || !state.HasUsablePosition)
+        {
+            MotionPredictionText.Text = "Motion prediction unavailable · waiting for valid own-ship data.";
+            return;
+        }
+
+        try
+        {
+            var start = new GeoPosition(state.LatitudeDegrees!.Value, state.LongitudeDegrees!.Value);
+            var prediction = VesselMotionPredictor.Predict(start,
+                state.CourseOverGroundDegrees, state.SpeedOverGroundKnots,
+                state.RateOfTurnDegreesPerMinute, DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(3));
+
+            var centerPixel = WebMercatorProjection.Project(_center, _zoom, 256);
+            var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+            var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+            var points = new PointCollection();
+            var ownPixel = WebMercatorProjection.Project(start, _zoom, 256);
+            points.Add(new Point(ownPixel.X - topLeftX, ownPixel.Y - topLeftY));
+            foreach (var point in prediction.Points)
+            {
+                var pixel = WebMercatorProjection.Project(point.Position, _zoom, 256);
+                points.Add(new Point(pixel.X - topLeftX, pixel.Y - topLeftY));
+            }
+
+            var line = new System.Windows.Shapes.Polyline
+            {
+                Points = points,
+                Stroke = Brushes.DeepSkyBlue,
+                StrokeThickness = 2,
+                StrokeDashArray = new DoubleCollection { 3, 2 },
+                IsHitTestVisible = false,
+                Tag = "motion-overlay"
+            };
+            Panel.SetZIndex(line, int.MaxValue - 2);
+            ChartCanvas.Children.Add(line);
+
+            var marker = new System.Windows.Shapes.Ellipse
+            {
+                Width = 10, Height = 10, Fill = Brushes.DeepSkyBlue,
+                Stroke = Brushes.White, StrokeThickness = 1,
+                IsHitTestVisible = false, Tag = "motion-overlay"
+            };
+            Canvas.SetLeft(marker, points[0].X - 5);
+            Canvas.SetTop(marker, points[0].Y - 5);
+            Panel.SetZIndex(marker, int.MaxValue - 1);
+            ChartCanvas.Children.Add(marker);
+            MotionPredictionText.Text = prediction.QualityNote;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            MotionPredictionText.Text = $"Motion prediction unavailable · {exception.Message}";
+        }
+    }
+
     private sealed record AisTargetDisplayRow(uint Mmsi, string Label);
 
     private void RefreshAisPanel()
@@ -579,6 +644,7 @@ public partial class MainWindow : Window
                     : $"Own ship: no valid position from {line.SourceId}.";
             }
             RefreshAisPanel();
+            RenderOwnShipMotionOverlay();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
         });
     }
@@ -1359,6 +1425,7 @@ public partial class MainWindow : Window
 
             if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
             RenderSelectedRouteOverlay();
+            RenderOwnShipMotionOverlay();
             ChartMessage.Text = failed == 0
                 ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
