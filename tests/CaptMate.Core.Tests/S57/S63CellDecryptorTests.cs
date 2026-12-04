@@ -18,8 +18,9 @@ public sealed class S63CellDecryptorTests
     public void ValidateChecksum_AcceptsIhoS63ExamplePermit()
     {
         var permit = new S63Permit(
-            "NO4D0613", "5", "0", "20000830", null,
-            "BEB9BFE3C7C6CE68", "B16411FD09F96982", "795C77B204F54D48", 0, "PM");
+            "NO4D0613", "20000830",
+            "BEB9BFE3C7C6CE68", "B16411FD09F96982", "795C77B204F54D48",
+            0, "5", "PM");
         Assert.True(S63CellDecryptor.ValidateChecksum(permit, "3132333438"));
     }
 }

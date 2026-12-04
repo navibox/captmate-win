@@ -48,8 +48,8 @@ public static class S63PermitFileParser
             var edition = fields.Length > 2 ? fields[2].Trim() : string.Empty;
             var serverId = fields.Length > 3 ? fields[3].Trim() : string.Empty;
             var comment = fields.Length > 4 ? fields[4].Trim() : null;
-            permits.Add(new S63Permit(cellName, edition, serviceLevel.ToString(),
-                expiry, comment, eck1, eck2, checksum, serviceLevel, serverId));
+            permits.Add(new S63Permit(cellName, expiry, eck1, eck2, checksum,
+                serviceLevel, edition, serverId, comment));
         }
         return permits;
     }

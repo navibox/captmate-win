@@ -26,14 +26,14 @@ NO4D061320000830BEB9BFE3C7C6CE68B16411FD09F96982795C77B204F54D48,0,,PM,Test perm
     [Fact]
     public void ValidatePermit_AcceptsMatchingUnexpiredPermit()
     {
-        var permit = new S63Permit("GB123456", "2", "0", "20991231", null);
+        var permit = new S63Permit("GB123456", "20991231");
         Assert.True(S63CellValidator.ValidatePermit(permit, "GB123456", new DateOnly(2026, 1, 1)).IsValid);
     }
 
     [Fact]
     public void ValidatePermit_RejectsCellMismatchAndExpiredPermit()
     {
-        var permit = new S63Permit("GB123456", "2", "0", "20200101", null);
+        var permit = new S63Permit("GB123456", "20200101");
         var result = S63CellValidator.ValidatePermit(permit, "US123456", new DateOnly(2026, 1, 1));
         Assert.False(result.IsValid);
         Assert.Collection(result.Errors, _ => { }, _ => { });

@@ -1,9 +1,15 @@
 namespace CaptMate.Core.S57;
 
 public sealed record S63Permit(
-    string CellName, string Edition, string UpdateNumber, string ExpiryDate, string? Comment,
-    string? EncryptedCellKey1 = null, string? EncryptedCellKey2 = null,
-    string? EncryptedChecksum = null, int ServiceLevelIndicator = 0, string? DataServerId = null);
+    string CellName,
+    string ExpiryDate,
+    string? EncryptedCellKey1 = null,
+    string? EncryptedCellKey2 = null,
+    string? EncryptedChecksum = null,
+    int ServiceLevelIndicator = 0,
+    string? Edition = null,
+    string? DataServerId = null,
+    string? Comment = null);
 
 public sealed record S63ValidationResult(bool IsValid, IReadOnlyList<string> Errors)
 {
@@ -20,10 +26,6 @@ public static class S63CellValidator
         var errors = new List<string>();
         if (!string.Equals(permit.CellName, expectedCellName, StringComparison.OrdinalIgnoreCase))
             errors.Add("Permit cell name does not match the requested ENC cell.");
-        if (string.IsNullOrWhiteSpace(permit.Edition))
-            errors.Add("Permit edition is missing.");
-        if (string.IsNullOrWhiteSpace(permit.UpdateNumber))
-            errors.Add("Permit update number is missing.");
         if (permit.ServiceLevelIndicator is not (0 or 1))
             errors.Add("Permit service level indicator must be 0 or 1.");
         foreach (var field in new[] { permit.EncryptedCellKey1, permit.EncryptedCellKey2, permit.EncryptedChecksum })
