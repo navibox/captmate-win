@@ -872,6 +872,16 @@ static void TestS57FormatControlDecoder()
         decoded[3] == new S57DecodedValue(S57DecodedValueKind.Real, 12.5m),
         "S-57 fixed-width ASCII A/I/R values should decode with invariant numeric parsing.");
 
+    var dataRecord = S57DataRecordReader.Read(new Iso8211Record(80, ' ', 'D', 0, 40,
+    [
+        new Iso8211Field("0001", Encoding.ASCII.GetBytes("FE0012")),
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5 "))
+    ]), ddr);
+    var decodedRecord = S57DataRecordDecoder.Decode(dataRecord, ddr);
+    Assert(decodedRecord.Fields.Count == 2 &&
+        decodedRecord.FindFields("FRID").Single().Values.SequenceEqual(decoded),
+        "The record decoder should apply DDR formats to each schema-validated field.");
+
     var repeated = definition with { FormatControls = "(2(A(1),I(2)))" };
     var repeatedValues = S57FormatControlDecoder.Decode(
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("A01B02")), repeated);
