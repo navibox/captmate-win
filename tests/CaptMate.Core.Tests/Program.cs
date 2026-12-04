@@ -25,6 +25,7 @@ var tests = new (string Name, Action Run)[]
         AssertNear(350, NavigationMath.NormalizeBearing(-10), 1e-9);
         AssertNear(0, NavigationMath.NormalizeBearing(720), 1e-9);
     }),
+    ("Secure GPX route import and export", () => TestGpxRouteStoreAsync().GetAwaiter().GetResult()),
     ("Route planning and progress calculations", () =>
     {
         var route = new RoutePlan("route-1", "Northbound test",
@@ -418,6 +419,49 @@ static void TestChartModels()
         _ = new ChartLayer("bad", "Bad opacity", ChartLayerKind.Overlay, opacity: 1.5));
     AssertThrows<ArgumentOutOfRangeException>(() =>
         _ = new ChartViewport(new GeoPosition(0, 0), 3, 0, 600));
+}
+
+static async Task TestGpxRouteStoreAsync()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "CaptMateGpxTests", Guid.NewGuid().ToString("N"));
+    var path = Path.Combine(directory, "route.gpx");
+    try
+    {
+        var route = new RoutePlan("route-1", "Harbour approach",
+        [
+            new RouteWaypoint("wp-1", "Pilot station", new GeoPosition(25.1, 55.2)),
+            new RouteWaypoint("wp-2", "Fairway", new GeoPosition(25.2, 55.3)),
+            new RouteWaypoint("wp-3", "Berth", new GeoPosition(25.25, 55.35))
+        ]);
+        await GpxRouteStore.WriteRouteAsync(path, route);
+        var imported = await GpxRouteStore.ReadRoutesAsync(path);
+        Assert(imported.Count == 1 && imported[0].Name == route.Name &&
+            imported[0].Waypoints.Count == 3,
+            "GPX export/import should preserve route name and waypoint count.");
+        AssertNear(route.Waypoints[1].Position.LatitudeDegrees,
+            imported[0].Waypoints[1].Position.LatitudeDegrees, 1e-9);
+        Assert(imported[0].Waypoints[2].Name == "Berth",
+            "GPX export/import should preserve waypoint names.");
+
+        var invalid = Path.Combine(directory, "invalid.gpx");
+        await File.WriteAllTextAsync(invalid, """
+            <!DOCTYPE gpx [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+            <gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1"><rte><name>&xxe;</name></rte></gpx>
+            """);
+        await AssertThrowsAsync<System.Xml.XmlException>(() => GpxRouteStore.ReadRoutesAsync(invalid));
+
+        var shortRoute = Path.Combine(directory, "short.gpx");
+        await File.WriteAllTextAsync(shortRoute, """
+            <gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1">
+              <rte><name>Too short</name><rtept lat="25" lon="55"/></rte>
+            </gpx>
+            """);
+        await AssertThrowsAsync<InvalidDataException>(() => GpxRouteStore.ReadRoutesAsync(shortRoute));
+    }
+    finally
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+    }
 }
 
 static void TestGeographicBounds()
