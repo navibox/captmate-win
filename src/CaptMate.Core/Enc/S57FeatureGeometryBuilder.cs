@@ -393,7 +393,7 @@ public static class S57FeatureGeometryBuilder
         const double epsilon = 1e-12;
         static double Cross(Point2 p, Point2 q, Point2 r) =>
             (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
-        static bool OnSegment(Point2 p, Point2 q, Point2 r) =>
+        bool OnSegment(Point2 p, Point2 q, Point2 r) =>
             q.X >= Math.Min(p.X, r.X) - epsilon && q.X <= Math.Max(p.X, r.X) + epsilon &&
             q.Y >= Math.Min(p.Y, r.Y) - epsilon && q.Y <= Math.Max(p.Y, r.Y) + epsilon;
 
