@@ -128,6 +128,7 @@
                         </DockPanel>
                         <TextBlock x:Name="NmeaStatusText" Text="No NMEA sources configured." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <TextBlock x:Name="OwnShipDataText" Text="Own ship: no valid position." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="MotionPredictionText" Text="Motion prediction unavailable." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                         <ListBox x:Name="AisTargetListBox" MinHeight="50" MaxHeight="150" Margin="0,0,0,8"/>
                         <TextBlock x:Name="CpaAlarmStatusText" Text="CPA advisory: awaiting valid navigation data." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
