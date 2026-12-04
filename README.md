@@ -1,12 +1,19 @@
 # CaptMate for Windows
 
-Independent Windows desktop edition of CaptMate, built with C# and .NET 8 WPF.
+Independent Windows desktop edition of CaptMate, built with C# 12, .NET 8 and WPF. Android source code is not part of this repository and must not be modified.
 
-## Projects
+## Features
 
-- `src/CaptMate.App` — WPF desktop application.
-- `src/CaptMate.Core` — platform-independent S-57 chart domain and decoding.
-- `tests/CaptMate.Core.Tests` — core unit tests.
+- ISO 8211 record and directory parsing.
+- S-57 FRID/FOID, ATTF/NATF, VRID, SG2D/SG3D, FSPT and VRPT decoding.
+- Feature/spatial geometry reconstruction and coordinate projection.
+- Base ENC plus sequential update-cell loading.
+- WPF chart rendering, layer visibility, pan/zoom, object selection and attribute search.
+- S-63 permit/product parsing, DSA signature verification, Blowfish cell-key and cell decryption, and encrypted update loading.
+
+## S-63 prerequisites
+
+To load encrypted cells, provide the authentic matching `PERMIT.TXT`, `PRODUCTS.TXT`, cell signature file, independently obtained `IHO.CRT`, and the OEM-issued five-byte HW_ID. The HW_ID is requested for each load and is not saved. The application does not generate permits, certificates, or hardware IDs.
 
 ## Build and run
 

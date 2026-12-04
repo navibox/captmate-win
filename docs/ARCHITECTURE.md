@@ -4,15 +4,19 @@ CaptMate for Windows is an independent C# / .NET 8 WPF application. It must not 
 
 ## Projects
 
-- `src/CaptMate.App`: WPF desktop shell, views, view models, and desktop integration.
-- `src/CaptMate.Core`: platform-independent S-57 domain models, ISO 8211 decoding, chart loading, and geometry.
-- `tests/CaptMate.Core.Tests`: automated tests for core parsing and domain behavior.
+- `src/CaptMate.App`: WPF desktop shell, chart canvas, view models, and Windows integration.
+- `src/CaptMate.Core`: platform-independent ISO 8211/S-57 decoding, ENC models, geometry, validation, and S-63 security.
+- `tests/CaptMate.Core.Tests`: automated parser, geometry, update, and S-63 cryptographic tests.
 
 ## Data flow
 
-Chart files are decoded at the ISO 8211 layer, mapped into S-57 record models, then assembled into feature and spatial objects. Feature-to-spatial references are resolved into geographic geometry before the WPF renderer consumes the chart model. The application layer consumes core models through services and view models; UI code must not parse binary chart records directly.
+ISO 8211 records are decoded into S-57 feature and spatial records. FRID/FOID and ATTF/NATF build feature objects; VRID, SG2D/SG3D, FSPT and VRPT build spatial objects and feature geometry. ENC update cells are applied in sequence to the base cell. The WPF layer consumes the completed chart model and never parses binary records directly.
 
-S-63 PERMIT.TXT parsing and permit metadata validation are implemented separately from cryptographic decryption. The implementation target is IHO S-63 Edition 1.2.2 (September 2026). Production S-63 use requires an authorized implementation of `IS63CellDecryptor`; the application must never bypass permit checks or treat encrypted payloads as clear S-57 data.
+## S-63 security
+
+The S-63 pipeline parses `PERMIT.TXT` and `PRODUCTS.TXT`, checks cell permit identity/expiry against the product issue date, verifies the data-server DSA certificate against the independently supplied `IHO.CRT`, verifies each cell signature, validates the encrypted cell-key checksum, decrypts the cell keys and encrypted ZIP payload using Blowfish, and decompresses the ENC cell. Bouncy Castle supplies the Blowfish and DSA primitives.
+
+S-63 loading requires genuine distributor-issued permits, matching signature files, the independently obtained IHO root certificate, and the OEM-issued five-byte HW_ID. HW_ID is entered per load and is not persisted. Never bundle or fabricate trust anchors, permits, hardware IDs, or manufacturer credentials.
 
 ## Build
 
