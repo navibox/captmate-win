@@ -37,7 +37,7 @@ public static class S57FeatureFeaturePointerReader
         var featureId = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(2, 4));
         var subdivision = BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(6, 2));
         var relationship = data[8];
-        if (agency == 0 || featureId is 0 or uint.MaxValue ||
+        if (featureId is 0 or uint.MaxValue ||
             subdivision is 0 or ushort.MaxValue || relationship == 0)
             throw new Iso8211Exception("Binary S-57 FFPT contains an invalid LNAM or relationship indicator.");
         var comment = ReadComment(data.AsSpan(9));
@@ -52,8 +52,9 @@ public static class S57FeatureFeaturePointerReader
         if (data.Length < 18)
             throw new Iso8211Exception("ASCII S-57 FFPT must contain a 17-character LNAM and relationship indicator.");
         var agency = Encoding.ASCII.GetString(data, 0, 2);
-        if (agency.Any(character => character is < '0' or > '9' and
-            < 'A' or > 'Z'))
+        if (agency.Any(character =>
+            !((character >= '0' && character <= '9') ||
+              (character >= 'A' && character <= 'Z'))))
             throw new Iso8211Exception("ASCII S-57 FFPT AGEN must contain two alphanumeric characters.");
         if (!uint.TryParse(Encoding.ASCII.GetString(data, 2, 10),
             NumberStyles.None, CultureInfo.InvariantCulture, out var featureId) ||
@@ -63,9 +64,16 @@ public static class S57FeatureFeaturePointerReader
             NumberStyles.None, CultureInfo.InvariantCulture, out var subdivision) ||
             subdivision is 0 or ushort.MaxValue)
             throw new Iso8211Exception("ASCII S-57 FFPT FIDS must contain five decimal digits in range.");
-        var relationship = data[17];
-        if (relationship < 0x20 || relationship > 0x7E)
+        var rawRelationship = data[17];
+        if (rawRelationship < 0x20 || rawRelationship > 0x7E)
             throw new Iso8211Exception("ASCII S-57 FFPT RIND must be a printable character.");
+        var relationship = rawRelationship switch
+        {
+            (byte)'M' => (byte)1,
+            (byte)'S' => (byte)2,
+            (byte)'P' => (byte)3,
+            _ => rawRelationship
+        };
         var comment = ReadComment(data.AsSpan(18));
         return new S57FeatureFeaturePointer(
             new S57FeatureObjectIdentifier(agency, featureId, subdivision),
@@ -102,6 +110,8 @@ public static class S57FeatureRelationshipValidator
         if (relationships.Count(code => code == 1) == 1 &&
             relationships.All(code => code is 1 or 2))
             return;
+        if (relationships.Any(code => code is not (1 or 2 or 3)))
+            throw new NotSupportedException("Collection FFPT relationship codes outside Master/Slave/Peer require a product-specific relationship rule.");
         throw new Iso8211Exception("S-57 collection FFPT relationships must be one master with slaves, or all peers.");
     }
 }
