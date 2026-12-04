@@ -69,10 +69,13 @@ public static class S57FeatureGeometryBuilder
         S57FeatureObject feature,
         S57VectorRecordStore spatialRecords,
         S57DataSetParameters dataSetParameters,
-        S57ReferenceEllipsoid referenceEllipsoid)
+        S57ReferenceEllipsoid referenceEllipsoid,
+        bool sourceDatumIsWgs84)
     {
         ArgumentNullException.ThrowIfNull(dataSetParameters);
         ArgumentNullException.ThrowIfNull(referenceEllipsoid);
+        if (!sourceDatumIsWgs84 || referenceEllipsoid != S57ReferenceEllipsoid.Wgs84)
+            throw new NotSupportedException("Ellipsoidal arc geometry requires explicit confirmation that the source datum and reference ellipsoid are WGS 84.");
         return BuildCore(feature, spatialRecords,
             dataSetParameters.CoordinateMultipliers,
             dataSetParameters.CompilationScale, referenceEllipsoid);
