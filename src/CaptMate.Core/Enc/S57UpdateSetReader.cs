@@ -113,7 +113,7 @@ public static class S57UpdateSetReader
         if (field.Data.Length != 12)
             throw new Iso8211Exception("ASCII S-57 update 0001 must contain 12 characters.");
         var nameText = Encoding.ASCII.GetString(field.Data, 0, 2);
-        var name = nameText switch
+        var asciiNameCode = nameText switch
         {
             "FE" => 100, "VI" => 110, "VC" => 120, "VE" => 130, "VF" => 140,
             _ => throw new Iso8211Exception($"ASCII S-57 update 0001 has unsupported RCNM '{nameText}'.")
@@ -122,6 +122,6 @@ public static class S57UpdateSetReader
             NumberStyles.None, CultureInfo.InvariantCulture, out var recordId) ||
             recordId is 0 or uint.MaxValue)
             throw new Iso8211Exception("ASCII S-57 update 0001 contains an invalid RCID.");
-        return (name, recordId);
+        return (asciiNameCode, recordId);
     }
 }
