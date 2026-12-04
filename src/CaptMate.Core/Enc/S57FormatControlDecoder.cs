@@ -9,9 +9,9 @@ public sealed record S57DecodedValue(S57DecodedValueKind Kind, object Value);
 
 /// <summary>
 /// Decodes a deliberately limited ASCII subset of ISO 8211 format controls.
-/// Supports fixed-width A, I and R fields plus nested repetition groups.
-/// Binary data types, variable-width formats and control-character-delimited
-/// subfields are rejected rather than guessed.
+/// Supports fixed-width A/I/R, variable-width A/I/R subfields terminated by
+/// ISO 8211 unit terminators, and nested/repeating groups. Binary data types
+/// and unsupported control formats are rejected rather than guessed.
 /// </summary>
 public static class S57FormatControlDecoder
 {
@@ -98,6 +98,8 @@ public static class S57FormatControlDecoder
                 throw new Iso8211Exception($"S-57 field '{field.Tag}' format controls did not consume data.");
         }
 
+        if (pendingEmptyVariableValue)
+            throw new Iso8211Exception($"S-57 field '{field.Tag}' ends with an unexpected unit terminator.");
         return values;
     }
 
