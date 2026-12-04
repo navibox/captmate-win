@@ -14,7 +14,11 @@ public sealed record S57VectorUpdate(
     IReadOnlyList<S57Coordinate2D> CoordinateUpdates2D,
     IReadOnlyList<S57Coordinate3D> CoordinateUpdates3D,
     IReadOnlyList<S57RealCoordinate2D> RealCoordinateUpdates2D,
-    IReadOnlyList<S57RealCoordinate3D> RealCoordinateUpdates3D);
+    IReadOnlyList<S57RealCoordinate3D> RealCoordinateUpdates3D,
+    IReadOnlyList<S57CurveCoordinateUpdate>? CurveCoordinateUpdates = null);
+
+public sealed record S57CurveCoordinateUpdate(
+    string FieldTag, IReadOnlyList<S57Coordinate2D> Coordinates);
 
 /// <summary>
 /// Parses S-57 vector-record updates for the currently supported VRPT,
@@ -33,7 +37,7 @@ public static class S57VectorUpdateReader
     private static readonly HashSet<string> ModifyFields =
         new(StringComparer.Ordinal)
         {
-            "0001", "VRID", "ATTV", "VRPC", "VRPT", "SGCC", "SG2D", "SG3D"
+            "0001", "VRID", "ATTV", "VRPC", "VRPT", "SGCC", "SG2D", "SG3D", "AR2D", "EL2D"
         };
 
     public static S57VectorUpdate Read(
@@ -57,7 +61,7 @@ public static class S57VectorUpdateReader
         // ATTV update values may contain lexical-level delete markers, which
         // are valid update instructions but not ordinary base-record values.
         var identityAndGeometryRecord = new S57DataRecord(
-            raw.Fields.Where(field => field.Tag is not ("ATTV" or "VRPC" or "SGCC")).ToArray());
+            raw.Fields.Where(field => field.Tag is not ("ATTV" or "VRPC" or "SGCC" or "AR2D" or "EL2D" or "CT2D")).ToArray());
         var vector = pointerEncoding == S57PointerEncoding.Binary
             ? S57VectorRecordReader.Read(identityAndGeometryRecord, pointerEncoding)
             : S57VectorRecordReader.Read(identityAndGeometryRecord, ddr);
@@ -95,8 +99,8 @@ public static class S57VectorUpdateReader
         {
             if (!ModifyFields.Contains(field.Tag))
                 throw new NotSupportedException($"S-57 vector modify field '{field.Tag}' is not supported.");
-            if (field.Tag is "ARCC" or "AR2D" or "EL2D" or "CT2D")
-                throw new NotSupportedException("S-57 curve-coordinate update controls are not yet supported.");
+            if (field.Tag is "ARCC" or "CT2D")
+                throw new NotSupportedException($"S-57 vector update field '{field.Tag}' is not supported by the coordinate update profile.");
         }
 
         var attributes = raw.FindFields("ATTV")
@@ -116,16 +120,19 @@ public static class S57VectorUpdateReader
             pointerFields.Count != pointerControl.Count)
             throw new Iso8211Exception("S-57 VRPC count must match the number of VRPT pointers in the update record.");
 
+        var curveCoordinateUpdates = ReadCurveCoordinateUpdates(raw, pointerEncoding);
         var hasCoordinates = vector.Coordinates2D.Count != 0 ||
             vector.Coordinates3D.Count != 0 ||
             vector.RealCoordinates2D.Count != 0 ||
-            vector.RealCoordinates3D.Count != 0;
+            vector.RealCoordinates3D.Count != 0 ||
+            curveCoordinateUpdates.Sum(item => item.Coordinates.Count) != 0;
         if (coordinateControl is { Instruction: S57RecordUpdateInstruction.Delete } && hasCoordinates)
             throw new Iso8211Exception("S-57 SGCC delete updates must not carry replacement coordinates.");
         if (coordinateControl is { Instruction: S57RecordUpdateInstruction.Insert or S57RecordUpdateInstruction.Modify })
         {
             var coordinateCount = vector.Coordinates2D.Count + vector.Coordinates3D.Count +
-                vector.RealCoordinates2D.Count + vector.RealCoordinates3D.Count;
+                vector.RealCoordinates2D.Count + vector.RealCoordinates3D.Count +
+                curveCoordinateUpdates.Sum(item => item.Coordinates.Count);
             if (coordinateCount != coordinateControl.Count)
                 throw new Iso8211Exception("S-57 SGCC count must match the number of coordinate tuples in the update record.");
         }
@@ -137,7 +144,33 @@ public static class S57VectorUpdateReader
         return new S57VectorUpdate(vector.Identifier, null, attributes,
             pointerControl, vector.Pointers, coordinateControl,
             vector.Coordinates2D, vector.Coordinates3D,
-            vector.RealCoordinates2D, vector.RealCoordinates3D);
+            vector.RealCoordinates2D, vector.RealCoordinates3D, curveCoordinateUpdates);
+    }
+
+    private static IReadOnlyList<S57CurveCoordinateUpdate> ReadCurveCoordinateUpdates(
+        S57DataRecord raw, S57PointerEncoding encoding)
+    {
+        var fields = raw.Fields.Where(field => field.Tag is "AR2D" or "EL2D").ToArray();
+        if (fields.Length == 0) return Array.Empty<S57CurveCoordinateUpdate>();
+        if (encoding != S57PointerEncoding.Binary)
+            throw new NotSupportedException("ASCII S-57 AR2D/EL2D update coordinates are not supported.");
+        var result = new List<S57CurveCoordinateUpdate>(fields.Length);
+        foreach (var field in fields)
+        {
+            var groupLength = field.Tag == "AR2D" ? 24 : 40;
+            var pointCount = field.Tag == "AR2D" ? 3 : 5;
+            if (field.Data.Length == 0 || field.Data.Length % groupLength != 0)
+                throw new Iso8211Exception($"Binary S-57 {field.Tag} update must contain complete curve coordinate groups.");
+            var coordinates = new List<S57Coordinate2D>(field.Data.Length / 8);
+            for (var offset = 0; offset < field.Data.Length; offset += 8)
+                coordinates.Add(new S57Coordinate2D(
+                    BinaryPrimitives.ReadInt32LittleEndian(field.Data.AsSpan(offset, 4)),
+                    BinaryPrimitives.ReadInt32LittleEndian(field.Data.AsSpan(offset + 4, 4))));
+            if (coordinates.Count % pointCount != 0)
+                throw new Iso8211Exception($"Binary S-57 {field.Tag} update has an incomplete coordinate group.");
+            result.Add(new S57CurveCoordinateUpdate(field.Tag, coordinates));
+        }
+        return result;
     }
 
     private static S57VectorUpdate Empty(S57VectorRecordIdentifier identifier) =>
