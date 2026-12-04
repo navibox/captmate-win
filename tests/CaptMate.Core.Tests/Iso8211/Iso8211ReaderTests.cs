@@ -88,6 +88,13 @@ public sealed class Iso8211ReaderTests
     }
 
     [Fact]
+    public void ReadRecord_RejectsInvalidExtendedRecordBaseAddress()
+    {
+        var leader = Encoding.ASCII.GetBytes("00000" + "3D 10" + "00" + "00001" + "   " + "6404");
+        Assert.Throws<InvalidDataException>(() => new Iso8211Reader().ReadRecord(leader));
+    }
+
+    [Fact]
     public void ReadRecord_RejectsInvalidTerminator()
     {
         var bytes = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);
