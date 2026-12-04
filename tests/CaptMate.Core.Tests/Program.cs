@@ -855,16 +855,16 @@ static void TestS57DataRecord()
 static void TestS57FormatControlDecoder()
 {
     static byte[] Field(string controls, string name, string array, string format) =>
-        Encoding.ASCII.GetBytes(controls + name + "\\x1F" + array + "\\x1F" + format);
+        Encoding.ASCII.GetBytes(controls + name + "\x1F" + array + "\x1F" + format);
     var ddr = S57DataDescriptiveRecordReader.Read(new Iso8211Record(300, '3', 'L', 9, 100,
     [
-        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\\x1F" + "0001FRID")),
+        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\x1F" + "0001FRID")),
         new Iso8211Field("0001", Field("0100;&   ", "Record identifier", "RCNM!RCID", "(A(2),I(4))")),
         new Iso8211Field("FRID", Field("1600;&   ", "Feature identifier", "RCNM!RCID!PRIM", "(A(2),I(4),I(1),R(6.2))"))
     ]));
     var definition = ddr.FindField("FRID")!;
     var decoded = S57FormatControlDecoder.Decode(
-        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5")), definition);
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5 ")), definition);
     Assert(decoded.Count == 4 &&
         decoded[0] == new S57DecodedValue(S57DecodedValueKind.Text, "FE") &&
         decoded[1] == new S57DecodedValue(S57DecodedValueKind.Integer, 12L) &&
@@ -883,11 +883,11 @@ static void TestS57FormatControlDecoder()
         "Nested repetition groups should expand in declared order.");
 
     AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
-        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00X1 12.5")), definition));
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00X1 12.5 ")), definition));
     AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5extra")), definition));
     AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
-        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5")),
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5 ")),
         definition with { FormatControls = "(A(*))" }));
 }
 
