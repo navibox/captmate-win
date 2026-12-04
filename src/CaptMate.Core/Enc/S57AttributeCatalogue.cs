@@ -6,9 +6,19 @@ namespace CaptMate.Core.Enc;
 public enum S57AttributeValueType
 {
     Text,
+    CodedString,
     Integer,
     Real,
-    Enumeration
+    Enumeration,
+    List
+}
+
+public enum S57ObjectClassCategory
+{
+    Meta,
+    Cartographic,
+    Geo,
+    Collection
 }
 
 public enum S57AttributeInterpretationStatus
@@ -26,17 +36,29 @@ public sealed record S57AttributeDefinition(
     int Code,
     string Acronym,
     S57AttributeValueType ValueType,
-    IReadOnlyDictionary<string, string>? EnumeratedValues = null);
+    IReadOnlyDictionary<string, string>? EnumeratedValues = null,
+    string? Label = null,
+    string? Definition = null,
+    string? MeasurementUnit = null,
+    string? Format = null,
+    string? MinimumValue = null,
+    string? MaximumValue = null,
+    string? AuthorizingAgency = null);
 
 public sealed record S57ObjectClassAttributeReference(
     S57AttributeSet Set,
     int Code,
-    bool IsMandatory = false);
+    bool IsMandatory = false,
+    string? AttributeGroup = null);
 
 public sealed record S57ObjectClassDefinition(
     int Code,
     string Acronym,
-    IReadOnlyList<S57ObjectClassAttributeReference> Attributes);
+    IReadOnlyList<S57ObjectClassAttributeReference> Attributes,
+    string? Label = null,
+    S57ObjectClassCategory? Category = null,
+    string? Definition = null,
+    string? AuthorizingAgency = null);
 
 public sealed record S57InterpretedAttribute(
     S57AttributeSet Set,
@@ -97,12 +119,13 @@ public sealed class S57AttributeCatalogue
             if (!Enum.IsDefined(item.Set) || !Enum.IsDefined(item.ValueType) ||
                 item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym))
                 throw new ArgumentException("S-57 attribute definitions require valid set, code, type and acronym.", nameof(attributes));
-            if (item.ValueType == S57AttributeValueType.Enumeration &&
+            if (item.ValueType is S57AttributeValueType.Enumeration or S57AttributeValueType.List &&
                 (item.EnumeratedValues is null || item.EnumeratedValues.Count == 0 ||
                  item.EnumeratedValues.Any(pair => string.IsNullOrWhiteSpace(pair.Key) ||
                      string.IsNullOrWhiteSpace(pair.Value))))
                 throw new ArgumentException($"Enumerated S-57 attribute {item.Acronym} requires a non-empty value domain.", nameof(attributes));
-            if (item.ValueType != S57AttributeValueType.Enumeration && item.EnumeratedValues is { Count: > 0 })
+            if (item.ValueType is not (S57AttributeValueType.Enumeration or S57AttributeValueType.List) &&
+                item.EnumeratedValues is { Count: > 0 })
                 throw new ArgumentException($"Non-enumerated S-57 attribute {item.Acronym} cannot declare an enumeration domain.", nameof(attributes));
             var immutableAttribute = item with
             {
@@ -147,6 +170,22 @@ public sealed class S57AttributeCatalogue
 /// </summary>
 public static class S57FeatureAttributeInterpreter
 {
+    private static bool IsWithinRange(long value, string? minimum, string? maximum) =>
+        IsWithinRange((decimal)value, minimum, maximum);
+
+    private static bool IsWithinRange(decimal value, string? minimum, string? maximum)
+    {
+        if (!string.IsNullOrWhiteSpace(minimum) &&
+            decimal.TryParse(minimum, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint |
+                NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var min) && value < min)
+            return false;
+        if (!string.IsNullOrWhiteSpace(maximum) &&
+            decimal.TryParse(maximum, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint |
+                NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out var max) && value > max)
+            return false;
+        return true;
+    }
+
     public static S57FeatureAttributeInterpretation Interpret(
         S57FeatureObject feature, S57AttributeCatalogue catalogue)
     {
@@ -196,12 +235,14 @@ public static class S57FeatureAttributeInterpreter
             switch (definition.ValueType)
             {
                 case S57AttributeValueType.Text:
+                case S57AttributeValueType.CodedString:
                     Add(S57AttributeInterpretationStatus.Recognized,
                         definition.Acronym, attribute.Value, attribute.Value, null);
                     break;
                 case S57AttributeValueType.Integer:
                     if (long.TryParse(attribute.Value, NumberStyles.AllowLeadingSign,
-                        CultureInfo.InvariantCulture, out var integer))
+                        CultureInfo.InvariantCulture, out var integer) &&
+                        IsWithinRange(integer, definition.MinimumValue, definition.MaximumValue))
                         Add(S57AttributeInterpretationStatus.Recognized,
                             definition.Acronym, integer, integer, null);
                     else
@@ -211,7 +252,8 @@ public static class S57FeatureAttributeInterpreter
                 case S57AttributeValueType.Real:
                     if (decimal.TryParse(attribute.Value,
                         NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
-                        CultureInfo.InvariantCulture, out var real))
+                        CultureInfo.InvariantCulture, out var real) &&
+                        IsWithinRange(real, definition.MinimumValue, definition.MaximumValue))
                         Add(S57AttributeInterpretationStatus.Recognized,
                             definition.Acronym, real, real, null);
                     else
@@ -226,6 +268,23 @@ public static class S57FeatureAttributeInterpreter
                         Add(S57AttributeInterpretationStatus.InvalidValue,
                             definition.Acronym, null, null,
                             $"Value '{attribute.Value}' is outside the declared domain for {definition.Acronym}.");
+                    break;
+                case S57AttributeValueType.List:
+                    var listValues = attribute.Value.Split(new[] { ',', '/' },
+                        StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                    if (listValues.Length > 0 &&
+                        listValues.All(value => definition.EnumeratedValues!.ContainsKey(value)))
+                    {
+                        var labels = listValues.Select(value => definition.EnumeratedValues![value]).ToArray();
+                        Add(S57AttributeInterpretationStatus.Recognized,
+                            definition.Acronym, Array.AsReadOnly(listValues), string.Join(", ", labels), null);
+                    }
+                    else
+                    {
+                        Add(S57AttributeInterpretationStatus.InvalidValue,
+                            definition.Acronym, null, null,
+                            $"One or more values in '{attribute.Value}' are outside the declared list domain for {definition.Acronym}.");
+                    }
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(catalogue));
