@@ -1319,8 +1319,9 @@ static void TestS57GeometryBuilder()
         new S57FeatureSpatialPointer(new S57SpatialRecordReference(110, 1),
             S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
     ]);
+    var asciiMultipliers = new S57CoordinateMultipliers(1, 1, S57CoordinateUnits.Geographic);
     var asciiPointGeometry = S57FeatureGeometryBuilder.Build(
-        asciiPointFeature, new S57VectorRecordStore([asciiPointVector]), multipliers);
+        asciiPointFeature, new S57VectorRecordStore([asciiPointVector]), asciiMultipliers);
     Assert(asciiPointGeometry.Kind == S57FeatureGeometryKind.Point,
         "ASCII SG2D coordinates should participate in feature point reconstruction.");
     AssertNear(25.123456, asciiPointGeometry.Coordinates.Single().LatitudeDegrees, 1e-9);
@@ -1332,10 +1333,13 @@ static void TestS57GeometryBuilder()
             S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
     ]);
     var asciiSoundingGeometry = S57FeatureGeometryBuilder.Build(
-        asciiSoundingFeature, new S57VectorRecordStore([asciiSoundingVector]), multipliers);
+        asciiSoundingFeature, new S57VectorRecordStore([asciiSoundingVector]), asciiMultipliers);
     Assert(asciiSoundingGeometry.Kind == S57FeatureGeometryKind.MultiPoint &&
         asciiSoundingGeometry.ScaledThirdCoordinates.SequenceEqual(new[] { -12.3m, -15.4m }),
         "ASCII SG3D sounding arrays should reconstruct multipoints while retaining direct real values.");
+
+    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+        asciiPointFeature, new S57VectorRecordStore([asciiPointVector]), multipliers));
 
     var node1 = Node(120, 1, 10_000_000, 20_000_000);
     var node2 = Node(120, 2, 11_000_000, 21_000_000);
