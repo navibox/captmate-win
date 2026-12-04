@@ -11,6 +11,7 @@ public sealed class ChartCanvas : FrameworkElement
     private Point _dragStart;
     private bool _dragging;
     private double _zoom = 1;
+    private readonly HashSet<ushort> _hiddenLayers = [];
     private double _minX = -20037508.34, _maxX = 20037508.34;
     private double _minY = -20037508.34, _maxY = 20037508.34;
 
@@ -66,6 +67,7 @@ public sealed class ChartCanvas : FrameworkElement
         var coast = new Pen(new SolidColorBrush(Color.FromRgb(54, 91, 88)), 1.2);
         foreach (var feature in Chart.Features.Values)
         {
+            if (_hiddenLayers.Contains(feature.Frid.ObjectClass)) continue;
             var points = Chart.BuildGeometry(feature);
             if (points.Count == 0) continue;
             var screen = points.Select(ToScreen).ToArray();
@@ -82,6 +84,13 @@ public sealed class ChartCanvas : FrameworkElement
                 dc.DrawEllipse(Brushes.DarkSlateBlue, null, screen[0], 2.5, 2.5);
         }
         DrawLabel(dc, "Wheel: zoom   ·   Drag: pan   ·   Click: inspect", new Point(12, 12));
+    }
+
+    public void SetLayerVisibility(ushort objectClass, bool visible)
+    {
+        if (visible) _hiddenLayers.Remove(objectClass);
+        else _hiddenLayers.Add(objectClass);
+        InvalidateVisual();
     }
 
     public void FocusFeature(FeatureObject feature)
@@ -154,6 +163,7 @@ public sealed class ChartCanvas : FrameworkElement
         var best = 18.0;
         foreach (var feature in Chart.Features.Values)
         {
+            if (_hiddenLayers.Contains(feature.Frid.ObjectClass)) continue;
             foreach (var coordinate in Chart.BuildGeometry(feature))
             {
                 var point = ToScreen(coordinate);

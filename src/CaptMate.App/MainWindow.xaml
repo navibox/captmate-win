@@ -26,7 +26,14 @@
                         <TextBlock Text="Chart layers" FontSize="16" FontWeight="SemiBold" Foreground="#173B4D"/>
                         <TextBlock Text="S-57 object classes" Foreground="#74848C" Margin="0,3,0,10"/>
                     </StackPanel>
-                    <ListBox x:Name="LayerList" BorderThickness="0" DisplayMemberPath="DisplayName"/>
+                    <ListBox x:Name="LayerList" BorderThickness="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding DisplayName}" IsChecked="{Binding IsVisible, Mode=TwoWay}"
+                                          Checked="LayerVisibility_Changed" Unchecked="LayerVisibility_Changed" Margin="2,4"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </DockPanel>
             </Border>
             <Border Grid.Column="2" Background="#DCE8E9" CornerRadius="6" ClipToBounds="True">

@@ -32,8 +32,8 @@ public partial class MainWindow : Window
             _chart = new EncChartReader().Read(stream, Path.GetFileName(dialog.FileName));
             ChartView.Chart = _chart;
             LayerList.ItemsSource = _chart.Features.Values
-                .Select(feature => feature.Frid.ObjectClass).Distinct().Order()
-                .Select(id => new EncLayer(id, $"OBJL_{id}", $"Object class {id} ({_chart.Features.Values.Count(f => f.Frid.ObjectClass == id)})"))
+                .GroupBy(feature => feature.Frid.ObjectClass).OrderBy(group => group.Key)
+                .Select(group => new EncLayerViewModel(group.Key, $"Object class {group.Key} ({group.Count()})", ChartView))
                 .ToArray();
             StatusText.Text = $"{Path.GetFileName(dialog.FileName)} · {_chart.Features.Count} features · {_chart.SpatialObjects.Count} spatial";
             InspectorPanel.Children.Clear();
@@ -45,6 +45,8 @@ public partial class MainWindow : Window
             StatusText.Text = "Chart load failed";
         }
     }
+
+    private void LayerVisibility_Changed(object sender, RoutedEventArgs e) => ChartView.InvalidateVisual();
 
     private void ChartView_FeatureSelected(object? sender, FeatureObject feature) => ShowFeature(feature);
 
