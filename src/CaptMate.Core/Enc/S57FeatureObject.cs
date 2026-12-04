@@ -27,7 +27,8 @@ public sealed record S57FeatureObject(
     S57FeatureRecordIdentifier FeatureRecordIdentifier,
     S57FeatureObjectIdentifier FeatureIdentifier,
     IReadOnlyList<S57FeatureAttribute> Attributes,
-    IReadOnlyList<S57FeatureAttribute> NationalAttributes)
+    IReadOnlyList<S57FeatureAttribute> NationalAttributes,
+    IReadOnlyList<S57FeatureSpatialPointer> SpatialPointers)
 {
     public S57FeaturePrimitive Primitive => FeatureRecordIdentifier.Primitive;
     public int ObjectClassCode => FeatureRecordIdentifier.ObjectClassCode;
@@ -94,7 +95,8 @@ public static class S57FeatureObjectReader
 {
     public static S57FeatureObject Read(
         S57DecodedDataRecord decoded, S57DataRecord raw,
-        S57AttributeEncoding attributeEncoding = S57AttributeEncoding.Binary)
+        S57AttributeEncoding attributeEncoding = S57AttributeEncoding.Binary,
+        S57PointerEncoding pointerEncoding = S57PointerEncoding.Binary)
     {
         ArgumentNullException.ThrowIfNull(decoded);
         ArgumentNullException.ThrowIfNull(raw);
@@ -112,7 +114,27 @@ public static class S57FeatureObjectReader
 
         var attributes = ReadAttributes(raw, "ATTF", S57AttributeSet.Feature, attributeEncoding);
         var nationalAttributes = ReadAttributes(raw, "NATF", S57AttributeSet.National, attributeEncoding);
-        return new S57FeatureObject(recordIdentity, frid, foid, attributes, nationalAttributes);
+        var spatialPointers = raw.FindFields("FSPT")
+            .Select(field => S57FeatureSpatialPointerReader.Read(field, pointerEncoding)).ToArray();
+        ValidateSpatialPointers(frid.Primitive, spatialPointers);
+        return new S57FeatureObject(recordIdentity, frid, foid, attributes, nationalAttributes, spatialPointers);
+    }
+
+    private static void ValidateSpatialPointers(
+        S57FeaturePrimitive primitive, IReadOnlyList<S57FeatureSpatialPointer> pointers)
+    {
+        if (primitive == S57FeaturePrimitive.NoGeometry && pointers.Count != 0)
+            throw new Iso8211Exception("An S-57 feature with PRIM=N must not reference spatial records.");
+        if (primitive == S57FeaturePrimitive.Point)
+        {
+            if (pointers.Count > 1)
+                throw new Iso8211Exception("An S-57 point feature must not reference multiple spatial records.");
+            if (pointers.Any(pointer =>
+                pointer.Orientation != S57PointerOrientation.Null ||
+                pointer.Usage != S57PointerUsage.Null ||
+                pointer.Masking != S57PointerMasking.Null))
+                throw new Iso8211Exception("S-57 point-feature FSPT indicators must all be null.");
+        }
     }
 
     private static IReadOnlyList<S57FeatureAttribute> ReadAttributes(
