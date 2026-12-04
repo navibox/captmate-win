@@ -53,6 +53,11 @@ var tests = new (string Name, Action Run)[]
         var noEta = RouteNavigation.Calculate(route, 0, new GeoPosition(0, 0), invalidSpeed, now);
         Assert(!noEta.HasValidSpeed && noEta.EstimatedArrivalAt is null,
             "Invalid speed data must not be used to invent an ETA.");
+        var staleSpeed = speed with { ReceivedAt = now.AddMinutes(-5) };
+        var staleEta = RouteNavigation.Calculate(route, 0, new GeoPosition(0, 0),
+            staleSpeed, now, TimeSpan.FromSeconds(30));
+        Assert(!staleEta.HasValidSpeed && staleEta.EstimatedArrivalAt is null,
+            "Stale speed data must not be used to calculate route ETA.");
 
         AssertThrows<ArgumentException>(() => new RoutePlan("bad", "Duplicate IDs",
         [
