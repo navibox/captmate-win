@@ -72,7 +72,8 @@
 - [x] Combine feature and vector updates in one copy-on-write cell transaction and validate final FSPT/VRPT cross-record references before returning the updated cell.
 - [x] Read binary/ASCII S-57 update interchange files from DDR through FE/vector update records, reject duplicate target identities, and provide one-call atomic update application.
 - [ ] Apply SGCC updates to AR2D/EL2D/CT2D curve coordinates; support update-set metadata sequencing and unclassified update record handling.
-- [ ] Decode FFPT feature-to-feature pointers and their FFPC update controls; implement collection/nominated-master relationships.
+- [x] Decode binary/ASCII FFPT LNAM, RIND and COMT; apply FFPC feature-pointer insert/delete/modify updates and validate self-reference/explicit collection relationship constraints.
+- [ ] Resolve FFPT targets across cells and automatically classify collection object classes from the official object catalogue before enforcing collection master/slave/peer rules.
 - [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
