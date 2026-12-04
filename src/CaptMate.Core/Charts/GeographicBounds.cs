@@ -40,6 +40,24 @@ public sealed record GeographicBounds
             : position.LongitudeDegrees >= West && position.LongitudeDegrees <= East;
     }
 
+    /// <summary>Returns whether this coverage intersects an XYZ tile footprint.</summary>
+    public bool IntersectsTile(TileCoordinate tile)
+    {
+        if (tile.Zoom is < 0 or > WebMercatorProjection.MaximumTileZoom)
+            throw new ArgumentOutOfRangeException(nameof(tile));
+        var count = 1 << tile.Zoom;
+        if (tile.X < 0 || tile.X >= count || tile.Y < 0 || tile.Y >= count)
+            throw new ArgumentOutOfRangeException(nameof(tile));
+
+        var westNorth = WebMercatorProjection.Unproject(
+            new MapPoint(tile.X * 256.0, tile.Y * 256.0), tile.Zoom);
+        var eastSouth = WebMercatorProjection.Unproject(
+            new MapPoint((tile.X + 1) * 256.0, (tile.Y + 1) * 256.0), tile.Zoom);
+        return Intersects(new GeographicBounds(
+            westNorth.LongitudeDegrees, eastSouth.LatitudeDegrees,
+            eastSouth.LongitudeDegrees, westNorth.LatitudeDegrees));
+    }
+
     public bool Intersects(GeographicBounds other)
     {
         ArgumentNullException.ThrowIfNull(other);
