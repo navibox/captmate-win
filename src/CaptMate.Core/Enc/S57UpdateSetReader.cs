@@ -161,7 +161,7 @@ public static class S57UpdateSetReader
         var nameText = Encoding.ASCII.GetString(field.Data, 0, 2);
         var asciiNameCode = nameText switch
         {
-            "FE" => 100, "VI" => 110, "VC" => 120, "VE" => 130, "VF" => 140,
+            "DS" => 10, "FE" => 100, "VI" => 110, "VC" => 120, "VE" => 130, "VF" => 140,
             _ => throw new Iso8211Exception($"ASCII S-57 update 0001 has unsupported RCNM '{nameText}'.")
         };
         if (!uint.TryParse(Encoding.ASCII.GetString(field.Data, 2, 10),
