@@ -1478,7 +1478,7 @@ static void TestS57DataSetParameters()
         asciiParameters.SoundingMultiplier == 10,
         "ASCII DSPM should decode variable-width integers and geographic coordinate units.");
 
-    var emptyCommentData = asciiData[..asciiData.LastIndexOf("ENC test", StringComparison.Ordinal)] + "\x1F";
+    var emptyCommentData = asciiData[..asciiData.LastIndexOf("ENC test", StringComparison.Ordinal)];
     var emptyComment = S57DataSetParametersReader.ReadAscii(
         new Iso8211Field("DSPM", Encoding.ASCII.GetBytes(emptyCommentData)), asciiDefinition);
     Assert(emptyComment == asciiParameters,
