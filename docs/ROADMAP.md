@@ -58,7 +58,8 @@
 - [x] Decode binary DSPM coordinate units, COMF/SOMF, compilation scale and datum/unit codes with strict length/range validation.
 - [x] Reconstruct point features from node coordinates and line features from ordered edge/node topology, honoring edge orientation and validating connected endpoints.
 - [x] Reconstruct edge-based and full-topology face area rings in pointer sequence, preserving exterior/interior/truncated boundary roles, requiring explicit closure, and validating S-57 clockwise exterior/counter-clockwise interior winding, non-zero area, self-intersection and interior-ring containment.
-- [ ] Decode ASCII variable-width SG2D/SG3D coordinate tuples; reconstruct curved geometry and apply ENC updates.
+- [x] Decode ASCII variable-width SG2D/SG3D coordinate tuples and ASCII DSPM metadata; reconstruct point and sounding geometry without applying binary multipliers to real values.
+- [ ] Decode ARCC/AR2D/EL2D/CT2D curve geometry and apply ENC updates.
 - [ ] Complete remaining S-57 format controls, attribute catalogue/domain interpretation, ASCII coordinate/DSPM decoding, curved geometry, ring winding/containment validation, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
