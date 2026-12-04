@@ -1976,6 +1976,8 @@ static void TestS57ObjectCatalogueReader()
         ("DDDF", Definition(2, "A", "CATDEP", 42, "Category of depth", "F", "Depth category."))));
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 3)),
         ("DDDF", Definition(3, "A", "DRVAL1", 43, "Minimum depth", "F", "Minimum depth value."))));
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 4)),
+        ("DDDF", Definition(4, "A", "COLOUR", 44, "Colour", "F", "Colour list."))));
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IO", 1)),
         ("DDDI", DomainIdentifier(1, 42, "E")),
         ("DDOM", DomainValue("V", "1", "Very shallow")),
@@ -1984,24 +1986,32 @@ static void TestS57ObjectCatalogueReader()
         ("DDDI", DomainIdentifier(2, 43, "F", "m", "F(5.1)")),
         ("DDOM", DomainValue("N", "0", "Minimum")),
         ("DDOM", DomainValue("M", "1000", "Maximum"))));
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IO", 3)),
+        ("DDDI", DomainIdentifier(3, 44, "L")),
+        ("DDOM", DomainValue("V", "1", "Red")),
+        ("DDOM", DomainValue("V", "2", "Green"))));
     records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IS", 1)),
         ("DDSI", SchemaIdentifier(1, 42)),
         ("DDSC", SchemaAttribute(42, "A")),
-        ("DDSC", SchemaAttribute(43, "B"))));
+        ("DDSC", SchemaAttribute(43, "B")),
+        ("DDSC", SchemaAttribute(44, "C"))));
     using var stream = new MemoryStream(ddr.Concat(records.SelectMany(record => record)).ToArray());
     var imported = S57ObjectCatalogueReader.Read(stream, "IHOOCDD.031");
-    Assert(imported.Edition == "3.1" && imported.ObjectClassCount == 1 && imported.AttributeCount == 2,
+    Assert(imported.Edition == "3.1" && imported.ObjectClassCount == 1 && imported.AttributeCount == 3,
         "OCDD importer must return edition-matched object and attribute counts.");
     var feature = new S57FeatureObject(
         new S57RecordIdentity("FE", 1),
         new S57FeatureRecordIdentifier("FE", 1, S57FeaturePrimitive.Area, 1, 42, 1, S57RecordUpdateInstruction.Insert),
         new S57FeatureObjectIdentifier("US", 1, 1),
-        [new S57FeatureAttribute(S57AttributeSet.Feature, 42, "2"), new S57FeatureAttribute(S57AttributeSet.Feature, 43, "12.5")],
+        [new S57FeatureAttribute(S57AttributeSet.Feature, 42, "2"), new S57FeatureAttribute(S57AttributeSet.Feature, 43, "12.5"), new S57FeatureAttribute(S57AttributeSet.Feature, 44, "1,2")],
         Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureSpatialPointer>());
     var interpretation = S57FeatureAttributeInterpreter.Interpret(feature, imported.Catalogue);
     Assert(interpretation.ObjectClassAcronym == "DEPARE" &&
         interpretation.Attributes.Single(item => item.Code == 42).DisplayValue == "Deep area" &&
-        interpretation.Attributes.Single(item => item.Code == 43).Value is decimal depth && depth == 12.5m,
+        interpretation.Attributes.Single(item => item.Code == 43).Value is decimal depth && depth == 12.5m &&
+        interpretation.Attributes.Single(item => item.Code == 44).Value is IReadOnlyList<string> colours &&
+        colours.SequenceEqual(new[] { "1", "2" }) &&
+        interpretation.Attributes.Single(item => item.Code == 44).DisplayValue == "Red, Green",
         "Imported OCDD schemas, enumerations and numeric ranges must feed the existing feature interpreter.");
     AssertThrows<ArgumentException>(() => S57ObjectCatalogueReader.Read(new MemoryStream(), "IHOOCDD.032"));
 }
