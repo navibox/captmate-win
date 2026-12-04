@@ -1294,6 +1294,26 @@ static void TestS57GeometryBuilder()
         sounding.ScaledThirdCoordinates[1] == -15.4m,
         "Grouped SG3D soundings should preserve all positions and SOMF-scaled values without assigning an unverified physical unit.");
 
+    var asciiGeometryDdr = new S57DataDescriptiveRecord(
+        Array.Empty<S57FieldTagPair>(),
+        [
+            new S57FieldDefinition("SG2D", '2', '1', "00", ";&", "   ",
+                "2-D Coordinate", "*YCOO!XCOO", "(2R)"),
+            new S57FieldDefinition("SG3D", '2', '1', "00", ";&", "   ",
+                "3-D Coordinate", "*YCOO!XCOO!VE3D", "(3R)")
+        ]);
+    var asciiPointVector = S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000001001I")),
+        new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.123456\x1F55.654321"))
+    ]), asciiGeometryDdr);
+    var asciiSoundingVector = S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000002001I")),
+        new Iso8211Field("SG3D", Encoding.ASCII.GetBytes(
+            "25.1\x1F55.2\x1F-12.3\x1F25.2\x1F55.3\x1F-15.4"))
+    ]), asciiGeometryDdr);
+
     var asciiPointFeature = Feature(S57FeaturePrimitive.Point,
     [
         new S57FeatureSpatialPointer(new S57SpatialRecordReference(110, 1),
