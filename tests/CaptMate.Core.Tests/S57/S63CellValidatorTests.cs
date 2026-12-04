@@ -7,7 +7,13 @@ public sealed class S63CellValidatorTests
     [Fact]
     public void ParsePermitFile_ReadsEncSectionAndCellKeyFields()
     {
-        const string file = ":DATE 20261204 10:00\n:VERSION 2\n:ENC\nNO4D061320000830BEB9BFE3C7C6CE68B16411FD09F96982795C77B204F54D48,0,,PM,Test permit\n:ECS\n";
+        const string file = """
+:DATE 20261204 10:00
+:VERSION 2
+:ENC
+NO4D061320000830BEB9BFE3C7C6CE68B16411FD09F96982795C77B204F54D48,0,,PM,Test permit
+:ECS
+""";
         using var reader = new StringReader(file);
         var permit = Assert.Single(S63PermitFileParser.Parse(reader));
         Assert.Equal("NO4D0613", permit.CellName);
