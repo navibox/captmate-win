@@ -1,9 +1,270 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using CaptMate.Core.Charts;
+using CaptMate.Core.Geo;
+
 namespace CaptMate.Desktop;
 
-public partial class MainWindow : System.Windows.Window
+public partial class MainWindow : Window
 {
+    private readonly TileLoader _tileLoader;
+    private CancellationTokenSource? _renderCancellation;
+    private TileSourceDefinition? _source;
+    private GeoPosition _center = new(0, 0);
+    private int _zoom = 3;
+    private Point? _dragOrigin;
+    private GeoPosition _dragCenter;
+    private bool _closing;
+    private int _renderVersion;
+
     public MainWindow()
     {
         InitializeComponent();
+        var cachePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "TileCache");
+        _tileLoader = new TileLoader(cachePath);
+        UpdateZoomLabel();
+    }
+
+    private void Window_Loaded(object sender, RoutedEventArgs e) => RenderVisibleTiles();
+
+    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _closing = true;
+        _renderCancellation?.Cancel();
+        _tileLoader.Dispose();
+    }
+
+    private void ChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RenderVisibleTiles();
+
+    private async void ApplySource_Click(object sender, RoutedEventArgs e)
+    {
+        var candidate = new TileSourceDefinition("user-configured-source", SourceNameBox.Text.Trim(),
+            UrlTemplateBox.Text.Trim(), AttributionBox.Text.Trim(), 0, 22, 256, TileYOrigin.TopLeft);
+        var errors = candidate.Validate();
+        if (errors.Count > 0)
+        {
+            SetSourceError(string.Join(Environment.NewLine, errors));
+            return;
+        }
+
+        _source = candidate;
+        ConnectionStatus.Text = "CHART SOURCE CONFIGURED";
+        ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+        SourceStatusText.Text = $"Configured: {candidate.Name}\nTiles load on demand from the supplied endpoint.";
+        AttributionText.Text = candidate.Attribution;
+        EmptyState.Visibility = Visibility.Collapsed;
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void GoToView_Click(object sender, RoutedEventArgs e)
+    {
+        if (!double.TryParse(LatitudeBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) ||
+            !double.TryParse(LongitudeBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude) ||
+            !int.TryParse(ZoomBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var zoom))
+        {
+            ChartMessage.Text = "Enter valid numeric latitude, longitude and zoom values.";
+            return;
+        }
+
+        try
+        {
+            _center = new GeoPosition(latitude, longitude);
+            if (zoom is < 0 or > WebMercatorProjection.MaximumTileZoom)
+                throw new ArgumentOutOfRangeException(nameof(zoom));
+            _zoom = zoom;
+            UpdateZoomLabel();
+            await RenderVisibleTilesAsync();
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            ChartMessage.Text = "Latitude must be −90..90, longitude −180..180 and zoom 0..22.";
+        }
+    }
+
+    private async void ZoomIn_Click(object sender, RoutedEventArgs e)
+    {
+        _zoom = Math.Min(WebMercatorProjection.MaximumTileZoom, _zoom + 1);
+        UpdateZoomLabel();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void ZoomOut_Click(object sender, RoutedEventArgs e)
+    {
+        _zoom = Math.Max(0, _zoom - 1);
+        UpdateZoomLabel();
+        await RenderVisibleTilesAsync();
+    }
+
+    private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_source is null) return;
+        _dragOrigin = e.GetPosition(ChartCanvas);
+        _dragCenter = _center;
+        ChartCanvas.CaptureMouse();
+        ChartCanvas.Cursor = Cursors.SizeAll;
+    }
+
+    private async void ChartCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragOrigin is null) return;
+        _dragOrigin = null;
+        ChartCanvas.ReleaseMouseCapture();
+        ChartCanvas.Cursor = Cursors.Arrow;
+        await RenderVisibleTilesAsync();
+    }
+
+    private void ChartCanvas_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragOrigin is not Point origin || e.LeftButton != MouseButtonState.Pressed) return;
+        var delta = e.GetPosition(ChartCanvas) - origin;
+        var centerPixel = WebMercatorProjection.Project(_dragCenter, _zoom);
+        _center = WebMercatorProjection.Unproject(
+            new MapPoint(centerPixel.X - delta.X, centerPixel.Y - delta.Y), _zoom);
+        UpdateCenterFields();
+        RenderVisibleTiles();
+    }
+
+    private async void ChartCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_source is null || ChartCanvas.ActualWidth <= 0 || ChartCanvas.ActualHeight <= 0) return;
+        var anchor = e.GetPosition(ChartCanvas);
+        var oldCenterPixel = WebMercatorProjection.Project(_center, _zoom);
+        var anchorGeo = WebMercatorProjection.Unproject(
+            new MapPoint(oldCenterPixel.X + anchor.X - ChartCanvas.ActualWidth / 2,
+                oldCenterPixel.Y + anchor.Y - ChartCanvas.ActualHeight / 2), _zoom);
+        var nextZoom = Math.Clamp(_zoom + (e.Delta > 0 ? 1 : -1), 0, WebMercatorProjection.MaximumTileZoom);
+        if (nextZoom == _zoom) return;
+        var anchorAtNewZoom = WebMercatorProjection.Project(anchorGeo, nextZoom);
+        _zoom = nextZoom;
+        _center = WebMercatorProjection.Unproject(
+            new MapPoint(anchorAtNewZoom.X - anchor.X + ChartCanvas.ActualWidth / 2,
+                anchorAtNewZoom.Y - anchor.Y + ChartCanvas.ActualHeight / 2), _zoom);
+        UpdateZoomLabel();
+        UpdateCenterFields();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async Task RenderVisibleTilesAsync()
+    {
+        if (_closing || _source is null || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        _renderCancellation?.Cancel();
+        _renderCancellation?.Dispose();
+        _renderCancellation = new CancellationTokenSource();
+        var token = _renderCancellation.Token;
+        var version = ++_renderVersion;
+        var source = _source;
+        var tileSize = source.TileSize;
+        var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
+        var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+        var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+        var minTileX = (int)Math.Floor(topLeftX / tileSize);
+        var maxTileX = (int)Math.Floor((topLeftX + ChartCanvas.ActualWidth) / tileSize);
+        var minTileY = (int)Math.Floor(topLeftY / tileSize);
+        var maxTileY = (int)Math.Floor((topLeftY + ChartCanvas.ActualHeight) / tileSize);
+        var tileCount = 1 << _zoom;
+        var requests = new List<(TileCoordinate Tile, double Left, double Top)>();
+        for (var unwrappedX = minTileX; unwrappedX <= maxTileX; unwrappedX++)
+        {
+            for (var y = minTileY; y <= maxTileY; y++)
+            {
+                if (y < 0 || y >= tileCount) continue;
+                var wrappedX = ((unwrappedX % tileCount) + tileCount) % tileCount;
+                requests.Add((new TileCoordinate(_zoom, wrappedX, y),
+                    unwrappedX * tileSize - topLeftX, y * tileSize - topLeftY));
+            }
+        }
+
+        ChartCanvas.Children.Clear();
+        ChartMessage.Text = $"Loading {requests.Count} visible tiles…";
+        var tasks = requests.Select(async request =>
+        {
+            var result = await _tileLoader.LoadAsync(source, request.Tile, token);
+            return (request, result);
+        }).ToArray();
+
+        try
+        {
+            var results = await Task.WhenAll(tasks);
+            if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
+            var loaded = 0;
+            var failed = 0;
+            foreach (var item in results)
+            {
+                if (!item.result.IsAvailable || item.result.Content is null)
+                {
+                    failed++;
+                    continue;
+                }
+
+                try
+                {
+                    using var stream = new MemoryStream(item.result.Content, writable: false);
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = stream;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    var image = new Image
+                    {
+                        Source = bitmap, Width = tileSize, Height = tileSize,
+                        Stretch = System.Windows.Media.Stretch.Fill, SnapsToDevicePixels = true
+                    };
+                    Canvas.SetLeft(image, item.request.Left);
+                    Canvas.SetTop(image, item.request.Top);
+                    ChartCanvas.Children.Add(image);
+                    loaded++;
+                }
+                catch (Exception exception) when (exception is NotSupportedException or IOException or FormatException)
+                {
+                    failed++;
+                }
+            }
+
+            ChartMessage.Text = failed == 0
+                ? $"Tiles displayed: {loaded} · Zoom {_zoom}"
+                : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
+            ConnectionIndicator.Fill = loaded > 0
+                ? System.Windows.Media.Brushes.SeaGreen : System.Windows.Media.Brushes.DarkOrange;
+            ConnectionStatus.Text = loaded > 0 ? "CHART TILES LOADED" : "NO TILES AVAILABLE";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            if (version == _renderVersion)
+            {
+                ChartMessage.Text = $"Chart loading failed: {exception.Message}";
+                ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+                ConnectionStatus.Text = "CHART LOAD ERROR";
+            }
+        }
+    }
+
+    private void RenderVisibleTiles() => _ = RenderVisibleTilesAsync();
+
+    private void SetSourceError(string message)
+    {
+        SourceStatusText.Text = message;
+        ChartMessage.Text = "Chart source configuration is invalid.";
+        ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+        ConnectionStatus.Text = "INVALID CHART SOURCE";
+    }
+
+    private void UpdateZoomLabel()
+    {
+        ZoomLabel.Text = $"ZOOM {_zoom}";
+        ZoomBox.Text = _zoom.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void UpdateCenterFields()
+    {
+        LatitudeBox.Text = _center.LatitudeDegrees.ToString("F6", CultureInfo.InvariantCulture);
+        LongitudeBox.Text = _center.LongitudeDegrees.ToString("F6", CultureInfo.InvariantCulture);
     }
 }
