@@ -6,7 +6,12 @@ public sealed record S57FeatureUpdate(
     S57FeatureObject? InsertedFeature,
     IReadOnlyList<S57AttributeUpdate> AttributeUpdates,
     S57IndexedUpdateControl? SpatialPointerControl,
-    IReadOnlyList<S57FeatureSpatialPointer> SpatialPointerUpdates);
+    IReadOnlyList<S57FeatureSpatialPointer> SpatialPointerUpdates)
+{
+    public S57IndexedUpdateControl? FeaturePointerControl { get; init; }
+    public IReadOnlyList<S57FeatureFeaturePointer> FeaturePointerUpdates { get; init; } =
+        Array.Empty<S57FeatureFeaturePointer>();
+}
 
 /// <summary>
 /// Parses one schema-validated FE update record. Insert, delete and modify
@@ -18,7 +23,7 @@ public static class S57FeatureUpdateReader
     private static readonly HashSet<string> ModifyFields =
         new(StringComparer.Ordinal)
         {
-            "0001", "FRID", "ATTF", "NATF", "FSPC", "FSPT"
+            "0001", "FRID", "ATTF", "NATF", "FSPC", "FSPT", "FFPC", "FFPT"
         };
 
     public static S57FeatureUpdate Read(
@@ -99,8 +104,36 @@ public static class S57FeatureUpdateReader
             pointers.Length != control.Count)
             throw new Iso8211Exception("S-57 FSPC count must match the number of FSPT pointers in the update record.");
 
+        var featureControlFields = raw.FindFields("FFPC");
+        if (featureControlFields.Count > 1)
+            throw new Iso8211Exception("S-57 FFPC must not repeat within one feature update.");
+        S57IndexedUpdateControl? featureControl = null;
+        if (featureControlFields.Count == 1)
+        {
+            featureControl = pointerEncoding == S57PointerEncoding.Binary
+                ? S57UpdateControlReader.ReadBinary(featureControlFields[0])
+                : S57UpdateControlReader.ReadAscii(featureControlFields[0],
+                    ddr.FindField("FFPC") ??
+                    throw new Iso8211Exception("ASCII FFPC has no DDR field definition."));
+        }
+        var featurePointers = raw.FindFields("FFPT")
+            .Select(field => S57FeatureFeaturePointerReader.Read(field, pointerEncoding))
+            .ToArray();
+        if (featureControl is null && featurePointers.Length != 0)
+            throw new Iso8211Exception("S-57 FFPT changes require an FFPC control field.");
+        if (featureControl is { Instruction: S57RecordUpdateInstruction.Delete } &&
+            featurePointers.Length != 0)
+            throw new Iso8211Exception("S-57 FFPC delete updates must not carry replacement FFPT pointers.");
+        if (featureControl is { Instruction: S57RecordUpdateInstruction.Insert or S57RecordUpdateInstruction.Modify } &&
+            featurePointers.Length != featureControl.Count)
+            throw new Iso8211Exception("S-57 FFPC count must match the number of FFPT pointers in the update record.");
+
         return new S57FeatureUpdate(recordIdentity, frid, null,
-            attributes, control, pointers);
+            attributes, control, pointers)
+        {
+            FeaturePointerControl = featureControl,
+            FeaturePointerUpdates = featurePointers
+        };
     }
 }
 
