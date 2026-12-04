@@ -195,6 +195,8 @@ public partial class MainWindow : Window
 
         var validation = EncChartValidator.Validate(chart);
         StatusText.Text = $"{displayName} · {updateCount} updates · {chart.Features.Count} features · {chart.SpatialObjects.Count} spatial";
+        SecurityWarningText.Text = string.Join("  ", chart.SecurityWarnings);
+        SecurityWarningText.Visibility = chart.SecurityWarnings.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!validation.IsValid || validation.Warnings.Count > 0)
         {
             var details = string.Join(Environment.NewLine, validation.Errors.Concat(validation.Warnings));

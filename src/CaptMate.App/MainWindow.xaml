@@ -15,7 +15,10 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="Open ENC…" Click="OpenChart_Click" Padding="16,7" Margin="0,0,8,0"/>
                     <Button Content="Open S-63…" Click="OpenS63Chart_Click" Padding="16,7" Margin="0,0,10,0"/>
-                    <TextBlock x:Name="StatusText" Text="No chart loaded" Foreground="#D6E4E9" VerticalAlignment="Center"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusText" Text="No chart loaded" Foreground="#D6E4E9"/>
+                        <TextBlock x:Name="SecurityWarningText" Foreground="#FFD28A" FontSize="11" TextWrapping="Wrap" MaxWidth="360" Visibility="Collapsed"/>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>

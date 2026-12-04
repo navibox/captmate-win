@@ -4,11 +4,18 @@ public sealed class ChartDataset
 {
     private readonly Dictionary<uint, FeatureObject> _features = [];
     private readonly Dictionary<SpatialObjectKey, SpatialObject> _spatialObjects = [];
+    private readonly List<string> _securityWarnings = [];
 
     public string? DatasetName { get; init; }
     public ChartDisplayParameters DisplayParameters { get; internal set; } = new(10000000, 10);
     public IReadOnlyDictionary<uint, FeatureObject> Features => _features;
     public IReadOnlyDictionary<SpatialObjectKey, SpatialObject> SpatialObjects => _spatialObjects;
+    public IReadOnlyList<string> SecurityWarnings => _securityWarnings;
+    public void AddSecurityWarning(string warning)
+    {
+        if (!string.IsNullOrWhiteSpace(warning) && !_securityWarnings.Contains(warning))
+            _securityWarnings.Add(warning);
+    }
 
     public void AddFeature(FeatureObject feature) => _features[feature.Frid.RecordId] = feature;
     public void AddSpatialObject(SpatialObject spatial) => _spatialObjects[new SpatialObjectKey(spatial.Identifier.RecordName, spatial.Identifier.RecordId)] = spatial;

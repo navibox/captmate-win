@@ -77,6 +77,15 @@ public sealed class S63ChartLoader(IS63CellDecryptor decryptor, IS63SignatureVer
             if (!chartValidation.IsValid)
                 throw new InvalidDataException(string.Join(Environment.NewLine, chartValidation.Errors));
         }
+        if (!isUpdate && permit.ServiceLevelIndicator == 0)
+        {
+            var expiry = DateOnly.ParseExact(permit.ExpiryDate, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+            var daysRemaining = expiry.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+            if (daysRemaining < 0)
+                chart.AddSecurityWarning("SSE 25 — The ENC permit has expired. This cell may be out of date and MUST NOT be used for NAVIGATION.");
+            else if (daysRemaining <= 30)
+                chart.AddSecurityWarning($"SSE 20 — The ENC subscription expires in {daysRemaining} day(s). Contact the data supplier to renew it.");
+        }
         return chart;
     }
 }
