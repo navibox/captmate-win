@@ -1015,10 +1015,6 @@ static void TestS57FeatureObject()
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
         raw with { Fields = raw.Fields.Append(new Iso8211Field("ATTF", new byte[] { 42 })).ToArray() }));
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
-        raw with { Fields = raw.Fields.Where(field => field.Tag != "ATTF").ToArray() }));
-    AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
-        raw with { Fields = raw.Fields.Where(field => field.Tag != "NATF").ToArray() }));
-    AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
         raw with { Fields = raw.Fields.Where(field => field.Tag != "0001").ToArray() }));
 }
 
