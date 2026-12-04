@@ -13,6 +13,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("Web Mercator projection and tile addressing", TestWebMercator),
     ("Chart viewport and layer models", TestChartModels),
+    ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
     ("Bearing normalization", () =>
     {
         AssertNear(350, NavigationMath.NormalizeBearing(-10), 1e-9);
@@ -242,6 +243,76 @@ static void TestWebMercator()
 
     AssertThrows<ArgumentOutOfRangeException>(() =>
         WebMercatorProjection.Project(new GeoPosition(0, 0), 23));
+}
+
+
+static async Task TestTileLoaderAsync()
+{
+    var cache = Path.Combine(Path.GetTempPath(), $"captmate-tiles-{Guid.NewGuid():N}");
+    var payload = Encoding.UTF8.GetBytes("fake-tile-payload");
+    var handler = new StubHttpMessageHandler(_ =>
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(payload)
+        };
+        response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+        return response;
+    });
+    using var client = new HttpClient(handler);
+    using var loader = new TileLoader(cache, client);
+    var source = new TileSourceDefinition("test-source", "Test source",
+        "https://tiles.example.test/{z}/{x}/{y}.png", "Test attribution",
+        minimumZoom: 0, maximumZoom: 4);
+    var tile = new TileCoordinate(2, 1, 1);
+
+    try
+    {
+        var downloaded = await loader.LoadAsync(source, tile);
+        Assert(downloaded.Status == TileLoadStatus.Downloaded &&
+            downloaded.Content!.SequenceEqual(payload),
+            "The first tile request must download and return the original bytes.");
+        Assert(downloaded.Attribution == "Test attribution" &&
+            downloaded.ContentType == "image/png",
+            "Tile result must preserve provider attribution and media type.");
+
+        var cached = await loader.LoadAsync(source, tile);
+        Assert(cached.Status == TileLoadStatus.LoadedFromCache &&
+            cached.Content!.SequenceEqual(payload),
+            "The second tile request must return the disk-cached bytes.");
+        Assert(handler.RequestCount == 1,
+            "A cache hit must not issue another HTTP request.");
+
+        var notFoundHandler = new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.NotFound));
+        using var notFoundClient = new HttpClient(notFoundHandler);
+        using var notFoundLoader = new TileLoader(httpClient: notFoundClient);
+        var missing = await notFoundLoader.LoadAsync(source, new TileCoordinate(2, 2, 1));
+        Assert(missing.Status == TileLoadStatus.NotFound && missing.Content is null,
+            "HTTP 404 must be reported as a missing tile, not as valid chart data.");
+
+        var largeHandler = new StubHttpMessageHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(new byte[2048])
+            });
+        using var largeClient = new HttpClient(largeHandler);
+        using var smallLimitLoader = new TileLoader(httpClient: largeClient, maximumTileBytes: 1024);
+        var tooLarge = await smallLimitLoader.LoadAsync(source, new TileCoordinate(2, 3, 1));
+        Assert(tooLarge.Status == TileLoadStatus.TooLarge && tooLarge.Content is null,
+            "Oversized tile responses must be rejected.");
+
+        var badSource = new TileSourceDefinition("bad", "Bad source",
+            "file:///tmp/{z}/{x}/{y}", "Attribution");
+        var invalid = await loader.LoadAsync(badSource, tile);
+        Assert(invalid.Status == TileLoadStatus.InvalidSource,
+            "Invalid tile source definitions must fail before network access.");
+    }
+    finally
+    {
+        if (Directory.Exists(cache))
+            Directory.Delete(cache, recursive: true);
+    }
 }
 
 static void TestChartModels()
@@ -892,4 +963,23 @@ static async Task AssertCanceledAsync(Task task)
     }
 
     throw new InvalidOperationException("Expected receiver task to stop after cancellation.");
+}
+
+
+sealed class StubHttpMessageHandler : HttpMessageHandler
+{
+    private readonly Func<HttpRequestMessage, HttpResponseMessage> _responseFactory;
+    private int _requestCount;
+
+    public StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) =>
+        _responseFactory = responseFactory;
+
+    public int RequestCount => Volatile.Read(ref _requestCount);
+
+    protected override Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _requestCount);
+        return Task.FromResult(_responseFactory(request));
+    }
 }
