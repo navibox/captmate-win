@@ -74,9 +74,12 @@ public static class S57EllipsoidalArcInterpolator
         var end = ToGeographic(arc.End, coordinateMultiplier);
         var startInverse = Inverse(centre, start, ellipsoid);
         var endInverse = Inverse(centre, end, ellipsoid);
+        var coordinateQuantizationMeters = Math.PI / 180d *
+            ellipsoid.SemiMajorAxisMeters / coordinateMultiplier;
+        var radiusTolerance = Math.Max(0.05,
+            Math.Max(coordinateQuantizationMeters * 2, startInverse.DistanceMeters * 1e-8));
         if (startInverse.DistanceMeters <= 0 ||
-            Math.Abs(startInverse.DistanceMeters - endInverse.DistanceMeters) >
-                Math.Max(0.05, startInverse.DistanceMeters * 1e-8))
+            Math.Abs(startInverse.DistanceMeters - endInverse.DistanceMeters) > radiusTolerance)
             throw new Iso8211Exception("S-57 ellipsoidal circular arc start and end must lie on the same non-zero geodesic circle.");
 
         // Bearings are clockwise from north, so increasing azimuth follows
