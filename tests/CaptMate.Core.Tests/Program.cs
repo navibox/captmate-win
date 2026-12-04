@@ -26,6 +26,7 @@ var tests = new (string Name, Action Run)[]
         AssertNear(0, NavigationMath.NormalizeBearing(720), 1e-9);
     }),
     ("Secure GPX route import and export", () => TestGpxRouteStoreAsync().GetAwaiter().GetResult()),
+    ("Persistent GPX route library", () => TestRouteLibraryStoreAsync().GetAwaiter().GetResult()),
     ("Route planning and progress calculations", () =>
     {
         var route = new RoutePlan("route-1", "Northbound test",
@@ -429,6 +430,37 @@ static void TestChartModels()
         _ = new ChartLayer("bad", "Bad opacity", ChartLayerKind.Overlay, opacity: 1.5));
     AssertThrows<ArgumentOutOfRangeException>(() =>
         _ = new ChartViewport(new GeoPosition(0, 0), 3, 0, 600));
+}
+
+static async Task TestRouteLibraryStoreAsync()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "CaptMateRouteLibraryTests", Guid.NewGuid().ToString("N"));
+    try
+    {
+        var store = new RouteLibraryStore(directory);
+        Assert((await store.LoadAllAsync()).Count == 0,
+            "A missing route library should load as an empty catalogue.");
+        var route = new RoutePlan("route-1", "Saved approach",
+        [
+            new RouteWaypoint("wp-1", "Start", new GeoPosition(25, 55)),
+            new RouteWaypoint("wp-2", "Berth", new GeoPosition(25.1, 55.1))
+        ]);
+        var savedPath = await store.AddAsync(route);
+        Assert(File.Exists(savedPath), "Adding a route should create a GPX file in the route library.");
+        var loaded = await store.LoadAllAsync();
+        Assert(loaded.Count == 1 && loaded[0].IsValid &&
+            loaded[0].Route!.Name == "Saved approach",
+            "The route library should restore a persisted GPX route.");
+
+        await File.WriteAllTextAsync(Path.Combine(directory, "damaged.gpx"), "not XML");
+        var withDamage = await store.LoadAllAsync();
+        Assert(withDamage.Count == 2 && withDamage.Count(item => !item.IsValid) == 1,
+            "One damaged route file should be reported without preventing other routes from loading.");
+    }
+    finally
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+    }
 }
 
 static async Task TestGpxRouteStoreAsync()
