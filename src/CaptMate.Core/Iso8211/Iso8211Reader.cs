@@ -42,10 +42,11 @@ public sealed class Iso8211Reader
             throw new InvalidDataException("ISO 8211 record terminator is missing.");
 
         var entryMap = source.Slice(20, 4);
-        var tagWidth = ParseWidth(entryMap[0], "tag");
-        var lengthWidth = ParseWidth(entryMap[1], "field length");
-        var positionWidth = ParseWidth(entryMap[2], "field position");
-        var entryWidth = checked(tagWidth + lengthWidth + positionWidth);
+        var lengthWidth = ParseWidth(entryMap[0], "field length");
+        var positionWidth = ParseWidth(entryMap[1], "field position");
+        var reservedWidth = ParseOptionalWidth(entryMap[2], "reserved");
+        var tagWidth = ParseWidth(entryMap[3], "tag");
+        var entryWidth = checked(tagWidth + lengthWidth + positionWidth + reservedWidth);
         var directoryStart = LeaderLength;
         var directoryBytes = source.Slice(directoryStart, baseAddress - directoryStart - 1);
         if (directoryBytes.Length % entryWidth != 0)
@@ -147,10 +148,11 @@ public sealed class Iso8211Reader
             throw new InvalidDataException("ISO 8211 extended record directory terminator is missing.");
 
         var entryMap = leader.Slice(20, 4);
-        var tagWidth = ParseWidth(entryMap[0], "tag");
-        var lengthWidth = ParseWidth(entryMap[1], "field length");
-        var positionWidth = ParseWidth(entryMap[2], "field position");
-        var entryWidth = checked(tagWidth + lengthWidth + positionWidth);
+        var lengthWidth = ParseWidth(entryMap[0], "field length");
+        var positionWidth = ParseWidth(entryMap[1], "field position");
+        var reservedWidth = ParseOptionalWidth(entryMap[2], "reserved");
+        var tagWidth = ParseWidth(entryMap[3], "tag");
+        var entryWidth = checked(tagWidth + lengthWidth + positionWidth + reservedWidth);
         var entries = directory[directoryStart..^1];
         if (entries.Length % entryWidth != 0)
             throw new InvalidDataException("ISO 8211 extended record directory has a partial entry.");
@@ -172,6 +174,14 @@ public sealed class Iso8211Reader
     {
         var width = value - (byte)'0';
         if (width is < 1 or > 9)
+            throw new InvalidDataException($"ISO 8211 {name} width is invalid.");
+        return width;
+    }
+
+    private static int ParseOptionalWidth(byte value, string name)
+    {
+        var width = value - (byte)'0';
+        if (width is < 0 or > 9)
             throw new InvalidDataException($"ISO 8211 {name} width is invalid.");
         return width;
     }

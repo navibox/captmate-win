@@ -13,7 +13,7 @@ public sealed class EncChartReaderTests
         var baseAddress = 24 + directory.Length + 1;
         var recordLength = baseAddress + fieldData.Length + 1;
         var leader = Encoding.ASCII.GetBytes(recordLength.ToString("D5") + "3L 10" + "00" +
-            baseAddress.ToString("D5") + "   " + "444 ");
+            baseAddress.ToString("D5") + "   " + "4404");
         var ddrRecord = leader.Concat(directory).Concat(new byte[] { 0x1E })
             .Concat(fieldData).Concat(new byte[] { 0x1D }).ToArray();
         using var stream = new MemoryStream(ddrRecord);

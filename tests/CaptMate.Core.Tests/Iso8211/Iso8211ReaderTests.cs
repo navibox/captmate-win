@@ -46,7 +46,7 @@ public sealed class Iso8211ReaderTests
         var directory = Encoding.ASCII.GetBytes("0001" + field.Length.ToString("D6") + "0000");
         var baseAddress = 24 + directory.Length + 1;
         var recordLength = baseAddress + field.Length + 1;
-        var leader = Encoding.ASCII.GetBytes("00000" + "3D 10" + "00" + baseAddress.ToString("D5") + "   " + "464 ");
+        var leader = Encoding.ASCII.GetBytes("00000" + "3D 10" + "00" + baseAddress.ToString("D5") + "   " + "6404");
         var bytes = leader.Concat(directory).Concat(new byte[] { 0x1E }).Concat(field)
             .Concat(new byte[] { Iso8211Reader.RecordTerminator }).ToArray();
         using var stream = new MemoryStream(bytes);
@@ -90,7 +90,7 @@ public sealed class Iso8211ReaderTests
         leader.Append(fieldControlLength.ToString("D2"));
         leader.Append(baseAddress.ToString("D5"));
         leader.Append("   ");
-        leader.Append("444 ");
+        leader.Append("4404");
         var result = Encoding.ASCII.GetBytes(leader.ToString());
         return [.. result, .. Encoding.ASCII.GetBytes(directory),
             Iso8211Reader.FieldTerminator, .. fieldArea, Iso8211Reader.RecordTerminator];
