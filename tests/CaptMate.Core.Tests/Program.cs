@@ -251,6 +251,34 @@ static void TestChartModels()
     AssertNear(0, center.LatitudeDegrees, 1e-9);
     AssertNear(0, center.LongitudeDegrees, 1e-9);
 
+    var xyz = new TileSourceDefinition("nautical-base", "Nautical base",
+        "https://tiles.example.com/{z}/{x}/{y}.png", "© Example Chart Provider",
+        minimumZoom: 2, maximumZoom: 12);
+    Assert(xyz.Validate().Count == 0, "A complete HTTPS XYZ source should validate.");
+    Assert(xyz.TryBuildTileUri(new TileCoordinate(2, 2, 2), out var xyzUri, out var xyzError),
+        xyzError ?? "A valid XYZ tile URL should be generated.");
+    Assert(xyzUri!.AbsoluteUri == "https://tiles.example.com/2/2/2.png",
+        "XYZ tile coordinates must be substituted without changing their values.");
+
+    var tms = new TileSourceDefinition("tms", "TMS source",
+        "https://tiles.example.com/{z}/{x}/{y}.png", "Provider attribution",
+        minimumZoom: 0, maximumZoom: 10, yOrigin: TileYOrigin.BottomLeft);
+    Assert(tms.TryBuildTileUri(new TileCoordinate(2, 2, 2), out var tmsUri, out var tmsError),
+        tmsError ?? "A valid TMS tile URL should be generated.");
+    Assert(tmsUri!.AbsoluteUri == "https://tiles.example.com/2/2/1.png",
+        "TMS tile Y must be inverted within its zoom level.");
+
+    Assert(!xyz.TryBuildTileUri(new TileCoordinate(1, 0, 0), out _, out _),
+        "A tile outside the source zoom range must be rejected.");
+    var unsafeSource = new TileSourceDefinition("unsafe", "Unsafe",
+        "file:///tiles/{z}/{x}/{y}.png", "Provider");
+    Assert(unsafeSource.Validate().Count > 0,
+        "Non-HTTP tile URLs must be rejected.");
+    var incompleteSource = new TileSourceDefinition("incomplete", "Incomplete",
+        "https://tiles.example.com/{z}/{x}.png", "");
+    Assert(incompleteSource.Validate().Count >= 2,
+        "Missing URL tokens and attribution must be reported.");
+
     var layer = new ChartLayer("base-map", "Base map", ChartLayerKind.RasterTiles,
         isVisible: true, opacity: 0.75, zIndex: 10, attribution: "Chart provider");
     Assert(layer.Id == "base-map" && layer.IsVisible && layer.Opacity == 0.75 &&
