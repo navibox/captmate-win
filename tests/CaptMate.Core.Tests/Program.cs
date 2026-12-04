@@ -1554,6 +1554,8 @@ static async Task TestMbTilesReaderAsync()
                 reader.Metadata.Format == "png" && reader.Metadata.MinimumZoom == 0 &&
                 reader.Metadata.MaximumZoom == 1,
                 "MBTiles scheme, format and zoom metadata should be retained.");
+            Assert(reader.Metadata.CoverageBounds is null,
+                "Missing MBTiles bounds metadata must remain unknown, not imply world coverage.");
             var tile = reader.ReadTile(new TileCoordinate(1, 0, 0));
             Assert(tile.Status == MbTilesTileStatus.Loaded && tile.Content!.SequenceEqual(new byte[] { 1, 2, 3 }),
                 "Default TMS row mapping should return the expected tile.");
@@ -1562,8 +1564,6 @@ static async Task TestMbTilesReaderAsync()
             Assert(reader.ReadTile(new TileCoordinate(2, 0, 0)).Status == MbTilesTileStatus.InvalidCoordinate,
                 "Tiles outside metadata zoom limits should be rejected.");
         }
-
-        Assert(readerlessCoverageIsUnknown: true);
 
         await CreateMbTilesDatabaseAsync(boundsPath, "tms", 0, 1,
             new byte[] { 4, 5, 6 }, "170,-20,-170,20");
@@ -1596,12 +1596,6 @@ static async Task TestMbTilesReaderAsync()
         if (Directory.Exists(directory))
             Directory.Delete(directory, recursive: true);
     }
-}
-
-static void Assert(readerlessCoverageIsUnknown: bool)
-{
-    // An MBTiles file without a bounds metadata entry must not imply world coverage.
-    Assert(readerlessCoverageIsUnknown, "Missing coverage metadata should remain explicitly unknown.");
 }
 
 static async Task CreateMbTilesDatabaseAsync(
