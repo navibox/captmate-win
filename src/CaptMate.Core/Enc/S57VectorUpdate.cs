@@ -367,6 +367,9 @@ public static class S57VectorUpdateTransaction
                 return (target.Coordinates2D, target.Coordinates3D,
                     target.RealCoordinates2D, target.RealCoordinates3D);
             if (target.Identifier.RecordNameCode != 130 || target.ArcCurves.Count != 0 ||
+                target.Pointers.Count != 2 ||
+                target.Pointers[0].Topology != S57TopologyIndicator.BeginningNode ||
+                target.Pointers[1].Topology != S57TopologyIndicator.EndNode ||
                 target.Coordinates2D.Count + target.Coordinates3D.Count +
                 target.RealCoordinates2D.Count + target.RealCoordinates3D.Count != 0)
                 throw new Iso8211Exception("S-57 coordinate insertion without SGCC is valid only for a straight edge with no existing coordinate tuples.");
