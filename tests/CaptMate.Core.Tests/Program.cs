@@ -6,6 +6,7 @@ using CaptMate.Core.Models;
 using CaptMate.Core.Parsing;
 using CaptMate.Core.Networking;
 using CaptMate.Core.Recording;
+using CaptMate.Core.Enc;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -15,6 +16,7 @@ var tests = new (string Name, Action Run)[]
     ("Web Mercator projection and tile addressing", TestWebMercator),
     ("Chart viewport and layer models", TestChartModels),
     ("Geographic chart coverage and antimeridian", TestGeographicBounds),
+    ("ISO 8211 record framing and directory validation", TestIso8211Reader),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -687,6 +689,51 @@ static void TestNmeaNavigationProcessor()
     var estimated = processor.Process(noChecksum);
     Assert(estimated.Accepted && estimated.State.HeadingTrueDegrees!.Quality == DataQuality.Estimated,
         "Sentences without checksums should be retained with Estimated quality.");
+}
+
+static void TestIso8211Reader()
+{
+    var bytes = CreateIso8211TestRecord();
+    using (var stream = new MemoryStream(bytes))
+    using (var reader = new Iso8211Reader(stream, leaveOpen: true))
+    {
+        var record = reader.ReadNext();
+        Assert(record is not null && record.RecordLength == bytes.Length &&
+            record.InterchangeLevel == '3' && record.LeaderIdentifier == 'D',
+            "ISO 8211 leader metadata should be parsed.");
+        Assert(record!.Fields.Count == 1 && record.Fields[0].Tag == "TEST" &&
+            record.Fields[0].ReadAscii() == "HELLO",
+            "ISO 8211 directory offsets and field terminators should be respected.");
+        Assert(reader.ReadNext() is null, "End of stream should return null.");
+        Assert(stream.CanRead, "leaveOpen should preserve the underlying stream.");
+    }
+
+    var truncated = bytes[..^2];
+    using (var stream = new MemoryStream(truncated))
+    using (var reader = new Iso8211Reader(stream))
+        AssertThrows<Iso8211Exception>(() => reader.ReadNext());
+
+    var invalidTerminator = CreateIso8211TestRecord();
+    invalidTerminator[^2] = (byte)'X';
+    using (var stream = new MemoryStream(invalidTerminator))
+    using (var reader = new Iso8211Reader(stream))
+        AssertThrows<Iso8211Exception>(() => reader.ReadNext());
+}
+
+static byte[] CreateIso8211TestRecord()
+{
+    const string leaderTemplate = "000430D00000003600030404";
+    var leader = Encoding.ASCII.GetBytes(leaderTemplate);
+    var directory = Encoding.ASCII.GetBytes("TEST00600000");
+    var field = Encoding.ASCII.GetBytes("HELLO");
+    var record = new byte[43];
+    leader.CopyTo(record, 0);
+    directory.CopyTo(record, 24);
+    record[35] = 0x1E;
+    field.CopyTo(record, 36);
+    record[41] = 0x1E;
+    record[42] = 0x1D;
+    return record;
 }
 
 static void TestGeographicBounds()
