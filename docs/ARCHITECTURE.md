@@ -16,7 +16,7 @@ ISO 8211 records are decoded into S-57 feature and spatial records. FRID/FOID an
 
 The S-63 pipeline parses `PERMIT.TXT` and `PRODUCTS.TXT`, checks cell permit identity/expiry against the product issue date, verifies the data-server DSA certificate against the independently supplied `IHO.CRT`, verifies each cell signature, validates the encrypted cell-key checksum, decrypts the cell keys and encrypted ZIP payload using Blowfish, and decompresses the ENC cell. Bouncy Castle supplies the Blowfish and DSA primitives.
 
-S-63 loading requires genuine distributor-issued permits, matching signature files, the independently obtained IHO root certificate, and the OEM-issued five-byte HW_ID. HW_ID is entered per load and is not persisted. Never bundle or fabricate trust anchors, permits, hardware IDs, or manufacturer credentials.
+S-63 loading requires genuine distributor-issued permits, matching signature files, the independently obtained IHO root certificate, and an OEM-provisioned five-byte HW_ID. The Windows client reads the HW_ID from `%ProgramData%\\CaptMate\\Security\\hwid.bin`, protected with Windows DPAPI machine scope; it is never shown in the UI. The provisioning package must contain exactly five plaintext HW_ID bytes before DPAPI protection. Never bundle or fabricate trust anchors, permits, hardware IDs, or manufacturer credentials. User-permit creation and OEM M_ID/M_KEY provisioning require IHO manufacturer enrollment and are outside this repository.
 
 ## Build
 

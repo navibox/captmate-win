@@ -146,9 +146,17 @@ public partial class MainWindow : Window
             }
 
             DisplayChart(_chart!, Path.GetFileName(selectedCells[0]) + " · S-63", selectedCells.Length - 1);
-            if (DateOnly.FromDateTime(DateTime.Today) > DateOnly.ParseExact(permit.ExpiryDate, "yyyyMMdd"))
-                MessageBox.Show(this, "The S-63 subscription permit has expired. The loaded ENC issue date is within the permit period; check current subscription status before use.",
-                    "S-63 permit warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (permit.ServiceLevelIndicator == 0)
+            {
+                var expiry = DateOnly.ParseExact(permit.ExpiryDate, "yyyyMMdd");
+                var daysRemaining = expiry.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber;
+                if (daysRemaining < 0)
+                    MessageBox.Show(this, "SSE 25 — The permit for this ENC has expired. This cell may be out of date and MUST NOT be used for primary navigation.",
+                        "S-63 permit warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                else if (daysRemaining <= 30)
+                    MessageBox.Show(this, $"SSE 20 — The S-63 subscription expires in {daysRemaining} day(s). Contact the data supplier to renew the licence.",
+                        "S-63 permit warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception ex)
         {
