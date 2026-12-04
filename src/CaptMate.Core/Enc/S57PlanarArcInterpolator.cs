@@ -50,6 +50,16 @@ public static class S57PlanarArcInterpolator
         return result;
     }
 
+    private static double Distance(double x, double y)
+    {
+        var scale = Math.Max(Math.Abs(x), Math.Abs(y));
+        if (scale == 0)
+            return 0;
+        x /= scale;
+        y /= scale;
+        return scale * Math.Sqrt(x * x + y * y);
+    }
+
     private static IReadOnlyList<S57PlanarCoordinate> InterpolateOne(
         S57Arc arc, double spacing, int coordinateMultiplier)
     {
@@ -60,8 +70,8 @@ public static class S57PlanarArcInterpolator
         var endX = arc.End.X / (double)coordinateMultiplier;
         var endY = arc.End.Y / (double)coordinateMultiplier;
 
-        var startRadius = Math.Hypot(startX - centreX, startY - centreY);
-        var endRadius = Math.Hypot(endX - centreX, endY - centreY);
+        var startRadius = Distance(startX - centreX, startY - centreY);
+        var endRadius = Distance(endX - centreX, endY - centreY);
         if (!double.IsFinite(startRadius) || startRadius <= 0 ||
             !double.IsFinite(endRadius) ||
             Math.Abs(startRadius - endRadius) > Math.Max(1e-9, startRadius * 1e-8))
