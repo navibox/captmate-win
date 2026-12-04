@@ -192,6 +192,7 @@ var tests = new (string Name, Action Run)[]
     ("AIS payload decoding", TestAisPayloadDecoding),
     ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
     ("AIS target aggregation and expiry", TestAisTargetStore),
+    ("AIS CPA calculation and freshness", TestCpaCalculator),
     ("NMEA per-source diagnostics", TestNmeaDiagnostics),
     ("Persistent NMEA diagnostic history", () => TestNmeaDiagnosticHistoryAsync().GetAwaiter().GetResult()),
     ("NMEA recording and replay", () => TestNmeaRecordingAsync().GetAwaiter().GetResult()),
@@ -463,6 +464,46 @@ static async Task TestGpxRouteStoreAsync()
     {
         if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
     }
+}
+
+static void TestCpaCalculator()
+{
+    var now = DateTimeOffset.Parse("2026-12-04T10:00:00Z");
+    var ownShip = new VesselState
+    {
+        LatitudeDegrees = new DataValue<double>(0, now, "gps"),
+        LongitudeDegrees = new DataValue<double>(0, now, "gps"),
+        CourseOverGroundDegrees = new DataValue<double>(90, now, "gps"),
+        SpeedOverGroundKnots = new DataValue<double>(10, now, "gps")
+    };
+    var target = new AisTarget
+    {
+        Mmsi = 123456789,
+        LatitudeDegrees = new DataValue<double>(0, now, "ais"),
+        LongitudeDegrees = new DataValue<double>(1, now, "ais"),
+        CourseOverGroundDegrees = new DataValue<double>(270, now, "ais"),
+        SpeedOverGroundKnots = new DataValue<double>(10, now, "ais"),
+        LastReceivedAt = now
+    };
+
+    var result = CpaCalculator.Calculate(ownShip, target, now, TimeSpan.FromSeconds(30));
+    Assert(result.IsAvailable && result.IsClosing,
+        "Fresh converging own-ship and AIS motion data should produce an available closing CPA.");
+    AssertNear(180, result.TimeToCpaMinutes!.Value, 0.2);
+    Assert(result.ClosestPointOfApproachNauticalMiles!.Value < 0.01,
+        "Reciprocal courses on the same latitude should calculate near-zero CPA.");
+
+    var stale = CpaCalculator.Calculate(ownShip, target with
+    {
+        LastReceivedAt = now.AddMinutes(-5),
+        CourseOverGroundDegrees = target.CourseOverGroundDegrees! with { ReceivedAt = now.AddMinutes(-5) },
+        SpeedOverGroundKnots = target.SpeedOverGroundKnots! with { ReceivedAt = now.AddMinutes(-5) }
+    }, now, TimeSpan.FromSeconds(30));
+    Assert(!stale.IsAvailable && stale.UnavailableReason is not null,
+        "Stale AIS reports must not produce a trusted CPA result.");
+
+    var missing = CpaCalculator.Calculate(new VesselState(), target, now, TimeSpan.FromSeconds(30));
+    Assert(!missing.IsAvailable, "CPA must remain unavailable without own-ship position.");
 }
 
 static void TestNmeaNavigationProcessor()
