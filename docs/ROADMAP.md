@@ -77,7 +77,7 @@
 - [x] Apply SGCC insert/delete/modify operations to binary AR2D/EL2D coordinate groups with global coordinate indexing, field-type checks and copy-on-write preservation; CT2D spline-control updates remain unsupported.
 - [ ] Handle unclassified update record classes and expand ASCII curve-coordinate update support where permitted.
 - [x] Decode binary/ASCII FFPT LNAM, RIND and COMT; apply FFPC feature-pointer insert/delete/modify updates and validate self-reference/explicit collection relationship constraints.
-- [ ] Resolve FFPT targets across cells and automatically classify collection object classes from the official object catalogue before enforcing collection master/slave/peer rules.
+- [x] Resolve FFPT LNAM targets across loaded base cells; report missing external targets explicitly, reject cross-cell duplicate FOIDs, and use imported OCDD object categories to validate collection master/slave/peer relationships. Without a matching catalogue class, retain the feature as an unclassified collection candidate.
 - [x] Preserve optional OCDD DDDR/DDRF reference type/value metadata for object, attribute and domain records without inventing external reference targets.
 - [ ] Validate the OCDD reader against the actual official IHOOCDD.031 distribution and resolve external reference targets against authoritative files.
 - [ ] Complete remaining S-57 binary format controls, remaining curved geometry and update-application edge cases.
