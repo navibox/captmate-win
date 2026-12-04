@@ -1,5 +1,6 @@
 using CaptMate.Core.Geo;
-using CaptMate.Core.Models;\nusing CaptMate.Core.Parsing;
+using CaptMate.Core.Models;
+using CaptMate.Core.Parsing;
 
 var tests = new (string Name, Action Run)[]
 {
