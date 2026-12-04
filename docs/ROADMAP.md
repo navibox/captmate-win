@@ -49,6 +49,8 @@
 - [x] Decode fixed-width ASCII S-57 A/I/R format controls, including nested repetition groups, with strict width/value checks and explicit rejection of unsupported formats.
 - [x] Apply the supported DDR formats to all fields in a schema-validated data record while preserving repeated field occurrences.
 - [x] Expose the decoded 0001 record name and numeric record ID through a validated typed identity model.
+- [x] Decode typed S-57 FRID feature-record identity (record name/ID, primitive, group, object class code, version and update instruction) with range validation.
+- [x] Decode typed S-57 FOID global feature identity (agency, feature ID and subdivision) with range validation.
 - [ ] Complete S-57 format-control coverage (binary and variable-width forms), feature/spatial object model, geometry reconstruction and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
