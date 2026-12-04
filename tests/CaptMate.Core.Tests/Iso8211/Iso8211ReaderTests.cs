@@ -10,7 +10,7 @@ public sealed class Iso8211ReaderTests
     {
         var bytes = BuildRecord("0001", [0x41, 0x42, Iso8211Reader.FieldTerminator]);
         var record = new Iso8211Reader().ReadRecord(bytes);
-        Assert.Equal(1, record.Directory.Count);
+        Assert.Single(record.Directory);
         Assert.Equal("AB", Encoding.ASCII.GetString(record.GetRequiredField("0001").Data.Span));
     }
 
