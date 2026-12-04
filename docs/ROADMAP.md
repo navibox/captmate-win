@@ -15,7 +15,8 @@
 
 ## Stage 3 — NMEA/AIS connectivity (in progress)
 - [x] NMEA 0183 sentence framing, identifier/field parsing and checksum status.
-- [x] TCP client and UDP listener primitives with cancellation and source metadata (CI verification pending).
+- [x] TCP client and UDP listener primitives with cancellation and source metadata.
+- [ ] Verify TCP/UDP loopback receive, stream framing and cancellation in automated checks.
 - [ ] AIS decoding, including multipart VDM/VDO assembly.
 - [ ] Reconnect behavior, diagnostics and recording/replay.
 
