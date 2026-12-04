@@ -666,8 +666,18 @@ static void TestGeographicBounds()
         "Antimeridian bounds should intersect western date-line coverage.");
     Assert(!dateline.Intersects(local),
         "Antimeridian bounds should not intersect unrelated central-longitude bounds.");
+    Assert(dateline.IntersectsTile(new TileCoordinate(2, 3, 1)) &&
+        dateline.IntersectsTile(new TileCoordinate(2, 0, 1)),
+        "Antimeridian coverage should intersect tiles on both sides of the date line.");
+    Assert(!dateline.IntersectsTile(new TileCoordinate(2, 1, 1)),
+        "Antimeridian coverage should not intersect tiles on the opposite side of the world.");
+    Assert(local.IntersectsTile(new TileCoordinate(2, 1, 1)),
+        "A local coverage rectangle should intersect its containing tile.");
+    Assert(!local.IntersectsTile(new TileCoordinate(2, 0, 1)),
+        "A local coverage rectangle should exclude unrelated tiles.");
 
     AssertThrows<ArgumentOutOfRangeException>(() => _ = new GeographicBounds(0, 10, 1, -10));
+    AssertThrows<ArgumentOutOfRangeException>(() => dateline.IntersectsTile(new TileCoordinate(23, 0, 0)));
 }
 
 static async Task TestNmeaDiagnosticHistoryAsync()
