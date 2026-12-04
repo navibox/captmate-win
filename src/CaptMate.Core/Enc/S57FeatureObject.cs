@@ -34,9 +34,9 @@ public sealed record S57FeatureObject(
 }
 
 /// <summary>
-/// Decodes one S-57 ATTF/NATF field occurrence. ATTL is a two-byte
-/// little-endian binary unsigned integer; ATVL is ASCII terminated by UT.
-/// An empty ATVL is preserved as null (unknown/empty), not silently discarded.
+/// Decodes one S-57 ATTF/NATF field occurrence. ATTL supports either the
+/// two-byte little-endian binary form or five-digit ASCII form; ATVL is ASCII
+/// terminated by UT. An empty ATVL is preserved as null, not discarded.
 /// </summary>
 public static class S57AttributeFieldReader
 {
@@ -46,6 +46,8 @@ public static class S57AttributeFieldReader
         Iso8211Field field, S57AttributeSet set, S57AttributeEncoding encoding = S57AttributeEncoding.Binary)
     {
         ArgumentNullException.ThrowIfNull(field);
+        if (!Enum.IsDefined(set))
+            throw new ArgumentOutOfRangeException(nameof(set));
         var expectedTag = set == S57AttributeSet.Feature ? "ATTF" : "NATF";
         if (!string.Equals(field.Tag, expectedTag, StringComparison.Ordinal))
             throw new ArgumentException($"Expected an {expectedTag} field.", nameof(field));
