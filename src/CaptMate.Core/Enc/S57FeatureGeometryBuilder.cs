@@ -11,7 +11,8 @@ public enum S57FeatureGeometryKind
 
 public sealed record S57FeatureGeometry(
     S57FeatureGeometryKind Kind,
-    IReadOnlyList<GeoPosition> Coordinates);
+    IReadOnlyList<GeoPosition> Coordinates,
+    IReadOnlyList<decimal> ScaledThirdCoordinates);
 
 /// <summary>
 /// Immutable lookup of decoded vector records by their S-57 spatial record key.
@@ -77,7 +78,7 @@ public static class S57FeatureGeometryBuilder
     {
         if (feature.SpatialPointers.Count != 0)
             throw new Iso8211Exception("An S-57 feature with PRIM=N cannot have spatial pointers.");
-        return new S57FeatureGeometry(S57FeatureGeometryKind.None, Array.Empty<GeoPosition>());
+        return new S57FeatureGeometry(S57FeatureGeometryKind.None, Array.Empty<GeoPosition>(), Array.Empty<decimal>());
     }
 
     private static S57FeatureGeometry BuildPoint(
@@ -89,10 +90,16 @@ public static class S57FeatureGeometryBuilder
         if (target.RecordNameCode is not (110 or 120))
             throw new Iso8211Exception("An S-57 point feature must reference an isolated or connected node.");
         var node = store.Get(target);
-        if (node.Coordinates2D.Count != 1 || node.Coordinates3D.Count != 0)
-            throw new Iso8211Exception("A point feature node must contain exactly one SG2D coordinate in this geometry mode.");
-        return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
-            [node.Coordinates2D[0].ToGeographicPosition(multipliers)]);
+        if (node.Coordinates2D.Count == 1 && node.Coordinates3D.Count == 0)
+            return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
+                [node.Coordinates2D[0].ToGeographicPosition(multipliers)], Array.Empty<decimal>());
+        if (node.Coordinates3D.Count == 1 && node.Coordinates2D.Count == 0)
+        {
+            var scaled = node.Coordinates3D[0].Scale(multipliers);
+            return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
+                [new GeoPosition(scaled.Y, scaled.X)], [scaled.ThirdCoordinate]);
+        }
+        throw new Iso8211Exception("A point feature node must contain exactly one SG2D or SG3D coordinate.");
     }
 
     private static S57FeatureGeometry BuildLine(
@@ -149,6 +156,6 @@ public static class S57FeatureGeometryBuilder
 
         if (coordinates.Count < 2)
             throw new Iso8211Exception("An S-57 line geometry must contain at least two coordinates.");
-        return new S57FeatureGeometry(S57FeatureGeometryKind.LineString, coordinates);
+        return new S57FeatureGeometry(S57FeatureGeometryKind.LineString, coordinates, Array.Empty<decimal>());
     }
 }
