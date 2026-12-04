@@ -139,6 +139,7 @@ var tests = new (string Name, Action Run)[]
         var removed = assembler.ClearExpired(time.AddSeconds(11));
         Assert(removed == 1, "Incomplete AIS assemblies must expire instead of accumulating forever.");
     }),
+    ("AIS payload decoding", TestAisPayloadDecoding),
     ("NMEA TCP stream line framing", () =>
     {
         var framer = new NmeaLineFramer();
@@ -202,6 +203,113 @@ foreach (var test in tests)
 
 Console.WriteLine($"\n{tests.Length - failures}/{tests.Length} checks passed.");
 return failures == 0 ? 0 : 1;
+
+static void TestAisPayloadDecoding()
+{
+    var time = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+    var classA = BuildAisPayload(168,
+        (0, 6, 1UL), (8, 30, 123456789UL), (38, 4, 0UL),
+        (42, 8, 0UL), (50, 10, 125UL), (60, 1, 1UL),
+        (61, 28, 6000000UL), (89, 27, 12000000UL),
+        (116, 12, 900UL), (128, 9, 90UL));
+    var messageA = new AisAssembledMessage("VDM", classA, 0, "ais-source", "A", time);
+    Assert(AisPayloadDecoder.TryDecode(messageA, out var decodedA, out var errorA),
+        errorA ?? "Class A position report should decode.");
+    Assert(decodedA!.MessageType == 1 && decodedA.Mmsi == 123456789,
+        "Class A message type and MMSI should decode.");
+    AssertNear(10, decodedA.LongitudeDegrees!.Value, 1e-9);
+    AssertNear(20, decodedA.LatitudeDegrees!.Value, 1e-9);
+    AssertNear(12.5, decodedA.SpeedOverGroundKnots!.Value, 1e-9);
+    AssertNear(90, decodedA.CourseOverGroundDegrees!.Value, 1e-9);
+    AssertNear(90, decodedA.HeadingDegrees!.Value, 1e-9);
+    Assert(decodedA.PositionAccuracy == true && decodedA.SourceId == "ais-source",
+        "Position accuracy and source identity should be retained.");
+
+    var classB = BuildAisPayload(168,
+        (0, 6, 18UL), (8, 30, 987654321UL), (46, 10, 80UL),
+        (56, 1, 0UL), (57, 28, 12000000UL), (85, 27, 6000000UL),
+        (112, 12, 1800UL), (124, 9, 180UL));
+    var messageB = new AisAssembledMessage("VDM", classB, 0, "ais-source-b", "B", time);
+    Assert(AisPayloadDecoder.TryDecode(messageB, out var decodedB, out var errorB),
+        errorB ?? "Class B position report should decode.");
+    Assert(decodedB!.MessageType == 18 && decodedB.Mmsi == 987654321,
+        "Class B message type and MMSI should decode.");
+    AssertNear(20, decodedB.LongitudeDegrees!.Value, 1e-9);
+    AssertNear(10, decodedB.LatitudeDegrees!.Value, 1e-9);
+    AssertNear(8, decodedB.SpeedOverGroundKnots!.Value, 1e-9);
+
+    var staticPayload = BuildAisPayload(426,
+        (0, 6, 5UL), (8, 30, 246810121UL),
+        (70, 6, (ulong)AisTextCode('C')),
+        (76, 6, (ulong)AisTextCode('A')),
+        (82, 6, (ulong)AisTextCode('L')),
+        (88, 6, (ulong)AisTextCode('L')),
+        (94, 6, (ulong)AisTextCode('1')),
+        (100, 6, (ulong)AisTextCode('2')),
+        (106, 6, (ulong)AisTextCode('3')),
+        (112, 6, (ulong)AisTextCode('T')),
+        (118, 6, (ulong)AisTextCode('E')),
+        (124, 6, (ulong)AisTextCode('S')),
+        (130, 6, (ulong)AisTextCode('T')),
+        (136, 6, (ulong)AisTextCode(' ')),
+        (142, 6, (ulong)AisTextCode('V')),
+        (148, 6, (ulong)AisTextCode('E')),
+        (154, 6, (ulong)AisTextCode('S')),
+        (160, 6, (ulong)AisTextCode('S')),
+        (166, 6, (ulong)AisTextCode('E')),
+        (172, 6, (ulong)AisTextCode('L')),
+        (232, 8, 70UL));
+    var message5 = new AisAssembledMessage("VDM", staticPayload, 2, "ais-static", "A", time);
+    Assert(AisPayloadDecoder.TryDecode(message5, out var decoded5, out var error5),
+        error5 ?? "AIS static data message should decode.");
+    Assert(decoded5!.CallSign == "CALL123" && decoded5.Name == "TEST VESSEL",
+        "AIS six-bit vessel name and call sign should decode.");
+    Assert(decoded5.ShipType == 70, "AIS ship type should decode.");
+
+    var invalidFill = messageA with { FillBits = 6 };
+    Assert(!AisPayloadDecoder.TryDecode(invalidFill, out _, out var fillError) &&
+        fillError!.Contains("fill-bit", StringComparison.OrdinalIgnoreCase),
+        "Out-of-range fill bits must be rejected.");
+
+    var unsupported = new AisAssembledMessage("VDM",
+        BuildAisPayload(168, (0, 6, 24UL), (8, 30, 111111111UL)),
+        0, "ais-source", "A", time);
+    Assert(!AisPayloadDecoder.TryDecode(unsupported, out _, out var unsupportedError) &&
+        unsupportedError!.Contains("not supported", StringComparison.OrdinalIgnoreCase),
+        "Unsupported message types must be explicit.");
+}
+
+static string BuildAisPayload(
+    int bitLength,
+    params (int Start, int Length, ulong Value)[] fields)
+{
+    var bits = new byte[bitLength];
+    foreach (var field in fields)
+    {
+        for (var i = 0; i < field.Length; i++)
+        {
+            var shift = field.Length - i - 1;
+            bits[field.Start + i] = (byte)((field.Value >> shift) & 1);
+        }
+    }
+
+    var payload = new System.Text.StringBuilder();
+    for (var offset = 0; offset < bits.Length; offset += 6)
+    {
+        var value = 0;
+        for (var i = 0; i < 6; i++)
+            value = (value << 1) | (offset + i < bits.Length ? bits[offset + i] : 0);
+        payload.Append((char)(value < 40 ? value + 48 : value + 56));
+    }
+
+    return payload.ToString();
+}
+
+static int AisTextCode(char character)
+{
+    const string table = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^- !\"#$%&'()*+,-./0123456789:;<=>?";
+    return table.IndexOf(character);
+}
 
 static void Assert(bool condition, string message)
 {
