@@ -916,12 +916,12 @@ static void TestS57FeatureIdentity()
     [
         new S57DecodedField("FRID",
         [
-            Text("FE"), Integer(1234), Integer(3), Integer(1),
-            Integer(42), Integer(2), Integer(1)
+            Text("FE"), Integer(1234), Text("A"), Integer(1),
+            Integer(42), Integer(2), Text("I")
         ]),
         new S57DecodedField("FOID",
         [
-            Integer(123), Integer(987654), Integer(12)
+            Text("US"), Integer(987654), Integer(12)
         ])
     ]);
 
@@ -930,17 +930,17 @@ static void TestS57FeatureIdentity()
         S57FeaturePrimitive.Area, 1, 42, 2, S57RecordUpdateInstruction.Insert),
         "FRID should map record identity, primitive, grouping, object class, version and update instruction.");
     var foid = S57FeatureIdentityReader.ReadFoid(record);
-    Assert(foid == new S57FeatureObjectIdentifier(123, 987654, 12),
+    Assert(foid == new S57FeatureObjectIdentifier("US", 987654, 12),
         "FOID should expose agency, feature ID and subdivision.");
 
     AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFrid(
         record with { Fields = [record.Fields[0] with { Values = [Text("FE"), Integer(1)] }] }));
     AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFrid(
         record with { Fields = [record.Fields[0] with { Values =
-        [Text("FE"), Integer(1), Integer(9), Integer(1), Integer(42), Integer(1), Integer(1)] }] }));
+        [Text("FE"), Integer(1), Text("X"), Integer(1), Integer(42), Integer(1), Text("I")] }] }));
     AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFoid(
         record with { Fields = [record.Fields[1] with { Values =
-        [Integer(100000), Integer(1), Integer(1)] }] }));
+        [Text("USA"), Integer(1), Integer(1)] }] }));
     AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFoid(
         new S57DecodedDataRecord([record.Fields[0]])));
 }
