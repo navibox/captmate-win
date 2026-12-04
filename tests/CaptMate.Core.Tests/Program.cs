@@ -1338,6 +1338,15 @@ static void TestS57ExchangeSetReader()
         "Unclassified metadata records should be preserved and leaveOpen should be honored.");
     AssertThrows<Iso8211Exception>(() =>
         S57ExchangeSetReader.Read(new MemoryStream(ddr.Concat(metadataRecord).ToArray())));
+    var duplicateFrid = featureFrid.ToArray();
+    UInt32(4).CopyTo(duplicateFrid, 1);
+    var duplicateFeature = BuildRecord(' ', 'D', 0,
+        ("0001", RecordNameAndId(100, 4)),
+        ("FRID", duplicateFrid),
+        ("FOID", featureFoid.ToArray()));
+    AssertThrows<Iso8211Exception>(() =>
+        S57ExchangeSetReader.Read(new MemoryStream(ddr.Concat(dspmRecord)
+            .Concat(featureRecord).Concat(duplicateFeature).ToArray())));
 }
 
 static void TestS57SpatialPointers()
@@ -1452,6 +1461,12 @@ static void TestS57VectorRecord()
         arcDefinition.Arcs[0] == new S57Arc(
             new S57Coordinate2D(0, 10), new S57Coordinate2D(0, 0), new S57Coordinate2D(10, 0)),
         "Binary ARCC/AR2D should preserve a three-point arc and its resolution metadata.");
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 110, 9, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("ARCC", ArcDefinition(1, 2, 1, 1, 1000)),
+        new Iso8211Field("AR2D", arcCoordinates.ToArray())
+    ])));
 
     var ellipseCoordinates = new List<byte>();
     AddCoordinate(ellipseCoordinates, 0, 10);
