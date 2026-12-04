@@ -12,12 +12,18 @@ public sealed record ChartUserSettings
     public IReadOnlyList<ChartLayerSourceSettings> LayerSources { get; init; } = Array.Empty<ChartLayerSourceSettings>();
     public GeoPosition Center { get; init; } = new(0, 0);
     public int Zoom { get; init; } = 3;
+    public double CpaMinimumDistanceNauticalMiles { get; init; } = 1.0;
+    public int CpaWarningHorizonMinutes { get; init; } = 20;
 
     public IReadOnlyList<string> Validate()
     {
         var errors = new List<string>();
         if (Zoom is < 0 or > WebMercatorProjection.MaximumTileZoom)
             errors.Add($"Chart zoom must be within 0..{WebMercatorProjection.MaximumTileZoom}.");
+        if (!double.IsFinite(CpaMinimumDistanceNauticalMiles) || CpaMinimumDistanceNauticalMiles <= 0)
+            errors.Add("CPA advisory distance threshold must be a finite positive number.");
+        if (CpaWarningHorizonMinutes is < 1 or > 360)
+            errors.Add("CPA advisory horizon must be within 1..360 minutes.");
         if (!double.IsFinite(Center.LatitudeDegrees) ||
             Center.LatitudeDegrees is < -90 or > 90 ||
             !double.IsFinite(Center.LongitudeDegrees) ||
