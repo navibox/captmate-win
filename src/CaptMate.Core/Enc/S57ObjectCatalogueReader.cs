@@ -16,11 +16,14 @@ public static class S57ObjectCatalogueReader
     public const string Edition031FileName = "IHOOCDD.031";
 
     private sealed record ObjectDefinition(int Code, string Acronym, string Label,
-        S57ObjectClassCategory Category, string Definition, string Agency);
+        S57ObjectClassCategory Category, string Definition, string Agency,
+        IReadOnlyList<S57CatalogueReference> References);
     private sealed record AttributeDefinition(int Code, S57AttributeSet Set, string Acronym,
-        string Label, string Definition, string Agency);
+        string Label, string Definition, string Agency,
+        IReadOnlyList<S57CatalogueReference> References);
     private sealed record DomainDefinition(int AttributeCode, string Type, string Unit,
-        string Format, string Agency, IReadOnlyList<(string Kind, string Value, string Description, string Definition, string Agency)> Values);
+        string Format, string Agency, IReadOnlyList<(string Kind, string Value, string Description, string Definition, string Agency)> Values,
+        IReadOnlyList<S57CatalogueReference> References);
 
     public static S57ObjectCatalogueImportResult Read(Stream stream, string fileName, bool leaveOpen = false)
     {
@@ -122,7 +125,7 @@ public static class S57ObjectCatalogueReader
             attributeDefinitions.Add(new S57AttributeDefinition(attribute.Set, attribute.Code,
                 attribute.Acronym, valueType, enumValues, attribute.Label, attribute.Definition,
                 domain.Unit, domain.Format, minimum, maximum, attribute.Agency,
-                enumDefinitions, enumAgencies));
+                enumDefinitions, enumAgencies, attribute.References, domain.References));
         }
 
         var objectDefinitions = new List<S57ObjectClassDefinition>(objects.Count);
@@ -132,7 +135,8 @@ public static class S57ObjectCatalogueReader
                 ? schema
                 : new List<S57ObjectClassAttributeReference>();
             objectDefinitions.Add(new S57ObjectClassDefinition(item.Code, item.Acronym,
-                references.AsReadOnly(), item.Label, item.Category, item.Definition, item.Agency));
+                references.AsReadOnly(), item.Label, item.Category, item.Definition, item.Agency,
+                item.References));
         }
         var catalogue = new S57AttributeCatalogue(objectDefinitions, attributeDefinitions);
         return new S57ObjectCatalogueImportResult("3.1", catalogue, objects.Count, attributes.Count);
@@ -153,6 +157,7 @@ public static class S57ObjectCatalogueReader
         var kind = Text(values, 6, "DDDF OATY");
         var definition = Text(values, 7, "DDDF DEFN").Trim();
         var agency = Text(values, 8, "DDDF AUTH").Trim();
+        var references = data.FindFields("DDDR").Select(field => ReadReference(field, ddr)).ToArray();
         if (code is < 1 or > 65534 || string.IsNullOrWhiteSpace(acronym) || string.IsNullOrWhiteSpace(label))
             throw new Iso8211Exception("OCDD DDDF contains an invalid code, acronym or label.");
         if (Text(values, 2, "DDDF OORA") == "O")
@@ -165,7 +170,7 @@ public static class S57ObjectCatalogueReader
                 "C" => S57ObjectClassCategory.Collection,
                 _ => throw new Iso8211Exception($"OCDD object class {acronym} has invalid OATY '{kind}'.")
             };
-            if (!objects.TryAdd(code, new ObjectDefinition(code, acronym, label, category, definition, agency)))
+            if (!objects.TryAdd(code, new ObjectDefinition(code, acronym, label, category, definition, agency, Array.AsReadOnly(references))))
                 throw new Iso8211Exception($"Duplicate OCDD object-class code {code}.");
         }
         else if (Text(values, 2, "DDDF OORA") == "A")
@@ -177,7 +182,7 @@ public static class S57ObjectCatalogueReader
                 "S" => S57AttributeSet.Spatial,
                 _ => throw new Iso8211Exception($"OCDD attribute {acronym} has invalid OATY '{kind}'.")
             };
-            if (!attributes.TryAdd((set, code), new AttributeDefinition(code, set, acronym, label, definition, agency)))
+            if (!attributes.TryAdd((set, code), new AttributeDefinition(code, set, acronym, label, definition, agency, Array.AsReadOnly(references))))
                 throw new Iso8211Exception($"Duplicate OCDD attribute definition {set}/{code}.");
         }
         else throw new Iso8211Exception("OCDD DDDF OORA must be O or A.");
@@ -205,8 +210,10 @@ public static class S57ObjectCatalogueReader
                 Text(domain, 2, "DDOM DVSD"), Text(domain, 3, "DDOM DEFN"),
                 Text(domain, 4, "DDOM AUTH")));
         }
+        var references = data.FindFields("DDRF").Select(field => ReadReference(field, ddr)).ToArray();
         var definition = new DomainDefinition(code, type, Text(values, 4, "DDDI ADMU"),
-            Text(values, 5, "DDDI ADFT"), Text(values, 6, "DDDI AUTH"), domainValues.AsReadOnly());
+            Text(values, 5, "DDDI ADFT"), Text(values, 6, "DDDI AUTH"), domainValues.AsReadOnly(),
+            Array.AsReadOnly(references));
         if (!domains.TryAdd(code, definition)) throw new Iso8211Exception($"Duplicate OCDD DDDI attribute domain for code {code}.");
     }
 
@@ -231,6 +238,16 @@ public static class S57ObjectCatalogueReader
                 attributeCode, AttributeGroup: group, AuthorizingAgency: Text(schema, 2, "DDSC AUTH")));
         }
         if (!schemas.TryAdd(objectCode, references)) throw new Iso8211Exception($"Duplicate OCDD schema record for object class {objectCode}.");
+    }
+
+    private static S57CatalogueReference ReadReference(Iso8211Field field, S57DataDescriptiveRecord ddr)
+    {
+        var values = Decode(field, ddr);
+        var type = Text(values, 0, field.Tag + " RFTP").Trim();
+        var value = Text(values, 1, field.Tag + " RFVL").Trim();
+        if (type.Length != 2 || string.IsNullOrWhiteSpace(value))
+            throw new Iso8211Exception($"OCDD {field.Tag} contains an invalid reference type or value.");
+        return new S57CatalogueReference(type, value);
     }
 
     private static (string Name, long Id) ReadRecordIdentity(Iso8211Field field)
