@@ -45,6 +45,15 @@ public static class S57VectorUpdateReader
     {
         ArgumentNullException.ThrowIfNull(raw);
         ArgumentNullException.ThrowIfNull(ddr);
+        if (!Enum.IsDefined(pointerEncoding))
+            throw new ArgumentOutOfRangeException(nameof(pointerEncoding));
+        if (!Enum.IsDefined(attributeEncoding))
+            throw new ArgumentOutOfRangeException(nameof(attributeEncoding));
+        if (!Enum.IsDefined(lexicalLevel))
+            throw new ArgumentOutOfRangeException(nameof(lexicalLevel));
+        if ((pointerEncoding == S57PointerEncoding.Binary) !=
+            (attributeEncoding == S57AttributeEncoding.Binary))
+            throw new ArgumentException("S-57 vector update fields must use a consistent binary or ASCII encoding.");
         var vector = pointerEncoding == S57PointerEncoding.Binary
             ? S57VectorRecordReader.Read(raw, pointerEncoding)
             : S57VectorRecordReader.Read(raw, ddr);
