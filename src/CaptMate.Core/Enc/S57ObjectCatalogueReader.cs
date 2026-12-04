@@ -70,6 +70,11 @@ public static class S57ObjectCatalogueReader
         if (recordCount == 0 || objects.Count == 0 || attributes.Count == 0)
             throw new Iso8211Exception("IHO OCDD file must contain object and attribute definition records.");
 
+        if (domains.Keys.Any(code => !attributes.Keys.Any(attribute => attribute.Code == code)))
+            throw new Iso8211Exception("OCDD contains a domain record for an undefined attribute code.");
+        if (schemas.Keys.Any(code => !objects.ContainsKey(code)))
+            throw new Iso8211Exception("OCDD contains a schema record for an undefined object class.");
+
         var attributeDefinitions = new List<S57AttributeDefinition>(attributes.Count);
         foreach (var attribute in attributes.Values)
         {
@@ -94,6 +99,14 @@ public static class S57ObjectCatalogueReader
                 throw new Iso8211Exception($"OCDD attribute {attribute.Acronym} has no enumerated domain values.");
             var minimum = domain.Values.SingleOrDefault(value => value.Kind == "N").Value;
             var maximum = domain.Values.SingleOrDefault(value => value.Kind == "M").Value;
+            if (valueType == S57AttributeValueType.Integer &&
+                ((!string.IsNullOrEmpty(minimum) && !long.TryParse(minimum, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)) ||
+                 (!string.IsNullOrEmpty(maximum) && !long.TryParse(maximum, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))))
+                throw new Iso8211Exception($"OCDD integer attribute {attribute.Acronym} has an invalid numeric range.");
+            if (valueType == S57AttributeValueType.Real &&
+                ((!string.IsNullOrEmpty(minimum) && !decimal.TryParse(minimum, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) ||
+                 (!string.IsNullOrEmpty(maximum) && !decimal.TryParse(maximum, NumberStyles.Float, CultureInfo.InvariantCulture, out _))))
+                throw new Iso8211Exception($"OCDD real attribute {attribute.Acronym} has an invalid numeric range.");
             attributeDefinitions.Add(new S57AttributeDefinition(attribute.Set, attribute.Code,
                 attribute.Acronym, valueType, enumValues, attribute.Label, attribute.Definition,
                 domain.Unit, domain.Format, minimum, maximum, attribute.Agency));
@@ -160,7 +173,7 @@ public static class S57ObjectCatalogueReader
     private static void ReadDomainRecord(S57DataRecord data, S57DataDescriptiveRecord ddr,
         IDictionary<int, DomainDefinition> domains)
     {
-        if (data.FindFields("DDDI").Count != 1 || data.FindFields("DDOM").Count == 0 ||
+        if (data.FindFields("DDDI").Count != 1 ||
             data.Fields.Any(field => field.Tag is not ("0001" or "DDDI" or "DDOM" or "DDRF")))
             throw new Iso8211Exception("OCDD IO records require one DDDI and one or more DDOM fields.");
         var values = Decode(data.FindFields("DDDI")[0], ddr);
