@@ -95,6 +95,18 @@ public sealed class Iso8211ReaderTests
     }
 
     [Fact]
+    public void ReadRecord_RejectsInvalidEntryMapReservedAndTagWidths()
+    {
+        var reserved = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);
+        reserved[22] = (byte)'1';
+        Assert.Throws<InvalidDataException>(() => new Iso8211Reader().ReadRecord(reserved));
+
+        var tagWidth = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);
+        tagWidth[23] = (byte)'8';
+        Assert.Throws<InvalidDataException>(() => new Iso8211Reader().ReadRecord(tagWidth));
+    }
+
+    [Fact]
     public void ReadRecord_RejectsInvalidTerminator()
     {
         var bytes = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);

@@ -48,8 +48,8 @@ public sealed class Iso8211Reader
         var entryMap = source.Slice(20, 4);
         var lengthWidth = ParseWidth(entryMap[0], "field length");
         var positionWidth = ParseWidth(entryMap[1], "field position");
-        var reservedWidth = ParseOptionalWidth(entryMap[2], "reserved");
-        var tagWidth = ParseWidth(entryMap[3], "tag");
+        var reservedWidth = ParseReservedWidth(entryMap[2]);
+        var tagWidth = ParseTagWidth(entryMap[3]);
         var entryWidth = checked(tagWidth + lengthWidth + positionWidth + reservedWidth);
         var directoryStart = LeaderLength;
         var directoryBytes = source.Slice(directoryStart, baseAddress - directoryStart - 1);
@@ -182,19 +182,19 @@ public sealed class Iso8211Reader
         return width;
     }
 
-    private static int ParseOptionalWidth(byte value, string name)
+    private static int ParseReservedWidth(byte value)
     {
-        var width = value - (byte)'0';
-        if (width is < 0 or > 9)
-            throw new InvalidDataException($"ISO 8211 {name} width is invalid.");
-        return width;
+        if (value != (byte)'0')
+            throw new InvalidDataException("ISO 8211 reserved entry-map width must be zero.");
+        return 0;
     }
 
-    private static int ParseOptionalNumber(ReadOnlySpan<byte> value, string name)
+    private static int ParseTagWidth(byte value)
     {
-        if (value.IndexOfAnyExcept((byte)' ') < 0)
-            return 0;
-        return ParseNumber(value, name);
+        var width = value - (byte)'0';
+        if (width is < 1 or > 7)
+            throw new InvalidDataException("ISO 8211 field tag width must be between one and seven.");
+        return width;
     }
 
     private static int ParseNumber(ReadOnlySpan<byte> value, string name)
