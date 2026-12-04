@@ -30,6 +30,8 @@ public partial class MainWindow : Window
         try
         {
             var selectedCells = dialog.FileNames.OrderBy(path => Path.GetExtension(path), StringComparer.OrdinalIgnoreCase).ToArray();
+            if (!string.Equals(Path.GetExtension(selectedCells[0]), ".000", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Select the base .000 ENC cell together with any update cells.");
             using (var baseStream = File.OpenRead(selectedCells[0]))
                 _chart = new EncChartReader().Read(baseStream, Path.GetFileName(selectedCells[0]));
             for (var index = 1; index < selectedCells.Length; index++)
