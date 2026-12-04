@@ -22,7 +22,8 @@ public static class NmeaNetworkReceiver
         int port,
         Func<NmeaReceivedLine, ValueTask> onLine,
         string sourceId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, ValueTask>? onConnected = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
         ArgumentNullException.ThrowIfNull(onLine);
@@ -32,6 +33,9 @@ public static class NmeaNetworkReceiver
         await client.ConnectAsync(host, port, cancellationToken).ConfigureAwait(false);
 
         var remote = client.Client.RemoteEndPoint?.ToString() ?? host;
+        if (onConnected is not null)
+            await onConnected(remote).ConfigureAwait(false);
+
         await using var stream = client.GetStream();
         var buffer = new byte[ReadBufferSize];
         var framer = new NmeaLineFramer();
