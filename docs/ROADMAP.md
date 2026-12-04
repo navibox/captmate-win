@@ -44,7 +44,8 @@
 
 ## Stage 5 — ENC and chart presentation (ISO 8211 foundation started; S-57 remains unimplemented)
 - [x] Strict ISO 8211 record framing, leader validation, directory entry parsing and field-boundary checks, with deterministic malformed/truncated-record tests.
-- [ ] S-57-specific DDR/schema interpretation, feature and spatial record decoding, update application and ENC object model.
+- [x] Parse S-57 DDR field-control hierarchy and field descriptors (controls, names, array descriptors and format strings), with hierarchy/schema-reference validation.
+- [ ] S-57 data-record field decoding, feature/spatial object model, geometry reconstruction and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
