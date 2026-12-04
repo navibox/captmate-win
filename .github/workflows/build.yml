@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-and-test:
     runs-on: windows-latest
     steps:
       - name: Check out source
@@ -30,3 +30,6 @@ jobs:
 
       - name: Build
         run: dotnet build CaptMate.sln --configuration Release --no-restore
+
+      - name: Run core checks
+        run: dotnet run --project tests/CaptMate.Core.Tests/CaptMate.Core.Tests.csproj --configuration Release --no-build
