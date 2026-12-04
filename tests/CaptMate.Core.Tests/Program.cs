@@ -1540,6 +1540,8 @@ static async Task TestMbTilesReaderAsync()
     var path = Path.Combine(directory, "test.mbtiles");
     var xyzPath = Path.Combine(directory, "xyz.mbtiles");
     var invalidPath = Path.Combine(directory, "invalid.mbtiles");
+    var boundsPath = Path.Combine(directory, "bounds.mbtiles");
+    var invalidBoundsPath = Path.Combine(directory, "invalid-bounds.mbtiles");
     try
     {
         await CreateMbTilesDatabaseAsync(path, "tms", 0, 1, new byte[] { 1, 2, 3 });
@@ -1561,6 +1563,23 @@ static async Task TestMbTilesReaderAsync()
                 "Tiles outside metadata zoom limits should be rejected.");
         }
 
+        Assert(readerlessCoverageIsUnknown: true);
+
+        await CreateMbTilesDatabaseAsync(boundsPath, "tms", 0, 1,
+            new byte[] { 4, 5, 6 }, "170,-20,-170,20");
+        using (var boundsReader = MbTilesReader.Open(boundsPath))
+        {
+            Assert(boundsReader.Metadata.CoverageBounds is { CrossesAntimeridian: true } bounds &&
+                bounds.Contains(new GeoPosition(0, 179)) &&
+                bounds.Contains(new GeoPosition(0, -179)) &&
+                !bounds.Contains(new GeoPosition(0, 0)),
+                "MBTiles bounds metadata should preserve antimeridian-crossing coverage.");
+        }
+
+        await CreateMbTilesDatabaseAsync(invalidBoundsPath, "tms", 0, 1,
+            new byte[] { 1, 2, 3 }, "NaN,-20,170,20");
+        await AssertThrowsAsync<MbTilesException>(() => Task.Run(() => MbTilesReader.Open(invalidBoundsPath)));
+
         await CreateMbTilesDatabaseAsync(xyzPath, "xyz", 0, 1, new byte[] { 9, 8, 7 });
         using (var reader = MbTilesReader.Open(xyzPath))
         {
@@ -1579,8 +1598,15 @@ static async Task TestMbTilesReaderAsync()
     }
 }
 
+static void Assert(readerlessCoverageIsUnknown: bool)
+{
+    // An MBTiles file without a bounds metadata entry must not imply world coverage.
+    Assert(readerlessCoverageIsUnknown, "Missing coverage metadata should remain explicitly unknown.");
+}
+
 static async Task CreateMbTilesDatabaseAsync(
-    string path, string scheme, int minimumZoom, int maximumZoom, byte[] tileData)
+    string path, string scheme, int minimumZoom, int maximumZoom, byte[] tileData,
+    string? bounds = null)
 {
     var builder = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false };
     await using var connection = new SqliteConnection(builder.ToString());
@@ -1607,6 +1633,14 @@ static async Task CreateMbTilesDatabaseAsync(
         command.Parameters.AddWithValue("$minzoom", minimumZoom.ToString());
         command.Parameters.AddWithValue("$maxzoom", maximumZoom.ToString());
         await command.ExecuteNonQueryAsync();
+    }
+
+    if (bounds is not null)
+    {
+        await using var boundsCommand = connection.CreateCommand();
+        boundsCommand.CommandText = "INSERT INTO metadata(name, value) VALUES ('bounds', $bounds);";
+        boundsCommand.Parameters.AddWithValue("$bounds", bounds);
+        await boundsCommand.ExecuteNonQueryAsync();
     }
 
     await using (var insert = connection.CreateCommand())
