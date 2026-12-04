@@ -69,6 +69,7 @@
 - [x] Apply FE insert/delete/modify updates transactionally with sequential RVER checks, FOID uniqueness, ATTF/NATF insert/replace/delete semantics and FSPC pointer insert/delete/modify operations.
 - [x] Apply vector insert/delete/modify updates transactionally with sequential RVER checks, ATTV insert/replace/delete semantics, VRPC pointer operations, SGCC SG2D/SG3D coordinate operations and dangling VRPT validation.
 - [x] Combine feature and vector updates in one copy-on-write cell transaction and validate final FSPT/VRPT cross-record references before returning the updated cell.
+- [x] Read binary/ASCII S-57 update interchange files from DDR through FE/vector update records, reject duplicate target identities, and provide one-call atomic update application.
 - [ ] Apply SGCC updates to AR2D/EL2D/CT2D curve coordinates; support complete update-set sequencing and cross-feature reference validation.
 - [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
