@@ -10,6 +10,7 @@ public sealed class ChartCanvas : FrameworkElement
     private Point _pan;
     private Point _dragStart;
     private bool _dragging;
+    private bool _dragMoved;
     private double _zoom = 1;
     private readonly HashSet<ushort> _hiddenLayers = [];
     private double _minX = -20037508.34, _maxX = 20037508.34;
@@ -38,6 +39,7 @@ public sealed class ChartCanvas : FrameworkElement
         var control = (ChartCanvas)d;
         control._zoom = 1;
         control._pan = new Point();
+        control._hiddenLayers.Clear();
         if (control.Chart is not null)
         {
             var projected = control.Chart.SpatialObjects.Values.SelectMany(s => s.Coordinates)
@@ -138,6 +140,7 @@ public sealed class ChartCanvas : FrameworkElement
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
         _dragging = true;
+        _dragMoved = false;
         _dragStart = e.GetPosition(this);
         CaptureMouse();
         e.Handled = true;
@@ -147,6 +150,7 @@ public sealed class ChartCanvas : FrameworkElement
     {
         if (!_dragging || e.LeftButton != MouseButtonState.Pressed) return;
         var point = e.GetPosition(this);
+        if ((point - _dragStart).Length > 3) _dragMoved = true;
         _pan = new Point(_pan.X + point.X - _dragStart.X, _pan.Y + point.Y - _dragStart.Y);
         _dragStart = point;
         InvalidateVisual();
@@ -157,6 +161,7 @@ public sealed class ChartCanvas : FrameworkElement
         if (!_dragging) return;
         _dragging = false;
         ReleaseMouseCapture();
+        if (_dragMoved) return;
         var click = e.GetPosition(this);
         if (Chart is null) return;
         FeatureObject? closest = null;
@@ -164,13 +169,50 @@ public sealed class ChartCanvas : FrameworkElement
         foreach (var feature in Chart.Features.Values)
         {
             if (_hiddenLayers.Contains(feature.Frid.ObjectClass)) continue;
-            foreach (var coordinate in Chart.BuildGeometry(feature))
-            {
-                var point = ToScreen(coordinate);
-                var distance = (point - click).Length;
-                if (distance < best) { best = distance; closest = feature; }
-            }
+            var distance = DistanceToFeature(feature, click);
+            if (distance < best) { best = distance; closest = feature; }
         }
         if (closest is not null) FeatureSelected?.Invoke(this, closest);
+    }
+
+    private double DistanceToFeature(FeatureObject feature, Point click)
+    {
+        var points = Chart!.BuildGeometry(feature).Select(ToScreen).ToArray();
+        if (points.Length == 0) return double.PositiveInfinity;
+        if (feature.Frid.Primitive == 3 && points.Length >= 3 && IsInsidePolygon(click, points))
+            return 0;
+
+        var best = points.Min(point => (point - click).Length);
+        for (var i = 1; i < points.Length; i++)
+            best = Math.Min(best, DistanceToSegment(click, points[i - 1], points[i]));
+        if (feature.Frid.Primitive == 3 && points.Length > 2)
+            best = Math.Min(best, DistanceToSegment(click, points[^1], points[0]));
+        return best;
+    }
+
+    private static double DistanceToSegment(Point point, Point start, Point end)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared <= double.Epsilon) return (point - start).Length;
+        var projection = Math.Clamp(((point.X - start.X) * dx + (point.Y - start.Y) * dy) /
+                                    lengthSquared, 0, 1);
+        var nearest = new Point(start.X + projection * dx, start.Y + projection * dy);
+        return (point - nearest).Length;
+    }
+
+    private static bool IsInsidePolygon(Point point, IReadOnlyList<Point> polygon)
+    {
+        var inside = false;
+        for (var i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            var a = polygon[i];
+            var b = polygon[j];
+            if ((a.Y > point.Y) != (b.Y > point.Y) &&
+                point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X)
+                inside = !inside;
+        }
+        return inside;
     }
 }
