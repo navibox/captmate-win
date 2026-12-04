@@ -90,6 +90,9 @@
                         <Button Content="Apply source and load chart" Click="ApplySource_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#081719" FontWeight="SemiBold" BorderThickness="0"/>
                         <Button Content="Open offline MBTiles…" Click="OpenMbTiles_Click" Padding="8" Margin="0,8,0,0"/>
                         <TextBlock Text="Offline MBTiles files are opened read-only. Their metadata and attribution are shown; missing tiles remain blank." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <TextBlock Text="CHART LAYERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Toggle visibility, adjust raster opacity, and change draw order. Vector/ENC rendering is not enabled yet." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <StackPanel x:Name="LayerPanel"/>
                         <TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="LatitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>
