@@ -1,6 +1,7 @@
 using CaptMate.Core.Geo;
 using CaptMate.Core.Models;
 using CaptMate.Core.Parsing;
+using CaptMate.Core.Networking;
 
 var tests = new (string Name, Action Run)[]
 {
@@ -69,6 +70,33 @@ var tests = new (string Name, Action Run)[]
         Assert(Nmea0183Parser.TryParse("!AIVDM,1,1,,A,payload", out var ais, out _),
             "AIS VDM sentences should be accepted.");
         Assert(ais!.TalkerId == "AI" && ais.Formatter == "VDM", "AIS identifier should be split.");
+    }),
+    ("NMEA TCP stream line framing", () =>
+    {
+        var framer = new NmeaLineFramer();
+        var first = System.Text.Encoding.ASCII.GetBytes("$GPRMC,one*00\\r");
+        var second = System.Text.Encoding.ASCII.GetBytes("\\n$GPGGA,two*00\\r\\n$GP");
+        var third = System.Text.Encoding.ASCII.GetBytes("VTG,three*00\\n");
+
+        Assert(framer.Feed(first).Count == 0, "A partial CRLF line must remain buffered.");
+        var lines = framer.Feed(second);
+        Assert(lines.Count == 2 && lines[0] == "$GPRMC,one*00" && lines[1] == "$GPGGA,two*00",
+            "Multiple complete CRLF lines should be emitted.");
+        var final = framer.Feed(third);
+        Assert(final.Count == 1 && final[0] == "$GPVTG,three*00",
+            "A sentence split across TCP reads should be reconstructed.");
+
+        var datagramFramer = new NmeaLineFramer();
+        Assert(datagramFramer.Feed(System.Text.Encoding.ASCII.GetBytes("$GPRMC,udp")).Count == 0,
+            "An unterminated datagram line should remain pending until completed.");
+        var pending = datagramFramer.CompletePendingLine();
+        Assert(pending.Count == 1 && pending[0] == "$GPRMC,udp",
+            "A final UDP datagram line without newline should be emitted.");
+
+        AssertThrows<InvalidDataException>(() =>
+            new NmeaLineFramer(16).Feed(System.Text.Encoding.ASCII.GetBytes("12345678901234567")));
+        AssertThrows<InvalidDataException>(() =>
+            new NmeaLineFramer().Feed(new byte[] { 0xFF }));
     }),
     ("Vessel position availability", () =>
     {
