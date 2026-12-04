@@ -1394,8 +1394,10 @@ public partial class MainWindow : Window
                 }
 
                 var coverage = reader?.Metadata.CoverageBounds;
-                if (reader is not null && coverage is null)
-                    layerErrors.Add($"{layer.Name}: geographic coverage unknown (MBTiles has no bounds metadata)");
+                if (coverage is null)
+                    layerErrors.Add(reader is null
+                        ? $"{layer.Name}: geographic coverage unknown (online provider bounds are not declared)"
+                        : $"{layer.Name}: geographic coverage unknown (MBTiles has no bounds metadata)");
 
                 var tileSize = source?.TileSize ?? 256;
                 var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
@@ -1407,6 +1409,7 @@ public partial class MainWindow : Window
                 var maxTileY = (int)Math.Floor((topLeftY + ChartCanvas.ActualHeight) / tileSize);
                 var tileCount = 1 << _zoom;
                 var requests = new List<(TileCoordinate Tile, double Left, double Top)>();
+                var coverageExcludedTiles = 0;
                 for (var unwrappedX = minTileX; unwrappedX <= maxTileX; unwrappedX++)
                 {
                     for (var y = minTileY; y <= maxTileY; y++)
@@ -1415,15 +1418,18 @@ public partial class MainWindow : Window
                         var wrappedX = ((unwrappedX % tileCount) + tileCount) % tileCount;
                         var tile = new TileCoordinate(_zoom, wrappedX, y);
                         if (coverage is not null && !coverage.IntersectsTile(tile))
+                        {
+                            coverageExcludedTiles++;
                             continue;
+                        }
                         requests.Add((tile, unwrappedX * tileSize - topLeftX, y * tileSize - topLeftY));
                     }
                 }
 
                 if (coverage is not null && requests.Count == 0)
                     layerErrors.Add($"{layer.Name}: viewport is outside declared geographic coverage");
-                else if (coverage is not null && requests.Count > 0)
-                    layerErrors.Add($"{layer.Name}: tiles outside declared coverage were excluded");
+                else if (coverageExcludedTiles > 0)
+                    layerErrors.Add($"{layer.Name}: {coverageExcludedTiles} tile(s) outside declared coverage were excluded");
 
                 ChartMessage.Text = $"Loading layer {layer.Name} · {requests.Count} in-coverage tiles…";
                 var layerFailedBefore = failed;
