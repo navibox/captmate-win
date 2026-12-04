@@ -78,8 +78,8 @@ public sealed class NmeaNavigationProcessor
         {
             LatitudeDegrees = Value(position.LatitudeDegrees, sentence, quality),
             LongitudeDegrees = Value(position.LongitudeDegrees, sentence, quality),
-            SpeedOverGroundKnots = ParseOptional(sentence.Fields[6], sentence, quality),
-            CourseOverGroundDegrees = ParseBearing(sentence.Fields[7], sentence, quality)
+            SpeedOverGroundKnots = ParseOptional(sentence.Fields[6], sentence, quality) ?? _state.SpeedOverGroundKnots,
+            CourseOverGroundDegrees = ParseBearing(sentence.Fields[7], sentence, quality) ?? _state.CourseOverGroundDegrees
         };
     }
 
@@ -104,15 +104,15 @@ public sealed class NmeaNavigationProcessor
         RequireFields(sentence, 8);
         _state = _state with
         {
-            CourseOverGroundDegrees = ParseBearing(sentence.Fields[0], sentence, quality),
-            SpeedOverGroundKnots = ParseOptional(sentence.Fields[4], sentence, quality)
+            CourseOverGroundDegrees = ParseBearing(sentence.Fields[0], sentence, quality) ?? _state.CourseOverGroundDegrees,
+            SpeedOverGroundKnots = ParseOptional(sentence.Fields[4], sentence, quality) ?? _state.SpeedOverGroundKnots
         };
     }
 
     private void ProcessHdt(NmeaSentence sentence, DataQuality quality)
     {
         RequireFields(sentence, 2);
-        _state = _state with { HeadingTrueDegrees = ParseBearing(sentence.Fields[0], sentence, quality) };
+        _state = _state with { HeadingTrueDegrees = ParseBearing(sentence.Fields[0], sentence, quality) ?? _state.HeadingTrueDegrees };
     }
 
     private void ProcessRot(NmeaSentence sentence, DataQuality quality)
