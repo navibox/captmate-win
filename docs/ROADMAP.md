@@ -54,8 +54,8 @@
 - [x] Freshness-aware approximate AIS CPA/TCPA calculation; stale or missing motion data returns unavailable.
 - [x] WPF TCP/UDP source profile controls, live source lifecycle, own-ship RMC/GGA/VTG/HDT/ROT status and AIS target count.
 - [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
-- [x] AIS target list with freshness-aware approximate CPA/TCPA advisory, warning state and acknowledgement lifecycle.
-- [ ] Chart target vectors, configurable thresholds, persistent alarm history and full alarm lifecycle UX.
+- [x] AIS target list with freshness-aware approximate CPA/TCPA advisory, configurable threshold and horizon, warning state and acknowledgement lifecycle.
+- [ ] Chart target vectors, persistent alarm history and full alarm lifecycle UX.
 - [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
 - [ ] Full waypoint editing, route construction UI and route catalogue management.
 
