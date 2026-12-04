@@ -154,8 +154,8 @@ public sealed class Iso8211Reader
         var entryMap = leader.Slice(20, 4);
         var lengthWidth = ParseWidth(entryMap[0], "field length");
         var positionWidth = ParseWidth(entryMap[1], "field position");
-        var reservedWidth = ParseOptionalWidth(entryMap[2], "reserved");
-        var tagWidth = ParseWidth(entryMap[3], "tag");
+        var reservedWidth = ParseReservedWidth(entryMap[2]);
+        var tagWidth = ParseTagWidth(entryMap[3]);
         var entryWidth = checked(tagWidth + lengthWidth + positionWidth + reservedWidth);
         var entries = directory[directoryStart..^1];
         if (entries.Length % entryWidth != 0)
