@@ -71,7 +71,6 @@ public sealed class NmeaRecordingWriter : IAsyncDisposable
         finally
         {
             _gate.Release();
-            _gate.Dispose();
         }
     }
 }
