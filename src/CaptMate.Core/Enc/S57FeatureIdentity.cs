@@ -43,31 +43,13 @@ public static class S57FeatureIdentityReader
         if (values.Count != 7)
             throw new Iso8211Exception("S-57 FRID must decode to exactly seven values.");
 
-        var recordName = RequireText(values[0], "FRID.RCNM");
-        if (recordName.Length != 2 || recordName.Any(character => character is < 'A' or > 'Z'))
-            throw new Iso8211Exception("S-57 FRID.RCNM must be a two-character uppercase record name.");
-
+        var recordName = ReadRecordName(values[0], "FRID.RCNM");
         var recordId = RequireInteger(values[1], "FRID.RCID", 1, 4_294_967_294L);
-        var primitiveText = RequireText(values[2], "FRID.PRIM");
-        var primitive = primitiveText switch
-        {
-            "P" => S57FeaturePrimitive.Point,
-            "L" => S57FeaturePrimitive.Line,
-            "A" => S57FeaturePrimitive.Area,
-            "N" => S57FeaturePrimitive.NoGeometry,
-            _ => throw new Iso8211Exception($"S-57 FRID.PRIM has unsupported value '{primitiveText}'.")
-        };
+        var primitive = ReadPrimitive(values[2]);
         var group = RequireInteger(values[3], "FRID.GRUP", 1, 255);
         var objectClass = RequireInteger(values[4], "FRID.OBJL", 1, 65535);
         var version = RequireInteger(values[5], "FRID.RVER", 0, 999);
-        var updateText = RequireText(values[6], "FRID.RUIN");
-        var update = updateText switch
-        {
-            "I" => S57RecordUpdateInstruction.Insert,
-            "D" => S57RecordUpdateInstruction.Delete,
-            "M" => S57RecordUpdateInstruction.Modify,
-            _ => throw new Iso8211Exception($"S-57 FRID.RUIN has unsupported value '{updateText}'.")
-        };
+        var update = ReadUpdateInstruction(values[6]);
 
         return new S57FeatureRecordIdentifier(recordName, recordId,
             primitive, (int)group, (int)objectClass,
@@ -81,15 +63,71 @@ public static class S57FeatureIdentityReader
         if (values.Count != 3)
             throw new Iso8211Exception("S-57 FOID must decode to exactly three values.");
 
-        var agency = RequireText(values[0], "FOID.AGEN");
-        if (agency.Length != 2 || agency.Any(character => character is < '0' or > 'Z' ||
-            character is > '9' and < 'A'))
-            throw new Iso8211Exception("S-57 FOID.AGEN must be a two-character uppercase alphanumeric code.");
+        var agency = values[0].Kind switch
+        {
+            S57DecodedValueKind.Text when values[0].Value is string text &&
+                text.Length == 2 && text.All(character =>
+                    character is >= '0' and <= '9' or >= 'A' and <= 'Z') => text,
+            S57DecodedValueKind.Integer when values[0].Value is long number &&
+                number is >= 0 and <= 65535 => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => throw new Iso8211Exception("S-57 FOID.AGEN must be a two-character ASCII code or a 16-bit unsigned binary code.")
+        };
 
         return new S57FeatureObjectIdentifier(
             agency,
             RequireInteger(values[1], "FOID.FIDN", 1, 4_294_967_294L),
             (int)RequireInteger(values[2], "FOID.FIDS", 1, 65_534));
+    }
+
+    private static string ReadRecordName(S57DecodedValue value, string name)
+    {
+        if (value.Kind == S57DecodedValueKind.Text && value.Value is string text &&
+            text.Length == 2 && text.All(character => character is >= 'A' and <= 'Z'))
+            return text;
+        if (value.Kind == S57DecodedValueKind.Integer && value.Value is long code && code == 100)
+            return "FE";
+        throw new Iso8211Exception($"S-57 {name} must identify the FE feature record.");
+    }
+
+    private static S57FeaturePrimitive ReadPrimitive(S57DecodedValue value)
+    {
+        var code = value.Kind switch
+        {
+            S57DecodedValueKind.Text when value.Value is string text => text switch
+            {
+                "P" => 1L, "L" => 2L, "A" => 3L, "N" => 255L, _ => -1L
+            },
+            S57DecodedValueKind.Integer when value.Value is long number => number,
+            _ => -1L
+        };
+        return code switch
+        {
+            1 => S57FeaturePrimitive.Point,
+            2 => S57FeaturePrimitive.Line,
+            3 => S57FeaturePrimitive.Area,
+            255 => S57FeaturePrimitive.NoGeometry,
+            _ => throw new Iso8211Exception("S-57 FRID.PRIM has an unsupported value.")
+        };
+    }
+
+    private static S57RecordUpdateInstruction ReadUpdateInstruction(S57DecodedValue value)
+    {
+        var code = value.Kind switch
+        {
+            S57DecodedValueKind.Text when value.Value is string text => text switch
+            {
+                "I" => 1L, "D" => 2L, "M" => 3L, _ => -1L
+            },
+            S57DecodedValueKind.Integer when value.Value is long number => number,
+            _ => -1L
+        };
+        return code switch
+        {
+            1 => S57RecordUpdateInstruction.Insert,
+            2 => S57RecordUpdateInstruction.Delete,
+            3 => S57RecordUpdateInstruction.Modify,
+            _ => throw new Iso8211Exception("S-57 FRID.RUIN has an unsupported value.")
+        };
     }
 
     private static S57DecodedField GetSingleField(S57DecodedDataRecord record, string tag)
