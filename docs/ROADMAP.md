@@ -38,7 +38,8 @@
 - [x] Persist the selected offline MBTiles file path and restore it on startup; report missing or invalid files without silently substituting another chart source.\n- [x] Persist independent chart layer visibility, opacity, Z-order and attribution metadata with duplicate-ID validation.
 - [x] Load and composite multiple independent online XYZ/TMS and offline raster MBTiles layers in Z-order, with per-layer opacity and source zoom-range checks.
 - [x] Add, remove and reconfigure raster overlay sources independently; restore offline overlay readers on startup and isolate individual tile-load failures.
-- [x] Parse optional MBTiles geographic bounds, including antimeridian-crossing extents, and warn when the chart center is outside declared offline coverage.
+- [x] Parse and validate optional MBTiles geographic bounds, including finite-number checks and antimeridian-crossing extents; exclude out-of-coverage raster tiles from rendering and report unknown, partial and outside-coverage states without treating unknown coverage as global.
+- [x] Verify MBTiles coverage metadata, tile-footprint intersection, antimeridian behavior, and per-layer source-settings persistence/restore data in automated Core checks.
 
 ## Stage 5 — ENC and chart presentation (not implemented)
 - [ ] S-57 ENC data loading and object model, including standards-conformant ISO 8211 parsing and cell updates.
