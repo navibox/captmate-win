@@ -386,8 +386,8 @@ static async Task TestMultipleNmeaSourcesAsync()
 
     await bothListening.Task.WaitAsync(TimeSpan.FromSeconds(5));
     using var sender = new UdpClient(AddressFamily.InterNetwork);
-    await sender.SendAsync(Encoding.ASCII.GetBytes("$GPRMC,source-a*00\\r\\n"), new IPEndPoint(IPAddress.Loopback, portA));
-    await sender.SendAsync(Encoding.ASCII.GetBytes("$GPGGA,source-b*00\\r\\n"), new IPEndPoint(IPAddress.Loopback, portB));
+    await sender.SendAsync(Encoding.ASCII.GetBytes("$GPRMC,source-a*00\r\n"), new IPEndPoint(IPAddress.Loopback, portA));
+    await sender.SendAsync(Encoding.ASCII.GetBytes("$GPGGA,source-b*00\r\n"), new IPEndPoint(IPAddress.Loopback, portB));
     await bothMessages.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
     lock (receivedGate)
