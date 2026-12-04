@@ -12,6 +12,7 @@ namespace CaptMate.Desktop;
 public partial class MainWindow : Window
 {
     private readonly TileLoader _tileLoader;
+    private readonly ChartSettingsStore _settingsStore;
     private CancellationTokenSource? _renderCancellation;
     private TileSourceDefinition? _source;
     private GeoPosition _center = new(0, 0);
@@ -27,10 +28,41 @@ public partial class MainWindow : Window
         var cachePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "TileCache");
         _tileLoader = new TileLoader(cachePath);
+        _settingsStore = new ChartSettingsStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "chart-settings.json"));
         UpdateZoomLabel();
     }
 
-    private void Window_Loaded(object sender, RoutedEventArgs e) => RenderVisibleTiles();
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        var loaded = await _settingsStore.LoadAsync();
+        if (loaded.Status == ChartSettingsLoadStatus.Loaded)
+        {
+            _center = loaded.Settings.Center;
+            _zoom = loaded.Settings.Zoom;
+            _source = loaded.Settings.TileSource;
+            UpdateCenterFields();
+            UpdateZoomLabel();
+            if (_source is not null)
+            {
+                SourceNameBox.Text = _source.Name;
+                UrlTemplateBox.Text = _source.UrlTemplate;
+                AttributionBox.Text = _source.Attribution;
+                AttributionText.Text = _source.Attribution;
+                SourceStatusText.Text = $"Restored: {_source.Name}";
+                ConnectionStatus.Text = "CHART SOURCE RESTORED";
+                ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+                EmptyState.Visibility = Visibility.Collapsed;
+            }
+        }
+        else if (loaded.Status is ChartSettingsLoadStatus.Invalid or ChartSettingsLoadStatus.IoError)
+        {
+            SourceStatusText.Text = $"Saved chart settings could not be loaded: {loaded.Error}";
+        }
+
+        await RenderVisibleTilesAsync();
+    }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
@@ -58,6 +90,7 @@ public partial class MainWindow : Window
         SourceStatusText.Text = $"Configured: {candidate.Name}\nTiles load on demand from the supplied endpoint.";
         AttributionText.Text = candidate.Attribution;
         EmptyState.Visibility = Visibility.Collapsed;
+        await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
     }
 
@@ -78,6 +111,7 @@ public partial class MainWindow : Window
                 throw new ArgumentOutOfRangeException(nameof(zoom));
             _zoom = zoom;
             UpdateZoomLabel();
+            await SaveSettingsAsync();
             await RenderVisibleTilesAsync();
         }
         catch (ArgumentOutOfRangeException)
@@ -90,6 +124,7 @@ public partial class MainWindow : Window
     {
         _zoom = Math.Min(WebMercatorProjection.MaximumTileZoom, _zoom + 1);
         UpdateZoomLabel();
+        await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
     }
 
@@ -97,6 +132,7 @@ public partial class MainWindow : Window
     {
         _zoom = Math.Max(0, _zoom - 1);
         UpdateZoomLabel();
+        await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
     }
 
@@ -115,6 +151,7 @@ public partial class MainWindow : Window
         _dragOrigin = null;
         ChartCanvas.ReleaseMouseCapture();
         ChartCanvas.Cursor = Cursors.Arrow;
+        await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
     }
 
@@ -146,7 +183,25 @@ public partial class MainWindow : Window
                 anchorAtNewZoom.Y - anchor.Y + ChartCanvas.ActualHeight / 2), _zoom);
         UpdateZoomLabel();
         UpdateCenterFields();
+        await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        try
+        {
+            await _settingsStore.SaveAsync(new ChartUserSettings
+            {
+                TileSource = _source,
+                Center = _center,
+                Zoom = _zoom
+            });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not save chart settings: {exception.Message}";
+        }
     }
 
     private async Task RenderVisibleTilesAsync()
