@@ -7,6 +7,8 @@ public sealed class ChartDataset
     private readonly List<string> _securityWarnings = [];
 
     public string? DatasetName { get; init; }
+    public ushort? Edition { get; internal set; }
+    public ushort? UpdateNumber { get; internal set; }
     public ChartDisplayParameters DisplayParameters { get; internal set; } = new(10000000, 10);
     public IReadOnlyDictionary<uint, FeatureObject> Features => _features;
     public IReadOnlyDictionary<SpatialObjectKey, SpatialObject> SpatialObjects => _spatialObjects;

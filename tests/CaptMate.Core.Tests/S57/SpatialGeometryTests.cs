@@ -23,8 +23,10 @@ public sealed class SpatialGeometryTests
 
         var geometry = chart.BuildGeometry(feature);
 
-        Assert.Equal(new GeoCoordinate(12, 22), geometry[0]);
-        Assert.Equal(new GeoCoordinate(11, 21), geometry[1]);
+        Assert.Equal(new GeoCoordinate(10, 20), geometry[0]);
+        Assert.Equal(new GeoCoordinate(12, 22), geometry[1]);
+        Assert.Equal(new GeoCoordinate(11, 21), geometry[2]);
+        Assert.Equal(new GeoCoordinate(10, 20), geometry[3]);
     }
 
     [Fact]
