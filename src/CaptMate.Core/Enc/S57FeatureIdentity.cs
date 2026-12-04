@@ -5,7 +5,7 @@ public enum S57FeaturePrimitive
     Point = 1,
     Line = 2,
     Area = 3,
-    NoGeometry = 4
+    NoGeometry = 255
 }
 
 public enum S57RecordUpdateInstruction
@@ -25,7 +25,7 @@ public sealed record S57FeatureRecordIdentifier(
     S57RecordUpdateInstruction UpdateInstruction);
 
 public sealed record S57FeatureObjectIdentifier(
-    int AgencyCode,
+    string AgencyCode,
     long FeatureId,
     int SubdivisionCode);
 
@@ -48,15 +48,30 @@ public static class S57FeatureIdentityReader
             throw new Iso8211Exception("S-57 FRID.RCNM must be a two-character uppercase record name.");
 
         var recordId = RequireInteger(values[1], "FRID.RCID", 0, long.MaxValue);
-        var primitiveValue = RequireInteger(values[2], "FRID.PRIM", 1, 4);
-        var group = RequireInteger(values[3], "FRID.GRUP", 1, 4);
+        var primitiveText = RequireText(values[2], "FRID.PRIM");
+        var primitive = primitiveText switch
+        {
+            "P" => S57FeaturePrimitive.Point,
+            "L" => S57FeaturePrimitive.Line,
+            "A" => S57FeaturePrimitive.Area,
+            "N" => S57FeaturePrimitive.NoGeometry,
+            _ => throw new Iso8211Exception($"S-57 FRID.PRIM has unsupported value '{primitiveText}'.")
+        };
+        var group = RequireInteger(values[3], "FRID.GRUP", 1, 255);
         var objectClass = RequireInteger(values[4], "FRID.OBJL", 0, 65535);
         var version = RequireInteger(values[5], "FRID.RVER", 0, 999);
-        var update = RequireInteger(values[6], "FRID.RUIN", 1, 3);
+        var updateText = RequireText(values[6], "FRID.RUIN");
+        var update = updateText switch
+        {
+            "I" => S57RecordUpdateInstruction.Insert,
+            "D" => S57RecordUpdateInstruction.Delete,
+            "M" => S57RecordUpdateInstruction.Modify,
+            _ => throw new Iso8211Exception($"S-57 FRID.RUIN has unsupported value '{updateText}'.")
+        };
 
         return new S57FeatureRecordIdentifier(recordName, recordId,
-            (S57FeaturePrimitive)primitiveValue, (int)group, (int)objectClass,
-            (int)version, (S57RecordUpdateInstruction)update);
+            primitive, (int)group, (int)objectClass,
+            (int)version, update);
     }
 
     public static S57FeatureObjectIdentifier ReadFoid(S57DecodedDataRecord record)
@@ -66,10 +81,15 @@ public static class S57FeatureIdentityReader
         if (values.Count != 3)
             throw new Iso8211Exception("S-57 FOID must decode to exactly three values.");
 
+        var agency = RequireText(values[0], "FOID.AGEN");
+        if (agency.Length != 2 || agency.Any(character => character is < '0' or > 'Z' ||
+            character is > '9' and < 'A'))
+            throw new Iso8211Exception("S-57 FOID.AGEN must be a two-character uppercase alphanumeric code.");
+
         return new S57FeatureObjectIdentifier(
-            (int)RequireInteger(values[0], "FOID.AGEN", 0, 99999),
-            RequireInteger(values[1], "FOID.FIDN", 0, long.MaxValue),
-            (int)RequireInteger(values[2], "FOID.FIDS", 0, 9999));
+            agency,
+            RequireInteger(values[1], "FOID.FIDN", 1, 4_294_967_294L),
+            (int)RequireInteger(values[2], "FOID.FIDS", 1, 65_534));
     }
 
     private static S57DecodedField GetSingleField(S57DecodedDataRecord record, string tag)
