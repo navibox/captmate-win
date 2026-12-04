@@ -23,6 +23,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
+    ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -1054,6 +1055,83 @@ static void TestS57SpatialPointers()
     AssertThrows<Iso8211Exception>(() => S57FeatureSpatialPointerReader.Read(
         new Iso8211Field("FSPT", Encoding.ASCII.GetBytes("XX0000000001FES")),
         S57PointerEncoding.Ascii));
+}
+
+static void TestS57VectorRecord()
+{
+    static void AddInt32(List<byte> bytes, int value)
+    {
+        var buffer = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
+        bytes.AddRange(buffer);
+    }
+
+    var coordinates = new List<byte>();
+    AddInt32(coordinates, 251_234_567);
+    AddInt32(coordinates, 552_345_678);
+    var binaryRecord = new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 7, 0, 0, 0, 2, 0, 1 }),
+        new Iso8211Field("VRPT", new byte[] { 120, 2, 0, 0, 0, 1, 1, 1, 2 }),
+        new Iso8211Field("SG2D", coordinates.ToArray())
+    ]);
+    var vector = S57VectorRecordReader.Read(binaryRecord);
+    Assert(vector.Identifier.RecordName == "VE" && vector.Identifier.RecordId == 7 &&
+        vector.Identifier.RecordVersion == 2 &&
+        vector.Identifier.UpdateInstruction == S57RecordUpdateInstruction.Insert,
+        "Binary VRID should decode vector record name, ID, version and update instruction.");
+    Assert(vector.Pointers.Single().Target == new S57SpatialRecordReference(120, 2) &&
+        vector.Pointers.Single().Topology == S57TopologyIndicator.BeginningNode,
+        "Binary VRPT should preserve the target and topology indicator.");
+    Assert(vector.Coordinates2D.Single() == new S57Coordinate2D(251_234_567, 552_345_678),
+        "Binary SG2D should preserve signed integer Y/X coordinate values.");
+    var geographic = vector.Coordinates2D.Single().ToGeographicPosition(
+        new S57CoordinateMultipliers(10_000_000, 10, S57CoordinateUnits.Geographic));
+    AssertNear(25.1234567, geographic.LatitudeDegrees, 1e-9);
+    AssertNear(55.2345678, geographic.LongitudeDegrees, 1e-9);
+    AssertThrows<InvalidOperationException>(() =>
+        vector.Coordinates2D.Single().ToGeographicPosition(
+            new S57CoordinateMultipliers(10_000_000, 10, S57CoordinateUnits.Projected)));
+
+    var sounding = new List<byte>();
+    AddInt32(sounding, 250_000_000);
+    AddInt32(sounding, 550_000_000);
+    AddInt32(sounding, -123);
+    var soundingRecord = S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 110, 8, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("SG3D", sounding.ToArray())
+    ]));
+    var scaled = soundingRecord.Coordinates3D.Single().Scale(
+        new S57CoordinateMultipliers(10_000_000, 10, S57CoordinateUnits.Geographic));
+    AssertNear(25, scaled.Y, 1e-9);
+    AssertNear(55, scaled.X, 1e-9);
+    Assert(scaled.ThirdCoordinate == -12.3m,
+        "SG3D should retain the signed third coordinate and apply SOMF without inventing its physical unit.");
+
+    var asciiRecord = S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VE0000000007002M")),
+        new Iso8211Field("VRPT", Encoding.ASCII.GetBytes("VC0000000002FEBS"))
+    ]), S57PointerEncoding.Ascii);
+    Assert(asciiRecord.Identifier.RecordId == 7 &&
+        asciiRecord.Identifier.UpdateInstruction == S57RecordUpdateInstruction.Modify &&
+        asciiRecord.Pointers.Single().Topology == S57TopologyIndicator.BeginningNode,
+        "ASCII VRID/VRPT should decode the same typed record and topology data.");
+
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
+        [new Iso8211Field("VRID", new byte[] { 130, 1 })])));
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 1, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("SG2D", coordinates.ToArray()),
+        new Iso8211Field("SG3D", sounding.ToArray())
+    ])));
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 1, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("SG2D", new byte[] { 1, 2, 3 })
+    ])));
 }
 
 static void TestGeographicBounds()
