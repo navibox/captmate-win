@@ -1704,6 +1704,28 @@ static void TestS57UpdateSetReader()
     static byte[] Field(string controls, string name, string array, string format) =>
         Encoding.ASCII.GetBytes(controls + name + "\u001F" + array + "\u001F" + format);
 
+    static byte[] Dsid(byte exchangePurpose, byte profile, string updateNumber)
+    {
+        var bytes = new List<byte> { 10, 1, 0, 0, 0, exchangePurpose, 4 };
+        void Variable(string value) { bytes.AddRange(Encoding.ASCII.GetBytes(value)); bytes.Add(0x1F); }
+        Variable("TEST.000"); Variable("1"); Variable(updateNumber);
+        bytes.AddRange(Encoding.ASCII.GetBytes("20261204"));
+        bytes.AddRange(Encoding.ASCII.GetBytes("20261204"));
+        bytes.AddRange(Encoding.ASCII.GetBytes("03.1"));
+        bytes.Add(1);
+        Variable("");
+        Variable("2.0");
+        bytes.Add(profile);
+        bytes.AddRange(UInt16(840));
+        return bytes.ToArray();
+    }
+    static byte[] Dssi()
+    {
+        var bytes = new List<byte> { 2, 0, 0 };
+        for (var i = 0; i < 8; i++) bytes.AddRange(UInt32(0));
+        return bytes.ToArray();
+    }
+
     var hierarchy = "0001DSID0001DSSI0001FRID0001VRID";
     var ddr = BuildRecord('3', 'L', 9,
         ("0000", Encoding.ASCII.GetBytes("0000;&   \u001F" + hierarchy)),
