@@ -126,6 +126,11 @@ public partial class MainWindow : Window
             _mbTilesReader = candidate;
             _source = null;
             var metadata = candidate.Metadata;
+            if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate.Dispose();
+                throw new MbTilesException("This MBTiles file contains vector tiles. PBF/MVT rendering is not implemented yet; only raster PNG/JPEG/WebP tiles can be displayed.");
+            }
             SourceNameBox.Text = metadata.Name;
             AttributionBox.Text = metadata.Attribution;
             AttributionText.Text = metadata.Attribution;
@@ -309,7 +314,8 @@ public partial class MainWindow : Window
         {
             if (_mbTilesReader is not null)
             {
-                var offline = _mbTilesReader.ReadTile(request.Tile);
+                var activeReader = _mbTilesReader;
+                var offline = await Task.Run(() => activeReader.ReadTile(request.Tile), token);
                 var status = offline.Status switch
                 {
                     MbTilesTileStatus.Loaded => TileLoadStatus.Downloaded,
