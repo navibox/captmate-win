@@ -1304,6 +1304,12 @@ static void TestS57GeometryBuilder()
             ring.Coordinates[0] == ring.Coordinates[^1]),
         "Area geometry should reconstruct explicitly closed exterior and interior rings from ordered edge records.");
 
+    var reversedExterior = Feature(S57FeaturePrimitive.Area,
+        areaFeature.SpatialPointers.Take(4).Reverse()
+            .Select(pointer => pointer with { Orientation = S57PointerOrientation.Reverse }).ToArray());
+    AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
+        reversedExterior, areaStore, multipliers));
+
     var facePointers = areaEdges.Select((edge, index) => new S57VectorPointer(
         new S57SpatialRecordReference(130, edge.Identifier.RecordId),
         S57PointerOrientation.Forward,
