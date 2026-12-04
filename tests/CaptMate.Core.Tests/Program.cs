@@ -193,6 +193,7 @@ var tests = new (string Name, Action Run)[]
     ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
     ("AIS target aggregation and expiry", TestAisTargetStore),
     ("AIS CPA calculation and freshness", TestCpaCalculator),
+    ("CPA alarm lifecycle and acknowledgement", TestCpaAlarmMonitor),
     ("Short-horizon vessel motion prediction", TestVesselMotionPredictor),
     ("NMEA per-source diagnostics", TestNmeaDiagnostics),
     ("Persistent NMEA diagnostic history", () => TestNmeaDiagnosticHistoryAsync().GetAwaiter().GetResult()),
@@ -493,6 +494,63 @@ static void TestVesselMotionPredictor()
     AssertThrows<InvalidOperationException>(() => VesselMotionPredictor.Predict(
         new GeoPosition(0, 0), course with { Quality = DataQuality.Stale }, speed, null,
         now, TimeSpan.FromSeconds(30), TimeSpan.FromHours(1), TimeSpan.FromMinutes(10)));
+}
+
+static void TestCpaAlarmMonitor()
+{
+    var now = DateTimeOffset.Parse("2026-12-04T10:00:00Z");
+    var ownShip = new VesselState
+    {
+        LatitudeDegrees = new DataValue<double>(0, now, "gps"),
+        LongitudeDegrees = new DataValue<double>(0, now, "gps"),
+        CourseOverGroundDegrees = new DataValue<double>(90, now, "gps"),
+        SpeedOverGroundKnots = new DataValue<double>(10, now, "gps")
+    };
+    var target = new AisTarget
+    {
+        Mmsi = 123456789,
+        LatitudeDegrees = new DataValue<double>(0, now, "ais"),
+        LongitudeDegrees = new DataValue<double>(1, now, "ais"),
+        CourseOverGroundDegrees = new DataValue<double>(270, now, "ais"),
+        SpeedOverGroundKnots = new DataValue<double>(10, now, "ais"),
+        LastReceivedAt = now
+    };
+    var monitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
+        MinimumCpaNauticalMiles: 1,
+        WarningHorizon: TimeSpan.FromHours(4),
+        MaximumDataAge: TimeSpan.FromMinutes(2)));
+
+    var raised = monitor.Evaluate(ownShip, [target], now).Single();
+    Assert(raised.State == CpaAlarmState.Warning,
+        "A converging target inside CPA threshold should raise an advisory warning.");
+    Assert(monitor.Acknowledge(target.Mmsi, now.AddSeconds(1)),
+        "An active warning should be acknowledgeable.");
+    var acknowledged = monitor.Evaluate(ownShip, [target], now.AddSeconds(2)).Single();
+    Assert(acknowledged.State == CpaAlarmState.Acknowledged &&
+        acknowledged.AcknowledgedAt is not null,
+        "Acknowledgement should persist while the risk condition remains.");
+
+    var staleTarget = target with
+    {
+        LastReceivedAt = now.AddMinutes(-10),
+        CourseOverGroundDegrees = target.CourseOverGroundDegrees! with { ReceivedAt = now.AddMinutes(-10) },
+        SpeedOverGroundKnots = target.SpeedOverGroundKnots! with { ReceivedAt = now.AddMinutes(-10) }
+    };
+    var unavailable = new CpaAlarmMonitor(new CpaAlarmThresholds(1,
+        TimeSpan.FromHours(4), TimeSpan.FromMinutes(2)));
+    unavailable.Evaluate(ownShip, [target], now);
+    var staleState = unavailable.Evaluate(ownShip, [staleTarget], now.AddMinutes(10)).Single();
+    Assert(staleState.State == CpaAlarmState.DataUnavailable,
+        "A previously active CPA warning must become explicitly data-unavailable when AIS reports go stale.");
+
+    var clearedTarget = target with
+    {
+        SpeedOverGroundKnots = new DataValue<double>(0, now.AddSeconds(3), "ais"),
+        LastReceivedAt = now.AddSeconds(3)
+    };
+    var cleared = monitor.Evaluate(ownShip, [clearedTarget], now.AddSeconds(3)).Single();
+    Assert(cleared.State == CpaAlarmState.Cleared,
+        "An advisory warning should clear when the target no longer meets the warning horizon.");
 }
 
 static void TestCpaCalculator()
