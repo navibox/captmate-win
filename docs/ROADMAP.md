@@ -52,7 +52,8 @@
 - [x] Secure GPX 1.1 route import/export and WPF route overlay.
 - [x] Freshness-aware approximate AIS CPA/TCPA calculation; stale or missing motion data returns unavailable.
 - [x] WPF TCP/UDP source profile controls, live source lifecycle, own-ship RMC/GGA/VTG/HDT/ROT status and AIS target count.
-- [ ] Persist source profiles; add detailed AIS target list, chart target vectors, CPA/TCPA alarms and alarm acknowledgement lifecycle.
+- [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
+- [ ] Add detailed AIS target list, chart target vectors, CPA/TCPA alarms and alarm acknowledgement lifecycle.
 - [ ] Route editing, active-leg monitoring and persistent route catalogue.
 
 ## Stage 7 — DOCK and vessel motion (prediction core in progress)
