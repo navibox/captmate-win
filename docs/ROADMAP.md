@@ -42,11 +42,12 @@
 - [x] Parse and validate optional MBTiles geographic bounds, including finite-number checks and antimeridian-crossing extents; exclude out-of-coverage raster tiles from rendering and report unknown, partial and outside-coverage states without treating unknown coverage as global.
 - [x] Verify MBTiles coverage metadata, tile-footprint intersection, antimeridian behavior, and per-layer source-settings persistence/restore data in automated Core checks.
 
-## Stage 5 — ENC and chart presentation (ISO 8211 foundation started; S-57 remains unimplemented)
+## Stage 5 — ENC and chart presentation (ISO 8211 and partial S-57 decoding implemented)
 - [x] Strict ISO 8211 record framing, leader validation, directory entry parsing and field-boundary checks, with deterministic malformed/truncated-record tests.
 - [x] Parse S-57 DDR field-control hierarchy and field descriptors (controls, names, array descriptors and format strings), with hierarchy/schema-reference validation.
 - [x] Validate S-57 data-record leader constraints, required 0001 identifier field, DDR tag membership and preorder field sequence while preserving field bytes as raw data.
 - [x] Decode fixed-width ASCII S-57 A/I/R format controls, including nested repetition groups, with strict width/value checks and explicit rejection of unsupported formats.
+- [x] Apply the supported DDR formats to all fields in a schema-validated data record while preserving repeated field occurrences.
 - [ ] Complete S-57 format-control coverage (binary and variable-width forms), feature/spatial object model, geometry reconstruction and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
