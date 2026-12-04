@@ -119,7 +119,11 @@ public partial class MainWindow : Window
             using (var ihoCertificate = new System.Security.Cryptography.X509Certificates.X509Certificate2(
                        File.ReadAllBytes(certificateDialog.FileName)))
             {
-                var certificateDetails = $"Subject: {ihoCertificate.Subject}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nSHA-1 thumbprint: {ihoCertificate.Thumbprint}\n\nCompare this certificate with the independently published IHO trust anchor before continuing.";
+                using var ihoPublicKey = ihoCertificate.GetDSAPublicKey()
+                    ?? throw new InvalidDataException("IHO.CRT does not contain a DSA public key.");
+                var publicKeyY = Convert.ToHexString(ihoPublicKey.ExportParameters(false).Y
+                    ?? throw new InvalidDataException("IHO.CRT has no DSA public key Y value."));
+                var certificateDetails = $"Subject: {ihoCertificate.Subject}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nDSA public key Y: {publicKeyY}\nSHA-1 thumbprint: {ihoCertificate.Thumbprint}\n\nCompare DSA public key Y with the independently published IHO Scheme Administrator Public Key before continuing.";
                 if (MessageBox.Show(this, certificateDetails, "Verify IHO.CRT trust anchor",
                         MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     return;
