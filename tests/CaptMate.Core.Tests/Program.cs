@@ -1533,6 +1533,51 @@ static void TestS57VectorUpdateTransaction()
                     S57RecordUpdateInstruction.Delete, 3, 1),
                 PointerUpdates = Array.Empty<S57VectorPointer>()
             }]));
+
+    var curveEdge = edge with
+    {
+        Coordinates2D = Array.Empty<S57Coordinate2D>(),
+        ArcCurves =
+        [
+            new S57ArcCurveDefinition(S57ArcCurveType.ArcThreePointCentre,
+                S57ConstructionSurface.Planar, 1, 1m, 1,
+                [new S57Arc(new S57Coordinate2D(0, 0),
+                    new S57Coordinate2D(5, 5), new S57Coordinate2D(10, 10))],
+                Array.Empty<S57EllipticalArc>(), Array.Empty<S57Coordinate2D>())
+        ]
+    };
+    var curveUpdate = S57VectorUpdateReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", RecordId(130, 3)),
+        new Iso8211Field("VRID", VectorId(130, 3, 2, 3)),
+        new Iso8211Field("SGCC", Control(3, 1, 3)),
+        new Iso8211Field("AR2D", Coordinate(1, 2).Concat(
+            Coordinate(6, 7)).Concat(Coordinate(8, 9)).ToArray())
+    ]), ddr);
+    var curveUpdated = S57VectorUpdateTransaction.Apply(
+        [node1, node2, curveEdge], [curveUpdate]);
+    var updatedCurve = curveUpdated.Single(item => item.Identifier.RecordNameCode == 130);
+    Assert(updatedCurve.ArcCurves.Single().Arcs.Single() ==
+        new S57Arc(new S57Coordinate2D(1, 2), new S57Coordinate2D(6, 7),
+            new S57Coordinate2D(8, 9)),
+        "SGCC modify must update AR2D coordinates while preserving the arc definition.");
+    Assert(curveEdge.ArcCurves.Single().Arcs.Single().Centre == new S57Coordinate2D(5, 5),
+        "Curve coordinate updates must not mutate the original vector record.");
+
+    var curveDelete = curveUpdate with
+    {
+        Identifier = curveUpdate.Identifier with
+        {
+            RecordVersion = 3,
+            UpdateInstruction = S57RecordUpdateInstruction.Modify
+        },
+        CoordinateControl = new S57IndexedUpdateControl(
+            S57RecordUpdateInstruction.Delete, 1, 3),
+        CurveCoordinateUpdates = Array.Empty<S57CurveCoordinateUpdate>()
+    };
+    var curveDeleted = S57VectorUpdateTransaction.Apply(curveUpdated, [curveDelete]);
+    Assert(curveDeleted.Single(item => item.Identifier.RecordNameCode == 130).ArcCurves.Count == 0,
+        "SGCC delete must remove a complete AR2D coordinate group.");
 }
 
 static void TestS57UpdateTransaction()
