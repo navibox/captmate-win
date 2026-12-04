@@ -21,6 +21,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 data-record DDR schema validation", TestS57DataRecord),
     ("S-57 fixed-width ASCII format-control decoding", TestS57FormatControlDecoder),
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
+    ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -942,6 +943,64 @@ static void TestS57FeatureIdentity()
         [Integer(100000), Integer(1), Integer(1)] }] }));
     AssertThrows<Iso8211Exception>(() => S57FeatureIdentityReader.ReadFoid(
         new S57DecodedDataRecord([record.Fields[0]])));
+}
+
+static void TestS57FeatureObject()
+{
+    static S57DecodedValue Text(string value) => new(S57DecodedValueKind.Text, value);
+    static S57DecodedValue Integer(long value) => new(S57DecodedValueKind.Integer, value);
+    static byte[] Attribute(ushort code, string value)
+    {
+        var bytes = new List<byte> { (byte)(code & 0xFF), (byte)(code >> 8) };
+        bytes.AddRange(Encoding.ASCII.GetBytes(value));
+        bytes.Add(0x1F);
+        return bytes.ToArray();
+    }
+
+    var decoded = new S57DecodedDataRecord(
+    [
+        new S57DecodedField("0001", [Text("FE"), Integer(1234)]),
+        new S57DecodedField("FRID",
+        [
+            Text("FE"), Integer(1234), Integer(3), Integer(1),
+            Integer(42), Integer(2), Integer(1)
+        ]),
+        new S57DecodedField("FOID", [Text("US"), Integer(987654), Integer(12)])
+    ]);
+    var raw = new S57DataRecord(
+    [
+        new Iso8211Field("0001", Encoding.ASCII.GetBytes("FE0000001234")),
+        new Iso8211Field("FRID", Array.Empty<byte>()),
+        new Iso8211Field("FOID", Array.Empty<byte>()),
+        new Iso8211Field("ATTF", Attribute(42, "DEPARE")),
+        new Iso8211Field("ATTF", Attribute(43, "")),
+        new Iso8211Field("NATF", Attribute(100, "LOCAL-NAME"))
+    ]);
+
+    var feature = S57FeatureObjectReader.Read(decoded, raw);
+    Assert(feature.RecordIdentifier.RecordId == 1234 &&
+        feature.FeatureIdentifier == new S57FeatureObjectIdentifier(840, 987654, 12),
+        "Feature object should link the record identity, FRID and FOID.");
+    Assert(feature.Primitive == S57FeaturePrimitive.Area && feature.ObjectClassCode == 42,
+        "Feature object should expose geometry primitive and object class from FRID.");
+    Assert(feature.Attributes.Count == 2 &&
+        feature.Attributes[0] == new S57FeatureAttribute(S57AttributeSet.Feature, 42, "DEPARE") &&
+        feature.Attributes[1] == new S57FeatureAttribute(S57AttributeSet.Feature, 43, null),
+        "ATTF should decode little-endian binary attribute codes and preserve unknown empty values.");
+    Assert(feature.NationalAttributes.Single() ==
+        new S57FeatureAttribute(S57AttributeSet.National, 100, "LOCAL-NAME"),
+        "NATF should remain separate from ordinary feature attributes.");
+
+    AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
+        raw with { Fields = raw.Fields.Concat([new Iso8211Field("ATTF", Attribute(42, "DUP"))]).ToArray() }));
+    AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
+        raw with { Fields = raw.Fields.Append(new Iso8211Field("ATTF", new byte[] { 42 })).ToArray() }));
+    AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
+        raw with { Fields = raw.Fields.Where(field => field.Tag != "ATTF").ToArray() }));
+    AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
+        raw with { Fields = raw.Fields.Where(field => field.Tag != "NATF").ToArray() }));
+    AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
+        raw with { Fields = raw.Fields.Where(field => field.Tag != "0001").ToArray() }));
 }
 
 static void TestGeographicBounds()
