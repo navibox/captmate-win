@@ -722,8 +722,14 @@ static void TestIso8211Reader()
 
 static byte[] CreateIso8211TestRecord()
 {
-    const string leaderTemplate = "000430D00000003600030404";
-    var leader = Encoding.ASCII.GetBytes(leaderTemplate);
+    var leader = Enumerable.Repeat((byte)'0', 24).ToArray();
+    Encoding.ASCII.GetBytes("00043").CopyTo(leader, 0);
+    leader[5] = (byte)'3';
+    leader[6] = (byte)'D';
+    Encoding.ASCII.GetBytes("00036").CopyTo(leader, 12);
+    leader[20] = (byte)'3';
+    leader[21] = (byte)'4';
+    leader[23] = (byte)'4';
     var directory = Encoding.ASCII.GetBytes("TEST00600000");
     var field = Encoding.ASCII.GetBytes("HELLO");
     var record = new byte[43];
