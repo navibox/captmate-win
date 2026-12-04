@@ -144,6 +144,11 @@ public static class S57VectorRecordReader
         ArgumentNullException.ThrowIfNull(record);
         if (!Enum.IsDefined(encoding))
             throw new ArgumentOutOfRangeException(nameof(encoding));
+        var supportedTags = new HashSet<string>(StringComparer.Ordinal)
+            { "0001", "VRID", "ATTV", "VRPT", "SG2D", "SG3D", "ARCC", "AR2D", "EL2D", "CT2D" };
+        foreach (var field in record.Fields)
+            if (!supportedTags.Contains(field.Tag))
+                throw new NotSupportedException($"S-57 vector field '{field.Tag}' is not supported by the current vector-record model.");
         var hasCurves = record.Fields.Any(field =>
             field.Tag is "ARCC" or "AR2D" or "EL2D" or "CT2D");
         if (hasCurves && encoding != S57PointerEncoding.Binary)
