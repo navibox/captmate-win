@@ -14,6 +14,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("Web Mercator projection and tile addressing", TestWebMercator),
     ("Chart viewport and layer models", TestChartModels),
+    ("Chart zoom range validation", TestChartZoomRange),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
     ("Chart settings persistence", () => TestChartSettingsStoreAsync().GetAwaiter().GetResult()),
     ("MBTiles offline reader", () => TestMbTilesReaderAsync().GetAwaiter().GetResult()),
@@ -316,6 +317,21 @@ static async Task TestTileLoaderAsync()
         if (Directory.Exists(cache))
             Directory.Delete(cache, recursive: true);
     }
+}
+
+
+static void TestChartZoomRange()
+{
+    var online = new ChartZoomRange(2, 18);
+    Assert(online.Clamp(0) == 2 && online.Clamp(22) == 18,
+        "A chart source zoom range should clamp lower and upper requests.");
+    Assert(online.Contains(10) && !online.Contains(19),
+        "Zoom range containment should be explicit.");
+
+    var offline = new ChartZoomRange(5, 12);
+    Assert(offline.Clamp(3) == 5 && offline.Clamp(20) == 12,
+        "An offline chart should constrain zoom to its available coverage.");
+    AssertThrows<ArgumentOutOfRangeException>(() => _ = new ChartZoomRange(13, 12));
 }
 
 static void TestChartModels()
