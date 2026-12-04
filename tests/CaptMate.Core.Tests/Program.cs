@@ -24,6 +24,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
+    ("S-57 point and line geometry reconstruction", TestS57GeometryBuilder),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -1132,6 +1133,78 @@ static void TestS57VectorRecord()
         new Iso8211Field("VRID", new byte[] { 130, 1, 0, 0, 0, 1, 0, 1 }),
         new Iso8211Field("SG2D", new byte[] { 1, 2, 3 })
     ])));
+}
+
+static void TestS57GeometryBuilder()
+{
+    static S57VectorRecord Node(int name, long id, int y, int x) =>
+        new(new S57VectorRecordIdentifier(name, id, 1, S57RecordUpdateInstruction.Insert),
+            Array.Empty<S57VectorPointer>(), [new S57Coordinate2D(y, x)], Array.Empty<S57Coordinate3D>());
+    static S57VectorPointer NodePointer(long id, S57TopologyIndicator topology) =>
+        new(new S57SpatialRecordReference(120, id), S57PointerOrientation.Null,
+            S57PointerUsage.Null, topology, S57PointerMasking.Null);
+    static S57FeatureObject Feature(
+        S57FeaturePrimitive primitive, IReadOnlyList<S57FeatureSpatialPointer> pointers) =>
+        new(new S57RecordIdentity("FE", 1),
+            new S57FeatureRecordIdentifier("FE", 1, primitive, 1, 42, 1, S57RecordUpdateInstruction.Insert),
+            new S57FeatureObjectIdentifier("US", 1, 1),
+            Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureAttribute>(), pointers);
+
+    var multipliers = new S57CoordinateMultipliers(1_000_000, 10, S57CoordinateUnits.Geographic);
+    var pointFeature = Feature(S57FeaturePrimitive.Point,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(110, 1),
+            S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
+    ]);
+    var pointStore = new S57VectorRecordStore([Node(110, 1, 25_000_000, 55_000_000)]);
+    var point = S57FeatureGeometryBuilder.Build(pointFeature, pointStore, multipliers);
+    Assert(point.Kind == S57FeatureGeometryKind.Point && point.Coordinates.Count == 1,
+        "Point feature geometry should resolve its isolated-node coordinate.");
+    AssertNear(25, point.Coordinates[0].LatitudeDegrees, 1e-9);
+    AssertNear(55, point.Coordinates[0].LongitudeDegrees, 1e-9);
+
+    var node1 = Node(120, 1, 10_000_000, 20_000_000);
+    var node2 = Node(120, 2, 11_000_000, 21_000_000);
+    var node3 = Node(120, 3, 12_000_000, 22_000_000);
+    var edge1 = new S57VectorRecord(
+        new S57VectorRecordIdentifier(130, 10, 1, S57RecordUpdateInstruction.Insert),
+        [NodePointer(1, S57TopologyIndicator.BeginningNode), NodePointer(2, S57TopologyIndicator.EndNode)],
+        [new S57Coordinate2D(10_500_000, 20_500_000)], Array.Empty<S57Coordinate3D>());
+    var edge2 = new S57VectorRecord(
+        new S57VectorRecordIdentifier(130, 11, 1, S57RecordUpdateInstruction.Insert),
+        [NodePointer(2, S57TopologyIndicator.BeginningNode), NodePointer(3, S57TopologyIndicator.EndNode)],
+        Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>());
+    var lineFeature = Feature(S57FeaturePrimitive.Line,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 10),
+            S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null),
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 11),
+            S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null)
+    ]);
+    var lineStore = new S57VectorRecordStore([node1, node2, node3, edge1, edge2]);
+    var line = S57FeatureGeometryBuilder.Build(lineFeature, lineStore, multipliers);
+    Assert(line.Kind == S57FeatureGeometryKind.LineString && line.Coordinates.Count == 4,
+        "Line geometry should stitch edge endpoints and intermediate coordinates without duplicate joins.");
+    AssertNear(10, line.Coordinates[0].LatitudeDegrees, 1e-9);
+    AssertNear(10.5, line.Coordinates[1].LatitudeDegrees, 1e-9);
+    AssertNear(11, line.Coordinates[2].LatitudeDegrees, 1e-9);
+    AssertNear(12, line.Coordinates[3].LatitudeDegrees, 1e-9);
+
+    var noGeometry = S57FeatureGeometryBuilder.Build(
+        Feature(S57FeaturePrimitive.NoGeometry, Array.Empty<S57FeatureSpatialPointer>()),
+        new S57VectorRecordStore(Array.Empty<S57VectorRecord>()), multipliers);
+    Assert(noGeometry.Kind == S57FeatureGeometryKind.None && noGeometry.Coordinates.Count == 0,
+        "PRIM=N features should produce an explicit no-geometry result.");
+
+    AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
+        lineFeature, new S57VectorRecordStore([node1, node2, edge1]), multipliers));
+    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+        Feature(S57FeaturePrimitive.Area, Array.Empty<S57FeatureSpatialPointer>()),
+        lineStore, multipliers));
+    AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
+        pointFeature, pointStore,
+        new S57CoordinateMultipliers(1_000_000, 10, S57CoordinateUnits.Projected)));
+    AssertThrows<Iso8211Exception>(() => new S57VectorRecordStore([node1, node1]));
 }
 
 static void TestGeographicBounds()
