@@ -153,8 +153,6 @@ public static class S57VectorRecordReader
         var identifier = ReadIdentifier(identifiers[0].Data, encoding);
         var pointers = record.FindFields("VRPT")
             .Select(field => ReadPointer(field.Data, encoding)).ToArray();
-        if (record.Fields.Any(field => field.Tag is "ARCC" or "AR2D" or "EL2D" or "CT2D"))
-            throw new NotSupportedException("ASCII S-57 ARCC/AR2D/EL2D/CT2D decoding is not yet supported.");
         var coordinate2DFields = record.FindFields("SG2D");
         var coordinate3DFields = record.FindFields("SG3D");
         if (coordinate2DFields.Count != 0 && coordinate3DFields.Count != 0)
@@ -177,6 +175,8 @@ public static class S57VectorRecordReader
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(ddr);
+        if (record.Fields.Any(field => field.Tag is "ARCC" or "AR2D" or "EL2D" or "CT2D"))
+            throw new NotSupportedException("ASCII S-57 ARCC/AR2D/EL2D/CT2D decoding is not yet supported.");
 
         var coordinate2DFields = record.FindFields("SG2D");
         var coordinate3DFields = record.FindFields("SG3D");
