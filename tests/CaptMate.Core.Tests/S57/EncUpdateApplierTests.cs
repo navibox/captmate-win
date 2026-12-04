@@ -18,7 +18,7 @@ public sealed class EncUpdateApplierTests
     {
         var chart = new ChartDataset();
         var spatial = new SpatialObject(
-            new SpatialRecordIdentifier(120, 10, 1, 1, SpatialRecordType.ConnectedNode, 0),
+            new SpatialRecordIdentifier(120, 10, 1, 1, SpatialRecordType.ConnectedNode),
             [new GeoCoordinate(1, 1)], []);
         chart.AddSpatialObject(spatial);
         chart.ApplySpatialUpdate(spatial with
