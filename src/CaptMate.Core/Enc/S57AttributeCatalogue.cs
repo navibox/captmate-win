@@ -31,6 +31,8 @@ public enum S57AttributeInterpretationStatus
     UnknownObjectClass
 }
 
+public sealed record S57CatalogueReference(string Type, string Value);
+
 public sealed record S57AttributeDefinition(
     S57AttributeSet Set,
     int Code,
@@ -45,7 +47,9 @@ public sealed record S57AttributeDefinition(
     string? MaximumValue = null,
     string? AuthorizingAgency = null,
     IReadOnlyDictionary<string, string>? EnumeratedValueDefinitions = null,
-    IReadOnlyDictionary<string, string>? EnumeratedValueAgencies = null);
+    IReadOnlyDictionary<string, string>? EnumeratedValueAgencies = null,
+    IReadOnlyList<S57CatalogueReference>? DefinitionReferences = null,
+    IReadOnlyList<S57CatalogueReference>? DomainReferences = null);
 
 public sealed record S57ObjectClassAttributeReference(
     S57AttributeSet Set,
@@ -61,7 +65,8 @@ public sealed record S57ObjectClassDefinition(
     string? Label = null,
     S57ObjectClassCategory? Category = null,
     string? Definition = null,
-    string? AuthorizingAgency = null);
+    string? AuthorizingAgency = null,
+    IReadOnlyList<S57CatalogueReference>? References = null);
 
 public sealed record S57InterpretedAttribute(
     S57AttributeSet Set,
@@ -152,7 +157,9 @@ public sealed class S57AttributeCatalogue
                 EnumeratedValueAgencies = item.EnumeratedValueAgencies is null
                     ? null
                     : new ReadOnlyDictionary<string, string>(
-                        new Dictionary<string, string>(item.EnumeratedValueAgencies, StringComparer.Ordinal))
+                        new Dictionary<string, string>(item.EnumeratedValueAgencies, StringComparer.Ordinal)),
+                DefinitionReferences = Array.AsReadOnly((item.DefinitionReferences ?? Array.Empty<S57CatalogueReference>()).ToArray()),
+                DomainReferences = Array.AsReadOnly((item.DomainReferences ?? Array.Empty<S57CatalogueReference>()).ToArray())
             };
             if (!attributeMap.TryAdd((item.Set, item.Code), immutableAttribute))
                 throw new ArgumentException($"Duplicate S-57 attribute definition {item.Set}/{item.Code}.", nameof(attributes));
