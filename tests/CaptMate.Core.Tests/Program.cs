@@ -1915,8 +1915,8 @@ static void TestS57ObjectCatalogueReader()
         result.AddRange(payload); result.Add(0x1D);
         return result.ToArray();
     }
-    static byte[] Field(string name, string array, string format) =>
-        Encoding.ASCII.GetBytes("0100;&   " + name + "\u001F" + array + "\u001F" + format);
+    static byte[] Field(string name, string array, string format, bool recordIdentifier = false) =>
+        Encoding.ASCII.GetBytes((recordIdentifier ? "0100;&   " : "1000;&   ") + name + "\u001F" + array + "\u001F" + format);
     static byte[] Identity(string name, int id) => Encoding.ASCII.GetBytes(name + id.ToString("D10", System.Globalization.CultureInfo.InvariantCulture));
     static byte[] Definition(int id, string objectOrAttribute, string acronym, int code, string label, string type, string definition)
     {
@@ -1958,7 +1958,7 @@ static void TestS57ObjectCatalogueReader()
     var hierarchy = "0001DDDF0001DDDR0001DDDI" + "DDDI" + "DDOM" + "DDDI" + "DDRF" + "0001DDSI" + "DDSI" + "DDSC";
     var ddr = BuildRecord('3', 'L', 9,
         ("0000", Encoding.ASCII.GetBytes("0000;&   \u001F" + hierarchy)),
-        ("0001", Field("Record identifier", "RCNM!RCID", "(A(2),I(10))")),
+        ("0001", Field("Record identifier", "RCNM!RCID", "(A(2),I(10))", true)),
         ("DDDF", Field("Data dictionary definition", "RCNM!RCID!OORA!OAAC!OACO!OALL!OATY!DEFN!AUTH!COMT", "(A(2),I(10),A(1),A(6),I(5),A(),A(1),A(),A(2),A())")),
         ("DDDR", Field("Definition reference", "RFTP!RFVL", "(A(2),A())")),
         ("DDDI", Field("Domain identifier", "RCNM!RCID!ATLB!ATDO!ADMU!ADFT!AUTH!COMT", "(A(2),I(10),I(5),A(1),A(),A(),A(2),A())")),
