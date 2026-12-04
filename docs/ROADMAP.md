@@ -63,7 +63,7 @@
 - [x] Interpret feature and national attributes through an immutable caller-supplied, edition-matched catalogue, including typed text/integer/real/enumeration values, object-class applicability, mandatory attributes and explicit domain diagnostics.
 - [x] Decode binary ARCC/AR2D/EL2D/CT2D definitions only on edge records, validate type/surface/order/resolution metadata, and preserve arc, ellipse and polynomial control coordinates without assuming a spline implementation.
 - [x] Densify planar three-point circular and elliptical arcs clockwise using S-57 chart-scale resolution and explicit caller-supplied projected coordinate units; preserve exact endpoints and reject invalid radii/axes or unsafe segment counts.
-- [x] Densify ellipsoidal three-point circular arcs using an explicit caller-supplied reference ellipsoid and Vincenty inverse/direct geodesics; enforce chart-scale point spacing and preserve source-datum coordinates.
+- [x] Densify ellipsoidal three-point circular arcs using an explicit caller-supplied reference ellipsoid and Vincenty inverse/direct geodesics; enforce chart-scale point spacing and preserve source-datum coordinates. Integrate into feature geometry only when the caller explicitly confirms WGS 84.
 - [ ] Densify ellipsoidal elliptical arcs, integrate datum transformations/projection into geometry reconstruction, and implement or explicitly profile spline regeneration before geometry use.
 - [x] Decode binary and ASCII FFPC/FSPC/VRPC/SGCC pointer and coordinate update controls with strict instruction/index/count validation.
 - [x] Decode ATTF/NATF update values with lexical-level-specific delete markers, preserving empty values as distinct from deletions.
