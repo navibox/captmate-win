@@ -148,7 +148,13 @@ public partial class MainWindow : Window
             ihoCertificate.CheckValidity(DateTime.UtcNow);
             if (ihoCertificate.GetPublicKey() is not Org.BouncyCastle.Crypto.Parameters.DsaPublicKeyParameters ihoPublicKey)
                 throw new InvalidDataException("IHO.CRT does not contain a DSA public key.");
-            var publicKeyY = Convert.ToHexString(ihoPublicKey.Y.ToByteArrayUnsigned());
+            var yBytes = ihoPublicKey.Y.ToByteArrayUnsigned();
+            var yLength = (ihoPublicKey.Parameters.P.BitLength + 7) / 8;
+            if (yBytes.Length > yLength)
+                throw new InvalidDataException("IHO.CRT DSA public key Y exceeds its modulus size.");
+            var paddedY = new byte[yLength];
+            yBytes.CopyTo(paddedY, yLength - yBytes.Length);
+            var publicKeyY = Convert.ToHexString(paddedY);
             var thumbprint = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(ihoCertificateBytes));
             var certificateDetails = $"Subject: {ihoCertificate.SubjectDN}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nDSA public key Y: {publicKeyY}\nSHA-1 thumbprint: {thumbprint}\n\nCompare DSA public key Y with the independently published IHO Scheme Administrator Public Key before continuing.";
             if (MessageBox.Show(this, certificateDetails, "Verify IHO.CRT trust anchor",
