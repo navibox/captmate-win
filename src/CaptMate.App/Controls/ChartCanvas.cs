@@ -118,11 +118,11 @@ public sealed class ChartCanvas : FrameworkElement
         return new Point(x, y);
     }
 
-    private static void DrawLabel(DrawingContext dc, string text, Point origin)
+    private void DrawLabel(DrawingContext dc, string text, Point origin)
     {
         var formatted = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture,
             FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, Brushes.DarkSlateGray,
-            VisualTreeHelper.GetDpi(Application.Current.MainWindow).PixelsPerDip);
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
         dc.DrawText(formatted, origin);
     }
 
