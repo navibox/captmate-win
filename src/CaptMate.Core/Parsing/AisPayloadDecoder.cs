@@ -8,7 +8,7 @@ namespace CaptMate.Core.Parsing;
 /// </summary>
 public static class AisPayloadDecoder
 {
-    private const string SixBitTextTable = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\\\]^- !\"#$%&'()*+,-./0123456789:;<=>?";
+    private const string SixBitTextTable = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^- !\"#$%&'()*+,-./0123456789:;<=>?";
 
     public static bool TryDecode(
         AisAssembledMessage message,
@@ -69,7 +69,7 @@ public static class AisPayloadDecoder
                     LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 61, 28)),
                     LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 89, 27)),
                     CourseOverGroundDegrees: DecodeCourse(ReadUnsigned(bits, 116, 12)),
-                    HeadingDegrees: DecodeHeading(ReadUnsigned(bits, 128, 9));
+                    HeadingDegrees: DecodeHeading(ReadUnsigned(bits, 128, 9)));
                 return true;
 
             case 18:
@@ -83,7 +83,7 @@ public static class AisPayloadDecoder
                     LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 57, 28)),
                     LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 85, 27)),
                     CourseOverGroundDegrees: DecodeCourse(ReadUnsigned(bits, 112, 12)),
-                    HeadingDegrees: DecodeHeading(ReadUnsigned(bits, 124, 9));
+                    HeadingDegrees: DecodeHeading(ReadUnsigned(bits, 124, 9)));
                 return true;
 
             case 5:
