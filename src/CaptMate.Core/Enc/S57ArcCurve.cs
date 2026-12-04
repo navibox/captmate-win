@@ -156,8 +156,8 @@ public static class S57ArcCurveReader
 
         if (arcs.Count == 0 && ellipses.Count == 0 && controlPoints.Count == 0)
             throw new Iso8211Exception($"S-57 ARCC type {type} has no associated coordinate data.");
-        if (type is S57ArcCurveType.UniformBSpline or S57ArcCurveType.PiecewiseBezier or
-            S57ArcCurveType.NonUniformRationalBSpline && controlPoints.Count < 2)
+        if ((type is S57ArcCurveType.UniformBSpline or S57ArcCurveType.PiecewiseBezier or
+            S57ArcCurveType.NonUniformRationalBSpline) && controlPoints.Count < 2)
             throw new Iso8211Exception("S-57 polynomial curve definitions require at least two CT2D control points.");
 
         return new S57ArcCurveDefinition(type, surface, order, resolution, multiplier,
