@@ -1189,6 +1189,56 @@ static void TestS57FeatureUpdateTransaction()
         new S57IndexedUpdateControl(S57RecordUpdateInstruction.Insert, 1, 1),
         [replacementPointer]);
 
+    static byte[] RawFrid(uint id, ushort version, byte instruction)
+    {
+        var bytes = new byte[12];
+        bytes[0] = 100;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1, 4), id);
+        bytes[5] = 2;
+        bytes[6] = 1;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(7, 2), 42);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(9, 2), version);
+        bytes[11] = instruction;
+        return bytes;
+    }
+    static byte[] RawRecordId(uint id)
+    {
+        var bytes = new byte[5];
+        bytes[0] = 100;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(1), id);
+        return bytes;
+    }
+    var ddr = new S57DataDescriptiveRecord(
+        Array.Empty<S57FieldTagPair>(), Array.Empty<S57FieldDefinition>());
+    var parsedModify = S57FeatureUpdateReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", RawRecordId(1234)),
+        new Iso8211Field("FRID", RawFrid(1234, 2, 3)),
+        new Iso8211Field("ATTF", new byte[] { 10, 0, (byte)'P', (byte)'A', (byte)'R', (byte)'T', 0x1F }),
+        new Iso8211Field("FSPC", new byte[] { 1, 1, 0, 0, 0, 1, 0, 0, 0 }),
+        new Iso8211Field("FSPT", new byte[] { 130, 3, 0, 0, 0, 1, 1, 2 })
+    ]), ddr);
+    Assert(parsedModify.FeatureRecordIdentifier.UpdateInstruction == S57RecordUpdateInstruction.Modify &&
+        parsedModify.AttributeUpdates.Single().Attribute.Value == "PART" &&
+        parsedModify.SpatialPointerControl?.Count == 1 &&
+        parsedModify.SpatialPointerUpdates.Single().Target.RecordId == 3,
+        "The feature update reader should decode FRID, attributes, FSPC and FSPT together.");
+
+    var parsedDelete = S57FeatureUpdateReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", RawRecordId(1234)),
+        new Iso8211Field("FRID", RawFrid(1234, 2, 2))
+    ]), ddr);
+    Assert(parsedDelete.FeatureRecordIdentifier.UpdateInstruction == S57RecordUpdateInstruction.Delete &&
+        parsedDelete.AttributeUpdates.Count == 0,
+        "Feature delete update records should be parsed from 0001 and FRID only.");
+    AssertThrows<Iso8211Exception>(() => S57FeatureUpdateReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("0001", RawRecordId(1234)),
+        new Iso8211Field("FRID", RawFrid(1234, 2, 2)),
+        new Iso8211Field("ATTF", new byte[] { 10, 0, 0x1F })
+    ]), ddr));
+
     var updated = S57FeatureUpdateTransaction.Apply([original], [update]).Single();
     Assert(updated.FeatureRecordIdentifier.RecordVersion == 2 &&
         updated.FeatureRecordIdentifier.UpdateInstruction == S57RecordUpdateInstruction.Insert,
