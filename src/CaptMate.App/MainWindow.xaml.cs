@@ -21,22 +21,29 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = "Open S-57 ENC base cell",
-            Filter = "S-57 base cell (*.000)|*.000|All files (*.*)|*.*",
-            CheckFileExists = true
+            Filter = "S-57 ENC cells (*.000;*.001;*.002;*.003)|*.000;*.001;*.002;*.003|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = true
         };
         if (dialog.ShowDialog(this) != true) return;
 
         try
         {
-            using var stream = File.OpenRead(dialog.FileName);
-            _chart = new EncChartReader().Read(stream, Path.GetFileName(dialog.FileName));
+            var selectedCells = dialog.FileNames.OrderBy(path => Path.GetExtension(path), StringComparer.OrdinalIgnoreCase).ToArray();
+            using (var baseStream = File.OpenRead(selectedCells[0]))
+                _chart = new EncChartReader().Read(baseStream, Path.GetFileName(selectedCells[0]));
+            for (var index = 1; index < selectedCells.Length; index++)
+            {
+                using var updateStream = File.OpenRead(selectedCells[index]);
+                new EncUpdateApplier().Apply(_chart, updateStream);
+            }
             ChartView.Chart = _chart;
             LayerList.ItemsSource = _chart.Features.Values
                 .GroupBy(feature => feature.Frid.ObjectClass).OrderBy(group => group.Key)
                 .Select(group => new EncLayerViewModel(group.Key, $"Object class {group.Key} ({group.Count()})", ChartView))
                 .ToArray();
             var validation = EncChartValidator.Validate(_chart);
-            StatusText.Text = $"{Path.GetFileName(dialog.FileName)} · {_chart.Features.Count} features · {_chart.SpatialObjects.Count} spatial";
+            StatusText.Text = $"{Path.GetFileName(selectedCells[0])} · {selectedCells.Length - 1} updates · {_chart.Features.Count} features · {_chart.SpatialObjects.Count} spatial";
             if (!validation.IsValid || validation.Warnings.Count > 0)
             {
                 var details = string.Join(Environment.NewLine, validation.Errors.Concat(validation.Warnings));
