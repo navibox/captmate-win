@@ -46,7 +46,7 @@
 - [x] Strict ISO 8211 record framing, leader validation, directory entry parsing and field-boundary checks, with deterministic malformed/truncated-record tests.
 - [x] Parse S-57 DDR field-control hierarchy and field descriptors (controls, names, array descriptors and format strings), with hierarchy/schema-reference validation.
 - [x] Validate S-57 data-record leader constraints, required 0001 identifier field, DDR tag membership and preorder field sequence while preserving field bytes as raw data.
-- [x] Decode fixed-width ASCII S-57 A/I/R and variable-width R subfields, including ISO 8211 unit terminators and nested/repeating groups, with strict value checks and explicit rejection of unsupported formats.
+- [x] Decode fixed- and variable-width ASCII S-57 A/I/R subfields, including ISO 8211 unit terminators and nested/repeating groups, with strict value checks and explicit rejection of unsupported formats.
 - [x] Apply the supported DDR formats to all fields in a schema-validated data record while preserving repeated field occurrences.
 - [x] Expose the decoded 0001 record name and numeric record ID through a validated typed identity model.
 - [x] Decode typed S-57 FRID feature-record identity (record name/ID, primitive, group, object class code, version and update instruction) with range validation.
@@ -54,13 +54,13 @@
 - [x] Decode ATTF/NATF attribute field occurrences (binary ATTL and terminated ASCII ATVL), preserving empty values and rejecting malformed/duplicate attribute codes.
 - [x] Assemble a typed feature-object model linking 0001, FRID, FOID, ATTF and NATF with record-identity consistency checks.
 - [x] Decode FSPT feature-to-spatial pointers in binary and ASCII forms, with typed orientation/usage/masking indicators and primitive-specific point/no-geometry constraints.
-- [x] Decode binary VRID/VRPT and SG2D/SG3D vector records, preserve signed raw coordinates, and apply explicit DSPM coordinate/sounding multipliers without guessing coordinate units.
-- [x] Decode binary DSPM coordinate units, COMF/SOMF, compilation scale and datum/unit codes with strict length/range validation.
+- [x] Decode binary and ASCII VRID/VRPT and binary SG2D/SG3D vector records; preserve signed raw coordinates and apply explicit binary DSPM coordinate/sounding multipliers without guessing coordinate units.
+- [x] Decode binary and ASCII DSPM coordinate units, COMF/SOMF, compilation scale and datum/unit codes with strict length/range validation.
 - [x] Reconstruct point features from node coordinates and line features from ordered edge/node topology, honoring edge orientation and validating connected endpoints.
 - [x] Reconstruct edge-based and full-topology face area rings in pointer sequence, preserving exterior/interior/truncated boundary roles, requiring explicit closure, and validating S-57 clockwise exterior/counter-clockwise interior winding, non-zero area, self-intersection and interior-ring containment.
-- [x] Decode ASCII variable-width SG2D/SG3D coordinate tuples and ASCII DSPM metadata; reconstruct point and sounding geometry without applying binary multipliers to real values.
+- [x] Decode ASCII variable-width SG2D/SG3D coordinate tuples; reconstruct point, sounding, line and polygon geometry from direct real values when DSPM COMF=1 and SOMF=1.
 - [ ] Decode ARCC/AR2D/EL2D/CT2D curve geometry and apply ENC updates.
-- [ ] Complete remaining S-57 format controls, attribute catalogue/domain interpretation, ASCII coordinate/DSPM decoding, curved geometry, ring winding/containment validation, and update application.
+- [ ] Complete remaining S-57 binary format controls, attribute catalogue/domain interpretation, curved geometry, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
