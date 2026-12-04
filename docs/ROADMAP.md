@@ -6,7 +6,7 @@
 - Add repository working rules, architecture notes and a Windows CI build.
 - Acceptance: GitHub Actions restores and builds the WPF project on Windows.
 
-## Stage 2 — Core domain and test foundation (implemented; CI verification pending)
+## Stage 2 — Core domain and test foundation (completed; CI verified)
 - Add platform-independent core domain project.
 - Define vessel state, data quality/freshness, NMEA sentence envelope and AIS target model.
 - Add geographic coordinate validation and navigation calculations.
