@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using CaptMate.Core.Geo;
 
 namespace CaptMate.Core.Enc;
 
@@ -46,12 +47,12 @@ public sealed record S57VectorPointer(
 
 public sealed record S57Coordinate2D(int Y, int X)
 {
-    public Geo.GeoPosition ToGeographicPosition(S57CoordinateMultipliers multipliers)
+    public GeoPosition ToGeographicPosition(S57CoordinateMultipliers multipliers)
     {
         ArgumentNullException.ThrowIfNull(multipliers);
         if (multipliers.Units != S57CoordinateUnits.Geographic)
             throw new InvalidOperationException("Coordinates cannot be converted to latitude/longitude unless DSPM coordinate units are geographic.");
-        return new Geo.GeoPosition(
+        return new GeoPosition(
             Y / (double)multipliers.CoordinateMultiplier,
             X / (double)multipliers.CoordinateMultiplier);
     }
