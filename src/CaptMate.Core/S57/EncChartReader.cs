@@ -9,11 +9,15 @@ public sealed class EncChartReader
 
     public ChartDataset Read(Stream stream, string? datasetName = null, ChartDisplayParameters? inheritedParameters = null)
     {
+        ArgumentNullException.ThrowIfNull(stream);
         var chart = new ChartDataset { DatasetName = datasetName };
         if (inheritedParameters is not null)
             chart.DisplayParameters = inheritedParameters;
         foreach (var record in _reader.ReadRecords(stream))
         {
+            if (record.LeaderIdentifier == 'L')
+                continue;
+
             if (record.TryGetField("DSPM", out var dspm))
             {
                 chart.DisplayParameters = ChartDisplayParameters.DecodeDspm(dspm.Span);
