@@ -198,10 +198,13 @@ static async Task TestUdpReceiverAsync()
 {
     using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
     var listening = new TaskCompletionSource<IPEndPoint>(TaskCreationOptions.RunContinuationsAsynchronously);
+    int port;
+    using (var reservation = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+        port = ((IPEndPoint)reservation.Client.LocalEndPoint!).Port;
     var received = new TaskCompletionSource<NmeaReceivedLine>(TaskCreationOptions.RunContinuationsAsynchronously);
 
     var receiver = NmeaNetworkReceiver.RunUdpListenerAsync(
-        0,
+        port,
         item =>
         {
             received.TrySetResult(item);
