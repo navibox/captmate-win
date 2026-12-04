@@ -36,7 +36,9 @@ public partial class MainWindow : Window
     private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
     private readonly AisTargetStore _aisTargets = new();
-    private readonly CpaAlarmMonitor _cpaAlarmMonitor = new(new CpaAlarmThresholds(1.0, TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(2)));
+    private CpaAlarmMonitor _cpaAlarmMonitor = new(new CpaAlarmThresholds(1.0, TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(2)));
+    private double _cpaThresholdNauticalMiles = 1.0;
+    private int _cpaHorizonMinutes = 20;
     private readonly NmeaDiagnostics _nmeaDiagnostics = new();
     private NmeaRecordingWriter? _recordingWriter;
     private bool _replayRunning;
@@ -464,7 +466,25 @@ public partial class MainWindow : Window
         var active = alarms.Count(item => item.State == CpaAlarmState.Warning);
         var acknowledged = alarms.Count(item => item.State == CpaAlarmState.Acknowledged);
         var unavailable = alarms.Count(item => item.State == CpaAlarmState.DataUnavailable);
-        CpaAlarmStatusText.Text = $"CPA advisory · {active} warning(s) · {acknowledged} acknowledged · {unavailable} data unavailable · threshold 1.0 NM / 20 min";
+        CpaAlarmStatusText.Text = $"CPA advisory · {active} warning(s) · {acknowledged} acknowledged · {unavailable} data unavailable · threshold {_cpaThresholdNauticalMiles:F1} NM / {_cpaHorizonMinutes} min";
+    }
+
+    private void ApplyCpaThresholds_Click(object sender, RoutedEventArgs e)
+    {
+        if (!double.TryParse(CpaThresholdBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var threshold) ||
+            !double.IsFinite(threshold) || threshold <= 0 ||
+            !int.TryParse(CpaHorizonBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var horizon) ||
+            horizon is < 1 or > 360)
+        {
+            CpaAlarmStatusText.Text = "CPA threshold must be positive; TCPA window must be 1–360 minutes.";
+            return;
+        }
+
+        _cpaThresholdNauticalMiles = threshold;
+        _cpaHorizonMinutes = horizon;
+        _cpaAlarmMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
+            threshold, TimeSpan.FromMinutes(horizon), TimeSpan.FromMinutes(2)));
+        RefreshAisPanel();
     }
 
     private void AcknowledgeCpaAlarm_Click(object sender, RoutedEventArgs e)
