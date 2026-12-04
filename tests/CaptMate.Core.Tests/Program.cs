@@ -1304,6 +1304,28 @@ static void TestS57GeometryBuilder()
             ring.Coordinates[0] == ring.Coordinates[^1]),
         "Area geometry should reconstruct explicitly closed exterior and interior rings from ordered edge records.");
 
+    var facePointers = areaEdges.Select((edge, index) => new S57VectorPointer(
+        new S57SpatialRecordReference(130, edge.Identifier.RecordId),
+        S57PointerOrientation.Forward,
+        index < 4 ? S57PointerUsage.Exterior : S57PointerUsage.Interior,
+        S57TopologyIndicator.Null,
+        S57PointerMasking.Show)).ToArray();
+    var face = new S57VectorRecord(
+        new S57VectorRecordIdentifier(140, 1, 1, S57RecordUpdateInstruction.Insert),
+        facePointers, Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>());
+    var fullTopologyFeature = Feature(S57FeaturePrimitive.Area,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(140, 1),
+            S57PointerOrientation.Null, S57PointerUsage.Null, S57PointerMasking.Null)
+    ]);
+    var fullTopologyStore = new S57VectorRecordStore(areaNodes.Concat(areaEdges).Append(face));
+    var fullTopologyPolygon = S57FeatureGeometryBuilder.Build(
+        fullTopologyFeature, fullTopologyStore, multipliers);
+    Assert(fullTopologyPolygon.Rings.Count == 2 &&
+        fullTopologyPolygon.Rings[0].Usage == S57PointerUsage.Exterior &&
+        fullTopologyPolygon.Rings[1].Usage == S57PointerUsage.Interior,
+        "Full-topology face records should resolve their ordered edge pointers into exterior and interior rings.");
+
     AssertThrows<Iso8211Exception>(() => S57FeatureGeometryBuilder.Build(
         Feature(S57FeaturePrimitive.Area, areaFeature.SpatialPointers.Take(3).ToArray()),
         areaStore, multipliers));
