@@ -23,6 +23,29 @@ public sealed class EncChartValidatorTests
     }
 
     [Fact]
+    public void BuildGeometry_InsertsEdgeEndpointCoordinatesInOrder()
+    {
+        var chart = new ChartDataset();
+        chart.AddSpatialObject(new SpatialObject(
+            new SpatialRecordIdentifier(120, 10, 1, 1, SpatialRecordType.ConnectedNode, 0),
+            [new GeoCoordinate(0, 0)], []));
+        chart.AddSpatialObject(new SpatialObject(
+            new SpatialRecordIdentifier(120, 11, 1, 1, SpatialRecordType.ConnectedNode, 0),
+            [new GeoCoordinate(2, 0)], []));
+        chart.AddSpatialObject(new SpatialObject(
+            new SpatialRecordIdentifier(130, 20, 1, 1, SpatialRecordType.Edge, 0),
+            [new GeoCoordinate(1, 1)],
+            [new SpatialNodeReference(120, 10, 1, 1, 1, 0), new SpatialNodeReference(120, 11, 1, 1, 2, 0)]));
+        var feature = new FeatureObject(new FeatureRecordIdentifier(100, 1, 2, 1, 1, 1, 1));
+        feature.AddSpatialReferences([new FeatureSpatialReference(130, 20, 1, 1, 0)]);
+        var geometry = chart.BuildGeometry(feature);
+        Assert.Collection(geometry,
+            p => Assert.Equal(0, p.Longitude),
+            p => Assert.Equal(1, p.Longitude),
+            p => Assert.Equal(2, p.Longitude));
+    }
+
+    [Fact]
     public void Validate_ReportsUnresolvedFeatureSpatialReference()
     {
         var chart = new ChartDataset();
