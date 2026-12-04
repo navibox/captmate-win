@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using CaptMate.Core.Geo;
 using CaptMate.Core.Charts;
 using CaptMate.Core.Diagnostics;
@@ -15,6 +16,7 @@ var tests = new (string Name, Action Run)[]
     ("Chart viewport and layer models", TestChartModels),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
     ("Chart settings persistence", () => TestChartSettingsStoreAsync().GetAwaiter().GetResult()),
+    ("MBTiles offline reader", () => TestMbTilesReaderAsync().GetAwaiter().GetResult()),
     ("Bearing normalization", () =>
     {
         AssertNear(350, NavigationMath.NormalizeBearing(-10), 1e-9);
@@ -1033,5 +1035,94 @@ sealed class StubHttpMessageHandler : HttpMessageHandler
     {
         Interlocked.Increment(ref _requestCount);
         return Task.FromResult(_responseFactory(request));
+    }
+}
+
+
+static async Task TestMbTilesReaderAsync()
+{
+    var directory = Path.Combine(Path.GetTempPath(), "CaptMateMbTilesTests", Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(directory);
+    var path = Path.Combine(directory, "test.mbtiles");
+    var xyzPath = Path.Combine(directory, "xyz.mbtiles");
+    var invalidPath = Path.Combine(directory, "invalid.mbtiles");
+    try
+    {
+        await CreateMbTilesDatabaseAsync(path, "tms", 0, 1, new byte[] { 1, 2, 3 });
+        using (var reader = MbTilesReader.Open(path))
+        {
+            Assert(reader.Metadata.Name == "Test offline chart" &&
+                reader.Metadata.Attribution == "Test chart attribution",
+                "MBTiles metadata name and attribution should be read.");
+            Assert(reader.Metadata.Scheme == MbTilesScheme.Tms &&
+                reader.Metadata.Format == "png" && reader.Metadata.MinimumZoom == 0 &&
+                reader.Metadata.MaximumZoom == 1,
+                "MBTiles scheme, format and zoom metadata should be retained.");
+            var tile = reader.ReadTile(new TileCoordinate(1, 0, 0));
+            Assert(tile.Status == MbTilesTileStatus.Loaded && tile.Content!.SequenceEqual(new byte[] { 1, 2, 3 }),
+                "Default TMS row mapping should return the expected tile.");
+            Assert(reader.ReadTile(new TileCoordinate(1, 1, 1)).Status == MbTilesTileStatus.NotFound,
+                "A missing tile should be explicit.");
+            Assert(reader.ReadTile(new TileCoordinate(2, 0, 0)).Status == MbTilesTileStatus.InvalidCoordinate,
+                "Tiles outside metadata zoom limits should be rejected.");
+        }
+
+        await CreateMbTilesDatabaseAsync(xyzPath, "xyz", 0, 1, new byte[] { 9, 8, 7 });
+        using (var reader = MbTilesReader.Open(xyzPath))
+        {
+            var tile = reader.ReadTile(new TileCoordinate(1, 0, 0));
+            Assert(tile.Status == MbTilesTileStatus.Loaded && tile.Content!.SequenceEqual(new byte[] { 9, 8, 7 }),
+                "The explicit xyz scheme should use XYZ row coordinates without inversion.");
+        }
+
+        await File.WriteAllTextAsync(invalidPath, "not a sqlite database");
+        await AssertThrowsAsync<MbTilesException>(() => Task.Run(() => MbTilesReader.Open(invalidPath)));
+    }
+    finally
+    {
+        if (Directory.Exists(directory))
+            Directory.Delete(directory, recursive: true);
+    }
+}
+
+static async Task CreateMbTilesDatabaseAsync(
+    string path, string scheme, int minimumZoom, int maximumZoom, byte[] tileData)
+{
+    var builder = new SqliteConnectionStringBuilder { DataSource = path };
+    await using var connection = new SqliteConnection(builder.ToString());
+    await connection.OpenAsync();
+    await using (var command = connection.CreateCommand())
+    {
+        command.CommandText = """
+            CREATE TABLE metadata (name TEXT, value TEXT);
+            CREATE TABLE tiles (
+                zoom_level INTEGER NOT NULL,
+                tile_column INTEGER NOT NULL,
+                tile_row INTEGER NOT NULL,
+                tile_data BLOB NOT NULL
+            );
+            INSERT INTO metadata(name, value) VALUES
+                ('name', 'Test offline chart'),
+                ('format', 'png'),
+                ('scheme', $scheme),
+                ('minzoom', $minzoom),
+                ('maxzoom', $maxzoom),
+                ('attribution', 'Test chart attribution');
+            """;
+        command.Parameters.AddWithValue("$scheme", scheme);
+        command.Parameters.AddWithValue("$minzoom", minimumZoom.ToString());
+        command.Parameters.AddWithValue("$maxzoom", maximumZoom.ToString());
+        await command.ExecuteNonQueryAsync();
+    }
+
+    await using (var insert = connection.CreateCommand())
+    {
+        insert.CommandText = """
+            INSERT INTO tiles(zoom_level, tile_column, tile_row, tile_data)
+            VALUES (1, 0, $row, $data);
+            """;
+        insert.Parameters.AddWithValue("$row", scheme == "tms" ? 1 : 0);
+        insert.Parameters.Add("$data", SqliteType.Blob).Value = tileData;
+        await insert.ExecuteNonQueryAsync();
     }
 }
