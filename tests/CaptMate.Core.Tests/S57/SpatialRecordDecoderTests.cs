@@ -6,6 +6,23 @@ namespace CaptMate.Core.Tests.S57;
 public sealed class SpatialRecordDecoderTests
 {
     [Fact]
+    public void DecodeVrid_UsesOnlyTheEightStandardSubfieldBytes()
+    {
+        byte[] data = new byte[8];
+        data[0] = 130;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(1, 4), 77);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(5, 2), 2);
+        data[7] = 3;
+
+        var identifier = SpatialRecordDecoder.DecodeVrid(data);
+
+        Assert.Equal((uint)77, identifier.RecordId);
+        Assert.Equal((ushort)2, identifier.RecordVersion);
+        Assert.Equal((byte)3, identifier.UpdateInstruction);
+        Assert.Throws<InvalidDataException>(() => SpatialRecordDecoder.DecodeVrid([.. data, 0]));
+    }
+
+    [Fact]
     public void Decode2D_ConvertsBigEndianCoordinates()
     {
         byte[] bytes = new byte[8];
