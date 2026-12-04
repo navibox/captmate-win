@@ -21,7 +21,7 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = "Open S-57 ENC base cell",
-            Filter = "S-57 ENC cells (*.000;*.001;*.002;*.003)|*.000;*.001;*.002;*.003|All files (*.*)|*.*",
+            Filter = "S-57 ENC cells (*.000;*.??? )|*.000;*.???|All files (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = true
         };
@@ -53,7 +53,7 @@ public partial class MainWindow : Window
             var cellDialog = new OpenFileDialog
             {
                 Title = "Select S-63 encrypted base cell and updates",
-                Filter = "ENC cell files (*.000;*.001;*.002;*.003)|*.000;*.001;*.002;*.003",
+                Filter = "ENC cell files (*.000;*.???)|*.000;*.???",
                 CheckFileExists = true,
                 Multiselect = true
             };
