@@ -26,6 +26,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 transactional feature update application", TestS57FeatureUpdateTransaction),
     ("S-57 transactional vector update application", TestS57VectorUpdateTransaction),
     ("S-57 atomic cell update transaction", TestS57UpdateTransaction),
+    ("S-57 update interchange-set reader", TestS57UpdateSetReader),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
@@ -1500,6 +1501,146 @@ static void TestS57UpdateTransaction()
 
     AssertThrows<Iso8211Exception>(() =>
         S57UpdateTransaction.Apply(baseCell, [featureUpdate], [deleteEdge]));
+}
+
+static void TestS57UpdateSetReader()
+{
+    static byte[] BuildRecord(char level, char identifier, int fieldControlLength,
+        params (string Tag, byte[] Data)[] fields)
+    {
+        var directory = new List<byte>();
+        var payload = new List<byte>();
+        var position = 0;
+        foreach (var field in fields)
+        {
+            var length = field.Data.Length + 1;
+            directory.AddRange(Encoding.ASCII.GetBytes(field.Tag));
+            directory.AddRange(Encoding.ASCII.GetBytes(length.ToString("D3",
+                System.Globalization.CultureInfo.InvariantCulture)));
+            directory.AddRange(Encoding.ASCII.GetBytes(position.ToString("D4",
+                System.Globalization.CultureInfo.InvariantCulture)));
+            payload.AddRange(field.Data);
+            payload.Add(0x1E);
+            position += length;
+        }
+        var baseAddress = 24 + directory.Count + 1;
+        var recordLength = baseAddress + payload.Count + 1;
+        var leader = Enumerable.Repeat((byte)'0', 24).ToArray();
+        Encoding.ASCII.GetBytes(recordLength.ToString("D5",
+            System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 0);
+        leader[5] = (byte)level;
+        leader[6] = (byte)identifier;
+        Encoding.ASCII.GetBytes(fieldControlLength.ToString("D2",
+            System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 10);
+        Encoding.ASCII.GetBytes(baseAddress.ToString("D5",
+            System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 12);
+        leader[20] = (byte)'3';
+        leader[21] = (byte)'4';
+        leader[23] = (byte)'4';
+        var bytes = new List<byte>(recordLength);
+        bytes.AddRange(leader);
+        bytes.AddRange(directory);
+        bytes.Add(0x1E);
+        bytes.AddRange(payload);
+        bytes.Add(0x1D);
+        return bytes.ToArray();
+    }
+
+    static byte[] UInt16(ushort value)
+    {
+        var bytes = new byte[2];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(bytes, value);
+        return bytes;
+    }
+    static byte[] UInt32(uint value)
+    {
+        var bytes = new byte[4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
+        return bytes;
+    }
+    static byte[] RecordId(byte name, uint id) =>
+        new[] { name }.Concat(UInt32(id)).ToArray();
+    static byte[] FeatureFrid(uint id, ushort version, byte instruction)
+    {
+        var bytes = new List<byte> { 100 };
+        bytes.AddRange(UInt32(id));
+        bytes.AddRange([2, 1]);
+        bytes.AddRange(UInt16(42));
+        bytes.AddRange(UInt16(version));
+        bytes.Add(instruction);
+        return bytes.ToArray();
+    }
+    static byte[] VectorId(uint id, ushort version, byte instruction)
+    {
+        var bytes = new List<byte> { 130 };
+        bytes.AddRange(UInt32(id));
+        bytes.AddRange(UInt16(version));
+        bytes.Add(instruction);
+        return bytes.ToArray();
+    }
+    static byte[] Field(string controls, string name, string array, string format) =>
+        Encoding.ASCII.GetBytes(controls + name + "\u001F" + array + "\u001F" + format);
+
+    var hierarchy = "0001FRID0001VRID";
+    var ddr = BuildRecord('3', 'L', 9,
+        ("0000", Encoding.ASCII.GetBytes("0000;&   \u001F" + hierarchy)),
+        ("0001", Field("0100;&   ", "Record identifier", "RCNM!RCID", "(A(2),I(10))")),
+        ("FRID", Field("1600;&   ", "Feature record identifier", "RCNM!RCID!PRIM!GRUP!OBJL!RVER!RUIN", "(b11,b14)")),
+        ("VRID", Field("1600;&   ", "Vector record identifier", "RCNM!RCID!RVER!RUIN", "(b11,b14)")));
+    var featureDelete = BuildRecord(' ', 'D', 0,
+        ("0001", RecordId(100, 1234)),
+        ("FRID", FeatureFrid(1234, 2, 2)));
+    var vectorDelete = BuildRecord(' ', 'D', 0,
+        ("0001", RecordId(130, 3)),
+        ("VRID", VectorId(3, 2, 2)));
+    var updateBytes = ddr.Concat(featureDelete).Concat(vectorDelete).ToArray();
+    using var stream = new MemoryStream(updateBytes);
+    var updateSet = S57UpdateSetReader.Read(stream, leaveOpen: true);
+    Assert(updateSet.DataRecordCount == 2 &&
+        updateSet.FeatureUpdates.Single().FeatureRecordIdentifier.UpdateInstruction == S57RecordUpdateInstruction.Delete &&
+        updateSet.VectorUpdates.Single().Identifier.UpdateInstruction == S57RecordUpdateInstruction.Delete &&
+        stream.CanRead,
+        "S-57 update-set reader should decode feature/vector records and honor leaveOpen.");
+
+    var node1 = new S57VectorRecord(
+        new S57VectorRecordIdentifier(110, 1, 1, S57RecordUpdateInstruction.Insert),
+        Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>());
+    var node2 = node1 with { Identifier = node1.Identifier with { RecordId = 2 } };
+    var edge = new S57VectorRecord(
+        new S57VectorRecordIdentifier(130, 3, 1, S57RecordUpdateInstruction.Insert),
+        [
+            new S57VectorPointer(new S57SpatialRecordReference(110, 1),
+                S57PointerOrientation.Forward, S57PointerUsage.Null,
+                S57TopologyIndicator.BeginningNode, S57PointerMasking.Null),
+            new S57VectorPointer(new S57SpatialRecordReference(110, 2),
+                S57PointerOrientation.Forward, S57PointerUsage.Null,
+                S57TopologyIndicator.EndNode, S57PointerMasking.Null)
+        ],
+        Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>());
+    var featureIdentity = new S57RecordIdentity("FE", 1234);
+    var feature = new S57FeatureObject(
+        featureIdentity,
+        new S57FeatureRecordIdentifier("FE", 1234, S57FeaturePrimitive.Line, 1, 42, 1,
+            S57RecordUpdateInstruction.Insert),
+        new S57FeatureObjectIdentifier("US", 987654, 1),
+        Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureAttribute>(),
+        [
+            new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 3),
+                S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null)
+        ]);
+    var parameters = new S57DataSetParameters(1, 0, 0, 0, 50_000, 0, 0, 0,
+        S57CoordinateUnits.Geographic, 10_000_000, 10);
+    var baseCell = new S57ExchangeSet(updateSet.DataDescriptiveRecord, parameters,
+        [feature], [node1, node2, edge], Array.Empty<S57UnclassifiedRecord>(), 5);
+    var updated = S57UpdateSetReader.Apply(
+        new MemoryStream(updateBytes), baseCell);
+    Assert(updated.Features.Count == 0 && updated.SpatialRecords.Count == 2 &&
+        updated.DataRecordCount == 3,
+        "S-57 update-set application should apply feature and vector deletes as one cell transaction.");
+
+    AssertThrows<Iso8211Exception>(() =>
+        S57UpdateSetReader.Read(new MemoryStream(ddr.Concat(featureDelete)
+            .Concat(featureDelete).ToArray())));
 }
 
 static void TestS57AttributeCatalogue()
