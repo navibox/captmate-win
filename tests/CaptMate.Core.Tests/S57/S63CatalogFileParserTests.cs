@@ -49,7 +49,7 @@ public sealed class S63CatalogFileParserTests
         var directory = System.Text.Encoding.ASCII.GetBytes("CATD" + field.Length.ToString("D4") + "0000");
         var baseAddress = 24 + directory.Length + 1;
         var recordLength = baseAddress + field.Length + 1;
-        var leader = System.Text.Encoding.ASCII.GetBytes(recordLength.ToString("D5") + "3" + recordIdentifier + " 10" + "00" + baseAddress.ToString("D5") + "   " + "444 ");
+        var leader = System.Text.Encoding.ASCII.GetBytes(recordLength.ToString("D5") + "3" + recordIdentifier + " 10" + "00" + baseAddress.ToString("D5") + "   " + "4404");
         return leader.Concat(directory).Concat(new byte[] { 0x1E }).Concat(field).Concat(new byte[] { 0x1D }).ToArray();
     }
 
