@@ -103,7 +103,7 @@ public sealed class S57AttributeCatalogue
         foreach (var item in objectClasses)
         {
             ArgumentNullException.ThrowIfNull(item);
-            if (item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym) ||
+            if (item.Code is < 1 or > 65534 || string.IsNullOrWhiteSpace(item.Acronym) ||
                 item.Attributes is null)
                 throw new ArgumentException("S-57 object-class definitions require a valid code, acronym and attribute list.", nameof(objectClasses));
             var immutableObject = item with { Attributes = Array.AsReadOnly(item.Attributes.ToArray()) };
@@ -111,7 +111,7 @@ public sealed class S57AttributeCatalogue
                 throw new ArgumentException($"Duplicate S-57 object-class code {item.Code}.", nameof(objectClasses));
             if (item.Attributes.Select(attribute => (attribute.Set, attribute.Code)).Distinct().Count() != item.Attributes.Count)
                 throw new ArgumentException($"S-57 object class {item.Code} contains duplicate attribute references.", nameof(objectClasses));
-            if (item.Attributes.Any(attribute => attribute.Code is < 1 or > 65535 || !Enum.IsDefined(attribute.Set) ||
+            if (item.Attributes.Any(attribute => attribute.Code is < 1 or > 65534 || !Enum.IsDefined(attribute.Set) ||
                 (attribute.AttributeGroup is not null && attribute.AttributeGroup is not ("A" or "B" or "C"))))
                 throw new ArgumentException($"S-57 object class {item.Code} contains an invalid attribute reference.", nameof(objectClasses));
         }
@@ -121,7 +121,7 @@ public sealed class S57AttributeCatalogue
         {
             ArgumentNullException.ThrowIfNull(item);
             if (!Enum.IsDefined(item.Set) || !Enum.IsDefined(item.ValueType) ||
-                item.Code is < 1 or > 65535 || string.IsNullOrWhiteSpace(item.Acronym))
+                item.Code is < 1 or > 65534 || string.IsNullOrWhiteSpace(item.Acronym))
                 throw new ArgumentException("S-57 attribute definitions require valid set, code, type and acronym.", nameof(attributes));
             if (item.ValueType is S57AttributeValueType.Enumeration or S57AttributeValueType.List &&
                 (item.EnumeratedValues is null || item.EnumeratedValues.Count == 0 ||
