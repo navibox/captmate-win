@@ -97,11 +97,20 @@ public static class S57FeatureGeometryBuilder
         if (target.RecordNameCode is not (110 or 120))
             throw new Iso8211Exception("An S-57 point feature must reference an isolated or connected node.");
         var node = store.Get(target);
-        if (node.Coordinates2D.Count == 1 && node.Coordinates3D.Count == 0)
+
+        if (node.Coordinates2D.Count == 1 && node.RealCoordinates2D.Count == 0 &&
+            node.Coordinates3D.Count == 0 && node.RealCoordinates3D.Count == 0)
             return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
                 [node.Coordinates2D[0].ToGeographicPosition(multipliers)],
                 Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
-        if (node.Coordinates3D.Count > 0 && node.Coordinates2D.Count == 0)
+        if (node.RealCoordinates2D.Count == 1 && node.Coordinates2D.Count == 0 &&
+            node.Coordinates3D.Count == 0 && node.RealCoordinates3D.Count == 0)
+            return new S57FeatureGeometry(S57FeatureGeometryKind.Point,
+                [node.RealCoordinates2D[0].ToGeographicPosition(multipliers.Units)],
+                Array.Empty<decimal>(), Array.Empty<S57GeometryRing>());
+
+        if (node.Coordinates2D.Count == 0 && node.RealCoordinates2D.Count == 0 &&
+            node.RealCoordinates3D.Count == 0 && node.Coordinates3D.Count > 0)
         {
             var scaled = node.Coordinates3D.Select(coordinate => coordinate.Scale(multipliers)).ToArray();
             var positions = scaled.Select(coordinate => new GeoPosition(coordinate.Y, coordinate.X)).ToArray();
@@ -110,7 +119,19 @@ public static class S57FeatureGeometryBuilder
                 positions, scaled.Select(coordinate => coordinate.ThirdCoordinate).ToArray(),
                 Array.Empty<S57GeometryRing>());
         }
-        throw new Iso8211Exception("A point feature node must contain one SG2D coordinate or one or more SG3D sounding coordinates.");
+        if (node.Coordinates2D.Count == 0 && node.RealCoordinates2D.Count == 0 &&
+            node.Coordinates3D.Count == 0 && node.RealCoordinates3D.Count > 0)
+        {
+            var scaled = node.RealCoordinates3D
+                .Select(coordinate => coordinate.ToScaledCoordinate(multipliers.Units)).ToArray();
+            var positions = scaled.Select(coordinate => new GeoPosition(coordinate.Y, coordinate.X)).ToArray();
+            return new S57FeatureGeometry(
+                positions.Length == 1 ? S57FeatureGeometryKind.Point : S57FeatureGeometryKind.MultiPoint,
+                positions, scaled.Select(coordinate => coordinate.ThirdCoordinate).ToArray(),
+                Array.Empty<S57GeometryRing>());
+        }
+
+        throw new Iso8211Exception("An S-57 point node must contain one SG2D coordinate or one or more SG3D sounding tuples in a single encoding.");
     }
 
     private static S57FeatureGeometry BuildLine(
@@ -228,15 +249,20 @@ public static class S57FeatureGeometryBuilder
     private static List<GeoPosition> BuildEdgeCoordinates(
         S57VectorRecord edge, S57VectorRecordStore store, S57CoordinateMultipliers multipliers)
     {
-        if (edge.Identifier.RecordNameCode != 130 || edge.Coordinates3D.Count != 0)
-            throw new Iso8211Exception("An S-57 boundary must resolve to a 2-D edge vector record.");
+        if (edge.Identifier.RecordNameCode != 130 ||
+            edge.Coordinates3D.Count != 0 || edge.RealCoordinates3D.Count != 0 ||
+            edge.Coordinates2D.Count != 0 && edge.RealCoordinates2D.Count != 0)
+            throw new Iso8211Exception("An S-57 boundary must resolve to a 2-D edge vector record with one coordinate encoding.");
 
         if (edge.Pointers.Count == 0)
         {
-            if (edge.Coordinates2D.Count < 2)
-                throw new Iso8211Exception("A spaghetti edge must contain at least two SG2D coordinates.");
-            return edge.Coordinates2D.Select(coordinate =>
-                coordinate.ToGeographicPosition(multipliers)).ToList();
+            if (edge.Coordinates2D.Count >= 2 && edge.RealCoordinates2D.Count == 0)
+                return edge.Coordinates2D.Select(coordinate =>
+                    coordinate.ToGeographicPosition(multipliers)).ToList();
+            if (edge.RealCoordinates2D.Count >= 2 && edge.Coordinates2D.Count == 0)
+                return edge.RealCoordinates2D.Select(coordinate =>
+                    coordinate.ToGeographicPosition(multipliers.Units)).ToList();
+            throw new Iso8211Exception("A spaghetti edge must contain at least two SG2D coordinates.");
         }
 
         var beginnings = edge.Pointers.Where(pointer =>
@@ -248,19 +274,31 @@ public static class S57FeatureGeometryBuilder
 
         var startNode = store.Get(beginnings[0].Target);
         var endNode = store.Get(endings[0].Target);
-        if (startNode.Identifier.RecordNameCode != 120 || endNode.Identifier.RecordNameCode != 120 ||
-            startNode.Coordinates2D.Count != 1 || startNode.Coordinates3D.Count != 0 ||
-            endNode.Coordinates2D.Count != 1 || endNode.Coordinates3D.Count != 0)
-            throw new Iso8211Exception("An S-57 edge endpoint must resolve to one connected-node SG2D coordinate.");
-
         var coordinates = new List<GeoPosition>
         {
-            startNode.Coordinates2D[0].ToGeographicPosition(multipliers)
+            GetConnectedNodePosition(startNode, multipliers)
         };
-        coordinates.AddRange(edge.Coordinates2D.Select(
-            coordinate => coordinate.ToGeographicPosition(multipliers)));
-        coordinates.Add(endNode.Coordinates2D[0].ToGeographicPosition(multipliers));
+        if (edge.Coordinates2D.Count != 0)
+            coordinates.AddRange(edge.Coordinates2D.Select(
+                coordinate => coordinate.ToGeographicPosition(multipliers)));
+        else
+            coordinates.AddRange(edge.RealCoordinates2D.Select(
+                coordinate => coordinate.ToGeographicPosition(multipliers.Units)));
+        coordinates.Add(GetConnectedNodePosition(endNode, multipliers));
         return coordinates;
+    }
+
+    private static GeoPosition GetConnectedNodePosition(
+        S57VectorRecord node, S57CoordinateMultipliers multipliers)
+    {
+        if (node.Identifier.RecordNameCode != 120 ||
+            node.Coordinates3D.Count != 0 || node.RealCoordinates3D.Count != 0)
+            throw new Iso8211Exception("An S-57 edge endpoint must resolve to a connected node with one SG2D coordinate.");
+        if (node.Coordinates2D.Count == 1 && node.RealCoordinates2D.Count == 0)
+            return node.Coordinates2D[0].ToGeographicPosition(multipliers);
+        if (node.RealCoordinates2D.Count == 1 && node.Coordinates2D.Count == 0)
+            return node.RealCoordinates2D[0].ToGeographicPosition(multipliers.Units);
+        throw new Iso8211Exception("An S-57 edge endpoint must contain exactly one SG2D coordinate in a single encoding.");
     }
 
     private static void ApplyOrientation(List<GeoPosition> coordinates, S57PointerOrientation orientation)
