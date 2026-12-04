@@ -71,6 +71,8 @@ public sealed class S63ChartLoader(IS63CellDecryptor decryptor, IS63SignatureVer
         encryptedCopy.Position = 0;
         using var clearCell = _decryptor.Decrypt(encryptedCopy, permit, hardwareId);
         var chart = new EncChartReader().Read(clearCell, expectedCellName, inheritedParameters);
+        chart.Edition = catalogInfo.Edition;
+        chart.UpdateNumber = catalogInfo.UpdateNumber;
         if (isUpdate)
         {
             if (chart.Features.Count == 0 && chart.SpatialObjects.Count == 0)

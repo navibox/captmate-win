@@ -21,6 +21,8 @@ public sealed class EncUpdateApplier
         foreach (var spatial in update.SpatialObjects.Values
                      .OrderBy(s => s.Identifier.RecordName).ThenBy(s => s.Identifier.RecordId))
             baseChart.ApplySpatialUpdate(spatial);
+        if (update.Edition is not null) baseChart.Edition = update.Edition;
+        if (update.UpdateNumber is not null) baseChart.UpdateNumber = update.UpdateNumber;
         return baseChart;
     }
 }
