@@ -1,0 +1,111 @@
+namespace CaptMate.Core.Enc;
+
+public sealed record S57UnclassifiedRecord(
+    int RecordNameCode, long RecordId, S57DataRecord Record);
+
+public sealed record S57ExchangeSet(
+    S57DataDescriptiveRecord DataDescriptiveRecord,
+    S57DataSetParameters DataSetParameters,
+    IReadOnlyList<S57FeatureObject> Features,
+    IReadOnlyList<S57VectorRecord> SpatialRecords,
+    IReadOnlyList<S57UnclassifiedRecord> UnclassifiedRecords,
+    int DataRecordCount);
+
+/// <summary>
+/// Imports the supported binary S-57 base-cell subset from an ISO 8211 stream.
+/// The stream must begin with its DDR. Feature, vector and DSPM records are
+/// decoded and linked; unknown record classes are preserved raw. Update
+/// instructions are rejected here and must be processed by a separate update
+/// transaction, never silently mixed into a base-cell import.
+/// </summary>
+public static class S57ExchangeSetReader
+{
+    private const int MaximumDataRecords = 5_000_000;
+
+    public static S57ExchangeSet Read(Stream stream, bool leaveOpen = false)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var reader = new Iso8211Reader(stream, leaveOpen: true);
+        var first = reader.ReadNext() ??
+            throw new Iso8211Exception("S-57 exchange set is empty; a DDR is required.");
+        var ddr = S57DataDescriptiveRecordReader.Read(first);
+
+        var features = new List<S57FeatureObject>();
+        var spatial = new List<S57VectorRecord>();
+        var unclassified = new List<S57UnclassifiedRecord>();
+        S57DataSetParameters? parameters = null;
+        var recordCount = 0;
+        var identities = new HashSet<(int Name, long Id)>();
+
+        while (reader.ReadNext() is { } isoRecord)
+        {
+            if (++recordCount > MaximumDataRecords)
+                throw new Iso8211Exception($"S-57 exchange set exceeds the supported limit of {MaximumDataRecords} data records.");
+            var raw = S57DataRecordReader.Read(isoRecord, ddr);
+            var identity = ReadRecordNameAndId(raw.RecordIdentifier.Data);
+            if (!identities.Add(identity))
+                throw new Iso8211Exception($"S-57 exchange set contains duplicate record identity {identity.Name}/{identity.Id}.");
+
+            switch (identity.Name)
+            {
+                case 20: // DSPM dataset parameters
+                    if (parameters is not null)
+                        throw new Iso8211Exception("S-57 exchange set contains more than one DSPM record.");
+                    parameters = S57DataSetParametersReader.Read(
+                        raw.FindFields("DSPM").SingleOrDefault() ??
+                        throw new Iso8211Exception("S-57 dataset-parameter record is missing DSPM."));
+                    if (parameters.RecordId != identity.Id)
+                        throw new Iso8211Exception("S-57 DSPM RCID does not match its 0001 record identifier.");
+                    break;
+
+                case 100: // FE feature record
+                    var feature = S57FeatureObjectReader.Read(raw);
+                    if (feature.FeatureRecordIdentifier.UpdateInstruction != S57RecordUpdateInstruction.Insert)
+                        throw new NotSupportedException("S-57 update records cannot be imported as base-cell records; use the update transaction workflow.");
+                    features.Add(feature);
+                    break;
+
+                case 110 or 120 or 130 or 140: // VI/VC/VE/VF spatial records
+                    var vector = S57VectorRecordReader.Read(raw);
+                    if (vector.Identifier.RecordNameCode != identity.Name ||
+                        vector.Identifier.RecordId != identity.Id)
+                        throw new Iso8211Exception("S-57 VRID identity does not match the 0001 record identifier.");
+                    if (vector.Identifier.UpdateInstruction != S57RecordUpdateInstruction.Insert)
+                        throw new NotSupportedException("S-57 update records cannot be imported as base-cell records; use the update transaction workflow.");
+                    spatial.Add(vector);
+                    break;
+
+                default:
+                    unclassified.Add(new S57UnclassifiedRecord(identity.Name, identity.Id, raw));
+                    break;
+            }
+        }
+
+        if (parameters is null)
+            throw new Iso8211Exception("S-57 exchange set is missing its required DSPM dataset-parameter record.");
+
+        // Validate every feature-to-spatial reference before exposing the cell.
+        var spatialStore = new S57VectorRecordStore(spatial);
+        foreach (var feature in features)
+            foreach (var pointer in feature.SpatialPointers)
+                _ = spatialStore.Get(pointer.Target);
+
+        if (!leaveOpen)
+            stream.Dispose();
+
+        return new S57ExchangeSet(ddr, parameters, features, spatial,
+            unclassified, recordCount);
+    }
+
+    private static (int Name, long Id) ReadRecordNameAndId(byte[] data)
+    {
+        if (data.Length != 5)
+            throw new Iso8211Exception("Binary S-57 0001 must contain exactly five bytes.");
+        var name = data[0];
+        var id = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(1, 4));
+        if (name is not (20 or 100 or 110 or 120 or 130 or 140) ||
+            id is 0 or uint.MaxValue)
+            throw new Iso8211Exception("S-57 0001 contains an unsupported record name or invalid RCID.");
+        return (name, id);
+    }
+}
