@@ -322,7 +322,7 @@ public partial class MainWindow : Window
                     MbTilesTileStatus.NotFound => TileLoadStatus.NotFound,
                     _ => TileLoadStatus.InvalidSource
                 };
-                return (request, new TileLoadResult(status, offline.Content,
+                return (request, result: new TileLoadResult(status, offline.Content,
                     offline.ContentType, offline.Attribution, offline.Error));
             }
 
