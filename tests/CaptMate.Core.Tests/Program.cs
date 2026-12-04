@@ -743,7 +743,17 @@ static async Task TestChartLayerSettingsAsync()
                 "Base provider attribution"),
             new ChartLayer("overlay", "Traffic overlay", ChartLayerKind.Overlay, false, 0.4, 20)
         };
-        await store.SaveAsync(new ChartUserSettings { Layers = layers });
+        var onlineSource = new TileSourceDefinition("base-online", "Base provider",
+            "https://tiles.example/{z}/{x}/{y}.png", "Base attribution", 0, 18);
+        var offlinePath = Path.Combine(directory, "overlay.mbtiles");
+        var layerSources = new[]
+        {
+            new ChartLayerSourceSettings(layers[0], onlineTileSource: onlineSource),
+            new ChartLayerSourceSettings(
+                new ChartLayer("offline", "Offline raster", ChartLayerKind.RasterTiles),
+                offlineMbTilesPath: offlinePath)
+        };
+        await store.SaveAsync(new ChartUserSettings { Layers = layers, LayerSources = layerSources });
         var loaded = await store.LoadAsync();
         Assert(loaded.Status == ChartSettingsLoadStatus.Loaded && loaded.Settings.Layers.Count == 2,
             "Layer definitions should persist and reload.");
@@ -756,6 +766,21 @@ static async Task TestChartLayerSettingsAsync()
             !loaded.Settings.Layers[1].IsVisible && loaded.Settings.Layers[1].Opacity == 0.4 &&
             loaded.Settings.Layers[1].ZIndex == 20,
             "Independent layer settings should remain independent.");
+        Assert(loaded.Settings.LayerSources.Count == 2 &&
+            loaded.Settings.LayerSources[0].OnlineTileSource?.UrlTemplate == onlineSource.UrlTemplate &&
+            loaded.Settings.LayerSources[0].OfflineMbTilesPath is null &&
+            loaded.Settings.LayerSources[1].OfflineMbTilesPath == offlinePath &&
+            loaded.Settings.LayerSources[1].OnlineTileSource is null,
+            "Online and offline sources should persist independently per layer.");
+
+        await AssertThrowsAsync<ArgumentException>(() => store.SaveAsync(new ChartUserSettings
+        {
+            LayerSources = new[]
+            {
+                new ChartLayerSourceSettings(layers[0], onlineTileSource: onlineSource,
+                    offlineMbTilesPath: offlinePath)
+            }
+        }));
 
         await AssertThrowsAsync<ArgumentException>(() => store.SaveAsync(new ChartUserSettings
         {
