@@ -205,7 +205,7 @@ public sealed class ChartCanvas : FrameworkElement
     private static bool IsInsidePolygon(Point point, IReadOnlyList<Point> polygon)
     {
         var inside = false;
-        for (var i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
         {
             var a = polygon[i];
             var b = polygon[j];
