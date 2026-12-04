@@ -1264,7 +1264,7 @@ static void TestS57FeatureUpdateTransaction()
         },
         null, Array.Empty<S57AttributeUpdate>(), null,
         Array.Empty<S57FeatureSpatialPointer>());
-    Assert(S57FeatureUpdateTransaction.Apply(updated.AsEnumerable(), [delete]).Count == 0,
+    Assert(S57FeatureUpdateTransaction.Apply([updated], [delete]).Count == 0,
         "A correctly versioned S-57 feature delete must remove the target record.");
 
     AssertThrows<Iso8211Exception>(() =>
