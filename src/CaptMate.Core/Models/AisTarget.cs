@@ -18,6 +18,6 @@ public sealed record AisTarget
     public bool HasUsablePosition =>
         LatitudeDegrees?.IsUsable == true &&
         LongitudeDegrees?.IsUsable == true &&
-        LatitudeDegrees.Value.Value is >= -90 and <= 90 &&
-        LongitudeDegrees.Value.Value is >= -180 and <= 180;
+        LatitudeDegrees.Value is >= -90 and <= 90 &&
+        LongitudeDegrees.Value is >= -180 and <= 180;
 }
