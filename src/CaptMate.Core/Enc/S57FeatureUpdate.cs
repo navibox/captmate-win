@@ -180,6 +180,8 @@ public static class S57FeatureUpdateTransaction
                         update.AttributeUpdates.Count != 0 ||
                         update.SpatialPointerControl is not null ||
                         update.SpatialPointerUpdates.Count != 0 ||
+                        update.FeaturePointerControl is not null ||
+                        update.FeaturePointerUpdates.Count != 0 ||
                         records.ContainsKey(frid.RecordId))
                         throw new Iso8211Exception("S-57 feature insert requires a new FE record with RVER=1.");
                     records.Add(frid.RecordId, update.InsertedFeature);
@@ -191,6 +193,8 @@ public static class S57FeatureUpdateTransaction
                         update.AttributeUpdates.Count != 0 ||
                         update.SpatialPointerControl is not null ||
                         update.SpatialPointerUpdates.Count != 0 ||
+                        update.FeaturePointerControl is not null ||
+                        update.FeaturePointerUpdates.Count != 0 ||
                         !records.TryGetValue(frid.RecordId, out var deleteTarget))
                         throw new Iso8211Exception("S-57 feature delete does not identify an existing target record.");
                     RequireNextVersion(deleteTarget, frid);
@@ -210,6 +214,8 @@ public static class S57FeatureUpdateTransaction
                     var attributes = ApplyAttributes(target, update.AttributeUpdates);
                     var pointers = ApplyPointers(target.SpatialPointers,
                         update.SpatialPointerControl, update.SpatialPointerUpdates);
+                    var featurePointers = ApplyFeaturePointers(target.FeaturePointers,
+                        update.FeaturePointerControl, update.FeaturePointerUpdates);
                     records[frid.RecordId] = target with
                     {
                         FeatureRecordIdentifier = target.FeatureRecordIdentifier with
@@ -219,8 +225,10 @@ public static class S57FeatureUpdateTransaction
                         },
                         Attributes = attributes.Feature,
                         NationalAttributes = attributes.National,
-                        SpatialPointers = pointers
+                        SpatialPointers = pointers,
+                        FeaturePointers = featurePointers
                     };
+                    S57FeatureRelationshipValidator.Validate(records[frid.RecordId]);
                     break;
 
                 default:
@@ -314,6 +322,50 @@ public static class S57FeatureUpdateTransaction
                 break;
             default:
                 throw new Iso8211Exception("Unsupported S-57 FSPC update instruction.");
+        }
+        return result.ToArray();
+    }
+
+    private static IReadOnlyList<S57FeatureFeaturePointer> ApplyFeaturePointers(
+        IReadOnlyList<S57FeatureFeaturePointer> target,
+        S57IndexedUpdateControl? control,
+        IReadOnlyList<S57FeatureFeaturePointer> updates)
+    {
+        if (control is null)
+        {
+            if (updates.Count != 0)
+                throw new Iso8211Exception("S-57 FFPT updates require an FFPC control.");
+            return target;
+        }
+        if (control.Index == 0 || control.Count == 0 ||
+            (ulong)control.Index + control.Count - 1 > uint.MaxValue ||
+            control.Index > int.MaxValue || control.Count > int.MaxValue ||
+            control.Count > 1_000_000)
+            throw new Iso8211Exception("S-57 FFPC index/count is invalid or exceeds supported limits.");
+
+        var result = target.ToList();
+        var index = (int)control.Index - 1;
+        var count = (int)control.Count;
+        switch (control.Instruction)
+        {
+            case S57RecordUpdateInstruction.Insert:
+                if (index > result.Count || updates.Count != count)
+                    throw new Iso8211Exception("S-57 FFPC insert index/count is outside the target feature-pointer list.");
+                result.InsertRange(index, updates);
+                break;
+            case S57RecordUpdateInstruction.Delete:
+                if (index > result.Count - count || updates.Count != 0)
+                    throw new Iso8211Exception("S-57 FFPC delete index/count is outside the target feature-pointer list.");
+                result.RemoveRange(index, count);
+                break;
+            case S57RecordUpdateInstruction.Modify:
+                if (index > result.Count - count || updates.Count != count)
+                    throw new Iso8211Exception("S-57 FFPC modify index/count is outside the target feature-pointer list.");
+                for (var offset = 0; offset < count; offset++)
+                    result[index + offset] = updates[offset];
+                break;
+            default:
+                throw new Iso8211Exception("S-57 FFPC has an unsupported update instruction.");
         }
         return result.ToArray();
     }
