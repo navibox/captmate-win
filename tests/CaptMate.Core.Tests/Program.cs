@@ -1,5 +1,5 @@
 using CaptMate.Core.Geo;
-using CaptMate.Core.Models;
+using CaptMate.Core.Models;\nusing CaptMate.Core.Parsing;
 
 var tests = new (string Name, Action Run)[]
 {
@@ -40,6 +40,34 @@ var tests = new (string Name, Action Run)[]
             "Old data should be stale.");
         var invalid = value with { Quality = DataQuality.Invalid };
         Assert(!invalid.IsUsable, "Invalid data must not be usable.");
+    }),
+    ("NMEA 0183 parsing and checksum", () =>
+    {
+        const string payload = "GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W";
+        var checksum = Nmea0183Parser.ComputeChecksum(payload);
+        var line = "$" + payload + "*" + checksum.ToString("X2");
+        Assert(Nmea0183Parser.TryParse(line + "\\r\\n", out var parsed, out var error, "test-nmea"),
+            error ?? "Valid NMEA sentence should parse.");
+        Assert(parsed is not null, "Parsed sentence should be returned.");
+        Assert(parsed!.TalkerId == "GP" && parsed.Formatter == "RMC", "Talker and formatter should be split.");
+        Assert(parsed.Fields.Count == 12 && parsed.Fields[2] == "A", "Fields, including their positions, should be preserved.");
+        Assert(parsed.ChecksumStatus == NmeaChecksumStatus.Valid, "Checksum should be valid.");
+        Assert(parsed.SourceId == "test-nmea", "Source ID should be retained.");
+
+        var badChecksum = line[..^2] + "00";
+        Assert(Nmea0183Parser.TryParse(badChecksum, out var bad, out _), "Checksum mismatch should remain inspectable.");
+        Assert(bad!.ChecksumStatus == NmeaChecksumStatus.Invalid, "Checksum mismatch must be marked invalid.");
+
+        Assert(Nmea0183Parser.TryParse("$GPTST,one,,three", out var noChecksum, out _),
+            "A sentence without checksum should parse.");
+        Assert(noChecksum!.ChecksumStatus == NmeaChecksumStatus.NotPresent, "Missing checksum must be explicit.");
+        Assert(noChecksum.Fields.Count == 3 && noChecksum.Fields[1] == "", "Empty fields must be preserved.");
+
+        Assert(!Nmea0183Parser.TryParse("GPRMC,1,2", out _, out _), "Missing start marker should fail.");
+        Assert(!Nmea0183Parser.TryParse("$GPRMC,1*GG", out _, out _), "Malformed checksum should fail.");
+        Assert(Nmea0183Parser.TryParse("!AIVDM,1,1,,A,payload", out var ais, out _),
+            "AIS VDM sentences should be accepted.");
+        Assert(ais!.TalkerId == "AI" && ais.Formatter == "VDM", "AIS identifier should be split.");
     }),
     ("Vessel position availability", () =>
     {
