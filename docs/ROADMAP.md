@@ -27,7 +27,7 @@
 - [x] Chart viewport state, screen-to-position conversion and base chart-layer metadata.
 - [x] Web Mercator projection and XYZ tile addressing (raster/vector tile foundation only; not an ENC geodetic projection).
 - [ ] Raster tile loading and MBTiles support.
-- [ ] Online tile source configuration, URL validation and attribution handling.
+- [x] Tile source configuration model, HTTP(S) URL validation, XYZ/TMS addressing and required attribution metadata (network fetching and UI remain pending).
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
