@@ -140,6 +140,7 @@ var tests = new (string Name, Action Run)[]
         Assert(removed == 1, "Incomplete AIS assemblies must expire instead of accumulating forever.");
     }),
     ("AIS payload decoding", TestAisPayloadDecoding),
+    ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
     ("NMEA TCP stream line framing", () =>
     {
         var framer = new NmeaLineFramer();
@@ -309,6 +310,38 @@ static int AisTextCode(char character)
 {
     const string table = "@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_ !\"#$%&'()*+,-./0123456789:;<=>?";
     return table.IndexOf(character);
+}
+
+static void TestAisNmeaProcessing()
+{
+    var payload = BuildAisPayload(168,
+        (0, 6, 1UL), (8, 30, 111222333UL),
+        (50, 10, 45UL), (61, 28, 600000UL), (89, 27, 1200000UL),
+        (116, 12, 123UL), (128, 9, 45UL));
+    var body = $"AIVDM,1,1,,A,{payload},0";
+    var checksum = Nmea0183Parser.ComputeChecksum(body);
+    var line = "!" + body + "*" + checksum.ToString("X2");
+    var processor = new AisNmeaProcessor();
+
+    var ignored = processor.ProcessLine("$GPRMC,ordinary,nmea", "gps-source");
+    Assert(!ignored.IsAisSentence && ignored.DecodedMessage is null,
+        "Non-AIS NMEA sentences should be ignored by the AIS pipeline.");
+
+    var result = processor.ProcessLine(line, "ais-source");
+    Assert(result.IsAisSentence && result.IsCompleteMessage && result.Error is null,
+        result.Error ?? "A valid AIS NMEA sentence should pass through the full pipeline.");
+    Assert(result.DecodedMessage?.Mmsi == 111222333 &&
+        result.DecodedMessage.SourceId == "ais-source",
+        "The pipeline should preserve decoded identity and source metadata.");
+    Assert(result.ChecksumStatus == NmeaChecksumStatus.Valid,
+        "The AIS pipeline should expose checksum quality.");
+
+    var wrongChecksum = checksum == 0 ? "01" : "00";
+    var invalidLine = line[..^2] + wrongChecksum;
+    var invalid = processor.ProcessLine(invalidLine, "ais-source");
+    Assert(invalid.IsAisSentence && !invalid.IsCompleteMessage &&
+        invalid.Error!.Contains("checksum", StringComparison.OrdinalIgnoreCase),
+        "AIS with an invalid NMEA checksum must be rejected with a diagnostic.");
 }
 
 static void Assert(bool condition, string message)
