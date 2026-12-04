@@ -1196,6 +1196,41 @@ static void TestS57VectorRecord()
         asciiRecord.Pointers.Single().Topology == S57TopologyIndicator.BeginningNode,
         "ASCII VRID/VRPT should decode the same typed record and topology data.");
 
+    var asciiVectorDdr = new S57DataDescriptiveRecord(
+        Array.Empty<S57FieldTagPair>(),
+        [
+            new S57FieldDefinition("SG2D", '2', '1', "00", ";&", "   ",
+                "2-D Coordinate", "*YCOO!XCOO", "(2R)"),
+            new S57FieldDefinition("SG3D", '2', '1', "00", ";&", "   ",
+                "3-D Coordinate", "*YCOO!XCOO!VE3D", "(3R)")
+        ]);
+    var asciiPointRecord = new S57DataRecord(
+    [
+        new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000001001I")),
+        new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.123456\x1F55.654321"))
+    ]);
+    var asciiPointVector = S57VectorRecordReader.Read(asciiPointRecord, asciiVectorDdr);
+    Assert(asciiPointVector.RealCoordinates2D.Single() ==
+        new S57RealCoordinate2D(25.123456m, 55.654321m),
+        "ASCII SG2D should decode variable-width decimal latitude/longitude values.");
+
+    var asciiSoundingRecord = new S57DataRecord(
+    [
+        new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000002001I")),
+        new Iso8211Field("SG3D", Encoding.ASCII.GetBytes(
+            "25.1\x1F55.2\x1F-12.3\x1F25.2\x1F55.3\x1F-15.4"))
+    ]);
+    var asciiSoundingVector = S57VectorRecordReader.Read(asciiSoundingRecord, asciiVectorDdr);
+    Assert(asciiSoundingVector.RealCoordinates3D.Count == 2 &&
+        asciiSoundingVector.RealCoordinates3D[1] == new S57RealCoordinate3D(25.2m, 55.3m, -15.4m),
+        "ASCII SG3D should decode repeated Y/X/sounding triples without applying binary multipliers.");
+    AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(
+        new S57DataRecord(
+        [
+            new Iso8211Field("VRID", Encoding.ASCII.GetBytes("VI0000000003001I")),
+            new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.1\x1F55.2\x1F3.4"))
+        ]), asciiVectorDdr));
+
     AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
         [new Iso8211Field("VRID", new byte[] { 130, 1 })])));
     AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
