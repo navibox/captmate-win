@@ -14,6 +14,7 @@ var tests = new (string Name, Action Run)[]
 {
     ("Web Mercator projection and tile addressing", TestWebMercator),
     ("Chart viewport and layer models", TestChartModels),
+    ("Geographic chart coverage and antimeridian", TestGeographicBounds),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -380,6 +381,33 @@ static void TestChartModels()
         _ = new ChartLayer("bad", "Bad opacity", ChartLayerKind.Overlay, opacity: 1.5));
     AssertThrows<ArgumentOutOfRangeException>(() =>
         _ = new ChartViewport(new GeoPosition(0, 0), 3, 0, 600));
+}
+
+static void TestGeographicBounds()
+{
+    var local = new GeographicBounds(-10, -5, 10, 5);
+    Assert(local.Contains(new GeoPosition(0, 0)), "A point inside chart bounds should be covered.");
+    Assert(!local.Contains(new GeoPosition(6, 0)), "A point north of chart bounds should be outside coverage.");
+    Assert(local.Intersects(new GeographicBounds(9, 0, 20, 4)),
+        "Overlapping geographic coverage rectangles should intersect.");
+    Assert(!local.Intersects(new GeographicBounds(11, 0, 20, 4)),
+        "Disjoint geographic coverage rectangles should not intersect.");
+
+    var dateline = new GeographicBounds(170, -10, -170, 10);
+    Assert(dateline.CrossesAntimeridian, "West greater than east should represent antimeridian crossing.");
+    Assert(dateline.Contains(new GeoPosition(0, 179)) &&
+        dateline.Contains(new GeoPosition(0, -179)),
+        "Antimeridian coverage should contain points on both sides of the date line.");
+    Assert(!dateline.Contains(new GeoPosition(0, 0)),
+        "Antimeridian coverage should not contain points on the opposite side of the world.");
+    Assert(dateline.Intersects(new GeographicBounds(175, -2, 180, 2)),
+        "Antimeridian bounds should intersect eastern date-line coverage.");
+    Assert(dateline.Intersects(new GeographicBounds(-180, -2, -175, 2)),
+        "Antimeridian bounds should intersect western date-line coverage.");
+    Assert(!dateline.Intersects(local),
+        "Antimeridian bounds should not intersect unrelated central-longitude bounds.");
+
+    AssertThrows<ArgumentOutOfRangeException>(() => _ = new GeographicBounds(0, 10, 1, -10));
 }
 
 static void TestNmeaDiagnostics()
