@@ -1204,7 +1204,7 @@ static void TestS57GeometryBuilder()
     AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
         pointFeature, pointStore,
         new S57CoordinateMultipliers(1_000_000, 10, S57CoordinateUnits.Projected)));
-    AssertThrows<Iso8211Exception>(() => new S57VectorRecordStore([node1, node1]));
+    AssertThrows<Iso8211Exception>(() => _ = new S57VectorRecordStore([node1, node1]));
 }
 
 static void TestGeographicBounds()
