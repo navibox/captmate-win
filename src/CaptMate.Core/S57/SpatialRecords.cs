@@ -20,6 +20,8 @@ public readonly record struct GeoCoordinate(double Longitude, double Latitude, d
 
 public sealed record FeatureSpatialReference(byte RecordName, uint RecordId, byte Orientation, byte Usage, byte Mask);
 
+public readonly record struct SpatialObjectKey(byte RecordName, uint RecordId);
+
 public sealed record SpatialObject(
     SpatialRecordIdentifier Identifier,
     IReadOnlyList<GeoCoordinate> Coordinates,
