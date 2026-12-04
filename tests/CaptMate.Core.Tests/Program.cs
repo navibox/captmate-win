@@ -25,6 +25,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 attribute update and delete markers", TestS57AttributeUpdateReader),
     ("S-57 transactional feature update application", TestS57FeatureUpdateTransaction),
     ("S-57 transactional vector update application", TestS57VectorUpdateTransaction),
+    ("S-57 atomic cell update transaction", TestS57UpdateTransaction),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
@@ -1408,6 +1409,97 @@ static void TestS57VectorUpdateTransaction()
                     S57RecordUpdateInstruction.Delete, 3, 1),
                 PointerUpdates = Array.Empty<S57VectorPointer>()
             }]));
+}
+
+static void TestS57UpdateTransaction()
+{
+    var node1 = new S57VectorRecord(
+        new S57VectorRecordIdentifier(110, 1, 1, S57RecordUpdateInstruction.Insert),
+        Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(),
+        Array.Empty<S57Coordinate3D>());
+    var node2 = node1 with
+    {
+        Identifier = node1.Identifier with { RecordId = 2 }
+    };
+    var nodePointer1 = new S57VectorPointer(
+        new S57SpatialRecordReference(110, 1), S57PointerOrientation.Forward,
+        S57PointerUsage.Null, S57TopologyIndicator.BeginningNode, S57PointerMasking.Null);
+    var nodePointer2 = new S57VectorPointer(
+        new S57SpatialRecordReference(110, 2), S57PointerOrientation.Forward,
+        S57PointerUsage.Null, S57TopologyIndicator.EndNode, S57PointerMasking.Null);
+    var edge3 = new S57VectorRecord(
+        new S57VectorRecordIdentifier(130, 3, 1, S57RecordUpdateInstruction.Insert),
+        [nodePointer1, nodePointer2],
+        Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>());
+    var featureIdentity = new S57RecordIdentity("FE", 1234);
+    var featureFrid = new S57FeatureRecordIdentifier(
+        "FE", 1234, S57FeaturePrimitive.Line, 1, 42, 1,
+        S57RecordUpdateInstruction.Insert);
+    var feature = new S57FeatureObject(
+        featureIdentity, featureFrid,
+        new S57FeatureObjectIdentifier("US", 987654, 12),
+        Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureAttribute>(),
+        [
+            new S57FeatureSpatialPointer(
+                new S57SpatialRecordReference(130, 3),
+                S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null)
+        ]);
+    var ddr = new S57DataDescriptiveRecord(
+        Array.Empty<S57FieldTagPair>(), Array.Empty<S57FieldDefinition>());
+    var parameters = new S57DataSetParameters(
+        1, 0, 0, 0, 50_000, 0, 0, 0,
+        S57CoordinateUnits.Geographic, 10_000_000, 10);
+    var baseCell = new S57ExchangeSet(ddr, parameters,
+        [feature], [node1, node2, edge3], Array.Empty<S57UnclassifiedRecord>(), 5);
+
+    var featureUpdate = new S57FeatureUpdate(
+        featureIdentity,
+        featureFrid with
+        {
+            RecordVersion = 2,
+            UpdateInstruction = S57RecordUpdateInstruction.Modify
+        },
+        null, Array.Empty<S57AttributeUpdate>(),
+        new S57IndexedUpdateControl(S57RecordUpdateInstruction.Modify, 1, 1),
+        [
+            new S57FeatureSpatialPointer(
+                new S57SpatialRecordReference(130, 4),
+                S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null)
+        ]);
+    var deleteEdge = new S57VectorUpdate(
+        edge3.Identifier with
+        {
+            RecordVersion = 2,
+            UpdateInstruction = S57RecordUpdateInstruction.Delete
+        },
+        null, Array.Empty<S57AttributeUpdate>(), null,
+        Array.Empty<S57VectorPointer>(), null,
+        Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>(),
+        Array.Empty<S57RealCoordinate2D>(), Array.Empty<S57RealCoordinate3D>());
+    var edge4 = edge3 with
+    {
+        Identifier = edge3.Identifier with { RecordId = 4 }
+    };
+    var insertEdge = new S57VectorUpdate(
+        edge4.Identifier, edge4,
+        Array.Empty<S57AttributeUpdate>(), null,
+        Array.Empty<S57VectorPointer>(), null,
+        Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>(),
+        Array.Empty<S57RealCoordinate2D>(), Array.Empty<S57RealCoordinate3D>());
+
+    var updated = S57UpdateTransaction.Apply(
+        baseCell, [featureUpdate], [deleteEdge, insertEdge]);
+    Assert(updated.Features.Single().SpatialPointers.Single().Target.RecordId == 4 &&
+        updated.SpatialRecords.All(item => item.Identifier.RecordId != 3) &&
+        updated.SpatialRecords.Any(item => item.Identifier.RecordId == 4) &&
+        updated.DataRecordCount == 5,
+        "Cell transaction should atomically retarget features while replacing referenced spatial records.");
+    Assert(baseCell.Features.Single().SpatialPointers.Single().Target.RecordId == 3 &&
+        baseCell.SpatialRecords.Any(item => item.Identifier.RecordId == 3),
+        "Cell update must not mutate the original exchange set.");
+
+    AssertThrows<Iso8211Exception>(() =>
+        S57UpdateTransaction.Apply(baseCell, [featureUpdate], [deleteEdge]));
 }
 
 static void TestS57AttributeCatalogue()
