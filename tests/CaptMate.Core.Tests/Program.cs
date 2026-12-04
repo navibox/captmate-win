@@ -22,6 +22,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 fixed and variable-width ASCII format-control decoding", TestS57FormatControlDecoder),
     ("S-57 FRID and FOID feature identity decoding", TestS57FeatureIdentity),
     ("S-57 ATTF/NATF attributes and feature object assembly", TestS57FeatureObject),
+    ("S-57 attribute update and delete markers", TestS57AttributeUpdateReader),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
@@ -1108,6 +1109,40 @@ static void TestS57FeatureObject()
         raw with { Fields = raw.Fields.Append(new Iso8211Field("ATTF", new byte[] { 42 })).ToArray() }));
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
         raw with { Fields = raw.Fields.Where(field => field.Tag != "0001").ToArray() }));
+}
+
+static void TestS57AttributeUpdateReader()
+{
+    var binaryDelete = S57AttributeUpdateReader.Read(
+        new Iso8211Field("ATTF", new byte[] { 5, 0, 0x7F, 0x1F }),
+        S57AttributeSet.Feature, S57AttributeEncoding.Binary, S57LexicalLevel.Level0);
+    Assert(binaryDelete.Delete && binaryDelete.Attribute.Code == 5 &&
+        binaryDelete.Attribute.Value is null,
+        "Lexical-level 0/1 S-57 delete character must be recognized as an attribute deletion.");
+
+    var emptyValue = S57AttributeUpdateReader.Read(
+        new Iso8211Field("ATTF", new byte[] { 5, 0, 0x1F }),
+        S57AttributeSet.Feature, S57AttributeEncoding.Binary, S57LexicalLevel.Level1);
+    Assert(!emptyValue.Delete && emptyValue.Attribute.Value is null,
+        "An empty S-57 attribute value must not be mistaken for a delete instruction.");
+
+    var level2Delete = S57AttributeUpdateReader.Read(
+        new Iso8211Field("NATF", new byte[] { 9, 0, 0, 0x7F, 0x1F }),
+        S57AttributeSet.National, S57AttributeEncoding.Binary, S57LexicalLevel.Level2);
+    Assert(level2Delete.Delete && level2Delete.Attribute.Code == 9,
+        "Lexical-level 2 deletion must recognize the NUL plus delete-character sequence.");
+
+    var asciiDeleteBytes = Encoding.ASCII.GetBytes("00005");
+    var asciiDelete = asciiDeleteBytes.Concat(new byte[] { 0x7F, 0x1F }).ToArray();
+    var asciiResult = S57AttributeUpdateReader.Read(
+        new Iso8211Field("ATTF", asciiDelete),
+        S57AttributeSet.Feature, S57AttributeEncoding.Ascii, S57LexicalLevel.Level0);
+    Assert(asciiResult.Delete && asciiResult.Attribute.Code == 5,
+        "ASCII ATTL updates must preserve the same lexical-level delete semantics.");
+
+    AssertThrows<Iso8211Exception>(() => S57AttributeUpdateReader.Read(
+        new Iso8211Field("ATTF", new byte[] { 5, 0, 0x7F }),
+        S57AttributeSet.Feature, S57AttributeEncoding.Binary, S57LexicalLevel.Level0));
 }
 
 static void TestS57AttributeCatalogue()
