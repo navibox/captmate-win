@@ -29,6 +29,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 atomic cell update transaction", TestS57UpdateTransaction),
     ("S-57 update interchange-set reader", TestS57UpdateSetReader),
     ("S-57 catalogue-driven attribute interpretation", TestS57AttributeCatalogue),
+    ("S-57 IHO OCDD 3.1 catalogue import", TestS57ObjectCatalogueReader),
     ("S-57 binary exchange-set import", TestS57ExchangeSetReader),
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
@@ -1884,6 +1885,106 @@ static void TestS57UpdateSetReader()
     AssertThrows<Iso8211Exception>(() =>
         S57UpdateSetReader.Read(new MemoryStream(ddr.Concat(generalRecord).Concat(featureDelete)
             .Concat(featureDelete).ToArray())));
+}
+
+static void TestS57ObjectCatalogueReader()
+{
+    static byte[] BuildRecord(char level, char identifier, int fieldControlLength, params (string Tag, byte[] Data)[] fields)
+    {
+        var directory = new List<byte>();
+        var payload = new List<byte>();
+        var position = 0;
+        foreach (var field in fields)
+        {
+            var length = field.Data.Length + 1;
+            directory.AddRange(Encoding.ASCII.GetBytes(field.Tag));
+            directory.AddRange(Encoding.ASCII.GetBytes(length.ToString("D3", System.Globalization.CultureInfo.InvariantCulture)));
+            directory.AddRange(Encoding.ASCII.GetBytes(position.ToString("D4", System.Globalization.CultureInfo.InvariantCulture)));
+            payload.AddRange(field.Data); payload.Add(0x1E); position += length;
+        }
+        var baseAddress = 24 + directory.Count + 1;
+        var recordLength = baseAddress + payload.Count + 1;
+        var leader = Enumerable.Repeat((byte)'0', 24).ToArray();
+        Encoding.ASCII.GetBytes(recordLength.ToString("D5", System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 0);
+        leader[5] = (byte)level; leader[6] = (byte)identifier;
+        Encoding.ASCII.GetBytes(fieldControlLength.ToString("D2", System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 10);
+        Encoding.ASCII.GetBytes(baseAddress.ToString("D5", System.Globalization.CultureInfo.InvariantCulture)).CopyTo(leader, 12);
+        leader[20] = (byte)'3'; leader[21] = (byte)'4'; leader[23] = (byte)'4';
+        var result = new List<byte>(recordLength);
+        result.AddRange(leader); result.AddRange(directory); result.Add(0x1E);
+        result.AddRange(payload); result.Add(0x1D);
+        return result.ToArray();
+    }
+    static byte[] Field(string name, string array, string format) =>
+        Encoding.ASCII.GetBytes("0100;&   " + name + "\u001F" + array + "\u001F" + format);
+    static byte[] Text(params string[] values)
+    {
+        var bytes = new List<byte>();
+        for (var i = 0; i < values.Length; i++)
+        {
+            bytes.AddRange(Encoding.ASCII.GetBytes(values[i]));
+            if (i < values.Length - 1) bytes.Add(0x1F);
+        }
+        return bytes.ToArray();
+    }
+    static byte[] Identity(string name, int id) => Encoding.ASCII.GetBytes(name + id.ToString("D10", System.Globalization.CultureInfo.InvariantCulture));
+    static byte[] Definition(int id, string objectOrAttribute, string acronym, int code, string label, string type, string definition) =>
+        Text("ID", id.ToString("D10"), objectOrAttribute, acronym, code.ToString("D5"), label, type, definition, "IHO", "");
+    static byte[] DomainIdentifier(int id, int code, string type, string unit = "", string format = "") =>
+        Text("IO", id.ToString("D10"), code.ToString("D5"), type, unit, format, "IHO", "");
+    static byte[] DomainValue(string kind, string value, string description) =>
+        Text(kind, value, description, "", "IHO");
+    static byte[] SchemaIdentifier(int id, int objectCode) =>
+        Encoding.ASCII.GetBytes("IS" + id.ToString("D10") + objectCode.ToString("D5"));
+    static byte[] SchemaAttribute(int code, string group) =>
+        Encoding.ASCII.GetBytes(code.ToString("D5") + group + "IHO");
+
+    var hierarchy = "0001DDDF0001DDDR0001DDDI" + "DDDI" + "DDOM" + "DDDI" + "DDRF" + "0001DDSI" + "DDSI" + "DDSC";
+    var ddr = BuildRecord('3', 'L', 9,
+        ("0000", Encoding.ASCII.GetBytes("0000;&   \u001F" + hierarchy)),
+        ("0001", Field("Record identifier", "RCNM!RCID", "(A(2),I(10))")),
+        ("DDDF", Field("Data dictionary definition", "RCNM!RCID!OORA!OAAC!OACO!OALL!OATY!DEFN!AUTH!COMT", "(A(2),I(10),A(1),A(6),I(5),A(),A(1),A(),A(2),A())")),
+        ("DDDR", Field("Definition reference", "RFTP!RFVL", "(A(2),A())")),
+        ("DDDI", Field("Domain identifier", "RCNM!RCID!ATLB!ATDO!ADMU!ADFT!AUTH!COMT", "(A(2),I(10),I(5),A(1),A(),A(),A(2),A())")),
+        ("DDOM", Field("Domain value", "RAVA!DVAL!DVSD!DEFN!AUTH", "(A(1),A(),A(),A(),A(2))")),
+        ("DDRF", Field("Domain reference", "RFTP!RFVL", "(A(2),A())")),
+        ("DDSI", Field("Schema identifier", "RCNM!RCID!OBLB", "(A(2),I(10),I(5))")),
+        ("DDSC", Field("Schema field", "ATLB!ASET!AUTH", "(I(5),A(1),A(2))")));
+    var records = new List<byte[]>();
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 1)),
+        ("DDDF", Definition(1, "O", "DEPARE", 42, "Depth area", "G", "An area of depth."))));
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 2)),
+        ("DDDF", Definition(2, "A", "CATDEP", 42, "Category of depth", "F", "Depth category."))));
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("ID", 3)),
+        ("DDDF", Definition(3, "A", "DRVAL1", 43, "Minimum depth", "F", "Minimum depth value."))));
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IO", 1)),
+        ("DDDI", DomainIdentifier(1, 42, "E")),
+        ("DDOM", DomainValue("V", "1", "Very shallow")),
+        ("DDOM", DomainValue("V", "2", "Deep area"))));
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IO", 2)),
+        ("DDDI", DomainIdentifier(2, 43, "F", "m", "F(5.1)")),
+        ("DDOM", DomainValue("N", "0", "Minimum")),
+        ("DDOM", DomainValue("M", "1000", "Maximum"))));
+    records.Add(BuildRecord(' ', 'D', 0, ("0001", Identity("IS", 1)),
+        ("DDSI", SchemaIdentifier(1, 42)),
+        ("DDSC", SchemaAttribute(42, "A")),
+        ("DDSC", SchemaAttribute(43, "B"))));
+    using var stream = new MemoryStream(ddr.Concat(records.SelectMany(record => record)).ToArray());
+    var imported = S57ObjectCatalogueReader.Read(stream, "IHOOCDD.031");
+    Assert(imported.Edition == "3.1" && imported.ObjectClassCount == 1 && imported.AttributeCount == 2,
+        "OCDD importer must return edition-matched object and attribute counts.");
+    var feature = new S57FeatureObject(
+        new S57RecordIdentity("FE", 1),
+        new S57FeatureRecordIdentifier("FE", 1, S57FeaturePrimitive.Area, 1, 42, 1, S57RecordUpdateInstruction.Insert),
+        new S57FeatureObjectIdentifier("US", 1, 1),
+        [new S57FeatureAttribute(S57AttributeSet.Feature, 42, "2"), new S57FeatureAttribute(S57AttributeSet.Feature, 43, "12.5")],
+        Array.Empty<S57FeatureAttribute>(), Array.Empty<S57FeatureSpatialPointer>());
+    var interpretation = S57FeatureAttributeInterpreter.Interpret(feature, imported.Catalogue);
+    Assert(interpretation.ObjectClassAcronym == "DEPARE" &&
+        interpretation.Attributes.Single(item => item.Code == 42).DisplayValue == "Deep area" &&
+        interpretation.Attributes.Single(item => item.Code == 43).Value is decimal depth && depth == 12.5m,
+        "Imported OCDD schemas, enumerations and numeric ranges must feed the existing feature interpreter.");
+    AssertThrows<ArgumentException>(() => S57ObjectCatalogueReader.Read(new MemoryStream(), "IHOOCDD.032"));
 }
 
 static void TestS57AttributeCatalogue()
