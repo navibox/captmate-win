@@ -45,7 +45,6 @@ public partial class MainWindow : Window
     private RoutePlan? _selectedRoute;
     private int _activeRouteLegIndex;
     private readonly Dictionary<string, MbTilesReader> _layerReaders = new(StringComparer.Ordinal);
-    private readonly List<MbTilesReader> _retiredReaders = new();
     private MbTilesReader? _mbTilesReader;
     private string? _offlineMbTilesPath;
     private CancellationTokenSource? _renderCancellation;
@@ -196,10 +195,8 @@ public partial class MainWindow : Window
             _tileLoader.Dispose();
             var readers = new HashSet<MbTilesReader>(_layerReaders.Values);
             if (_mbTilesReader is not null) readers.Add(_mbTilesReader);
-            foreach (var reader in _retiredReaders) readers.Add(reader);
             foreach (var reader in readers) reader.Dispose();
             _layerReaders.Clear();
-            _retiredReaders.Clear();
             _mbTilesReader = null;
             _shutdownPrepared = true;
             Close();
@@ -1304,11 +1301,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RetireReader(MbTilesReader? reader)
+    private static void RetireReader(MbTilesReader? reader)
     {
-        if (reader is null) return;
-        if (!_retiredReaders.Contains(reader))
-            _retiredReaders.Add(reader);
+        // MBTilesReader serializes ReadTile and Dispose on the same lock. An
+        // in-flight read completes before close; a later read reports disposed.
+        reader?.Dispose();
     }
 
     private ChartZoomRange GetZoomRange()
