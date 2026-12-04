@@ -35,6 +35,8 @@
 - [x] Expose XYZ/TMS Y-origin selection in the WPF source editor and isolate persistent tile caches by provider URL, matrix origin and tile size.
 - [x] Constrain zoom controls and mouse-wheel navigation to the active online/offline chart source's advertised zoom range.
 - [x] Persist the selected offline MBTiles file path and restore it on startup; report missing or invalid files without silently substituting another chart source.\n- [x] Persist independent chart layer visibility, opacity, Z-order and attribution metadata with duplicate-ID validation.
+- [x] Load and composite multiple independent online XYZ/TMS and offline raster MBTiles layers in Z-order, with per-layer opacity and source zoom-range checks.
+- [x] Add, remove and reconfigure raster overlay sources independently; restore offline overlay readers on startup and isolate individual tile-load failures.
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
