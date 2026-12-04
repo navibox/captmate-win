@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     private readonly ChartSettingsStore _settingsStore;
     private readonly List<ChartLayer> _layers = new();
     private readonly List<ChartLayerSourceSettings> _layerSources = new();
+    private readonly Dictionary<string, MbTilesReader> _layerReaders = new(StringComparer.Ordinal);
+    private readonly List<MbTilesReader> _retiredReaders = new();
     private MbTilesReader? _mbTilesReader;
     private string? _offlineMbTilesPath;
     private CancellationTokenSource? _renderCancellation;
@@ -86,6 +88,7 @@ public partial class MainWindow : Window
                 _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
                     offlineMbTilesPath: _offlineMbTilesPath));
         }
+        await RestoreConfiguredLayerReadersAsync();
         RefreshLayerPanel();
         await RenderVisibleTilesAsync();
     }
@@ -95,7 +98,12 @@ public partial class MainWindow : Window
         _closing = true;
         _renderCancellation?.Cancel();
         _tileLoader.Dispose();
-        _mbTilesReader?.Dispose();
+        var readers = new HashSet<MbTilesReader>(_layerReaders.Values);
+        if (_mbTilesReader is not null) readers.Add(_mbTilesReader);
+        foreach (var reader in _retiredReaders) readers.Add(reader);
+        foreach (var reader in readers) reader.Dispose();
+        _layerReaders.Clear();
+        _retiredReaders.Clear();
         _mbTilesReader = null;
     }
 
@@ -116,8 +124,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        _mbTilesReader?.Dispose();
+        RetireReader(_mbTilesReader);
         _mbTilesReader = null;
+        _layerReaders.Remove("base-raster");
         _source = candidate;
         _offlineMbTilesPath = null;
         EnsureBaseLayer(candidate.Name, candidate.Attribution);
@@ -157,10 +166,11 @@ public partial class MainWindow : Window
                 candidate.Dispose();
                 throw new MbTilesException("This MBTiles file contains vector tiles. PBF/MVT rendering is not implemented yet; only raster PNG/JPEG/WebP tiles can be displayed.");
             }
-            _mbTilesReader?.Dispose();
+            RetireReader(_mbTilesReader);
             _source = null;
             _offlineMbTilesPath = Path.GetFullPath(dialog.FileName);
             _mbTilesReader = candidate;
+            _layerReaders["base-raster"] = candidate;
             EnsureBaseLayer(metadata.Name, metadata.Attribution);
             _layerSources.RemoveAll(item => item.Layer.Id == "base-raster");
             _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
@@ -315,8 +325,9 @@ public partial class MainWindow : Window
                 throw new MbTilesException("The saved file contains vector tiles; PBF/MVT rendering is not implemented.");
             }
 
-            _mbTilesReader?.Dispose();
+            RetireReader(_mbTilesReader);
             _mbTilesReader = candidate;
+            _layerReaders["base-raster"] = candidate;
             _offlineMbTilesPath = fullPath;
             EnsureBaseLayer(candidate.Metadata.Name, candidate.Metadata.Attribution);
             RefreshLayerPanel();
@@ -342,6 +353,53 @@ public partial class MainWindow : Window
         UpdateCenterFields();
         UpdateZoomLabel();
         await Task.CompletedTask;
+    }
+
+    private async Task RestoreConfiguredLayerReadersAsync()
+    {
+        foreach (var source in _layerSources)
+        {
+            if (string.IsNullOrWhiteSpace(source.OfflineMbTilesPath))
+                continue;
+
+            var layer = _layers.FirstOrDefault(item => item.Id == source.Layer.Id);
+            if (layer is null)
+                continue;
+
+            if (string.Equals(layer.Id, "base-raster", StringComparison.Ordinal) && _mbTilesReader is not null)
+            {
+                _layerReaders[layer.Id] = _mbTilesReader;
+                continue;
+            }
+
+            try
+            {
+                var fullPath = Path.GetFullPath(source.OfflineMbTilesPath);
+                if (!File.Exists(fullPath))
+                    throw new FileNotFoundException("Offline MBTiles file was not found.", fullPath);
+
+                var reader = await Task.Run(() => MbTilesReader.Open(fullPath));
+                if (!reader.Metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                {
+                    reader.Dispose();
+                    throw new MbTilesException("Vector PBF/MVT rendering is not implemented; this layer requires raster MBTiles.");
+                }
+                if (_layerReaders.Remove(layer.Id, out var previous))
+                    RetireReader(previous);
+                _layerReaders[layer.Id] = reader;
+            }
+            catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                SourceStatusText.Text = $"Layer '{layer.Name}' could not be restored: {exception.Message}";
+            }
+        }
+    }
+
+    private void RetireReader(MbTilesReader? reader)
+    {
+        if (reader is null) return;
+        if (!_retiredReaders.Contains(reader))
+            _retiredReaders.Add(reader);
     }
 
     private ChartZoomRange GetZoomRange()
@@ -466,112 +524,145 @@ public partial class MainWindow : Window
 
     private async Task RenderVisibleTilesAsync()
     {
-        if (_closing || (_source is null && _mbTilesReader is null) || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+        if (_closing || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
             return;
+
+        var renderLayers = _layers
+            .Where(layer => layer.Kind == ChartLayerKind.RasterTiles && layer.IsVisible && layer.Opacity > 0)
+            .OrderBy(layer => layer.ZIndex)
+            .ThenBy(layer => layer.Id, StringComparer.Ordinal)
+            .Select(layer => (Layer: layer, Source: _layerSources.FirstOrDefault(item => item.Layer.Id == layer.Id)))
+            .Where(item => item.Source is not null)
+            .ToArray();
+
+        if (renderLayers.Length == 0)
+        {
+            _renderCancellation?.Cancel();
+            ChartCanvas.Children.Clear();
+            ChartMessage.Text = "No visible raster layers have a configured source.";
+            return;
+        }
 
         _renderCancellation?.Cancel();
         _renderCancellation?.Dispose();
         _renderCancellation = new CancellationTokenSource();
         var token = _renderCancellation.Token;
         var version = ++_renderVersion;
-        var source = _source;
-        var baseLayer = _layers.FirstOrDefault(layer => layer.Kind == ChartLayerKind.RasterTiles);
-        if (baseLayer is { IsVisible: false } || baseLayer is { Opacity: <= 0 })
-        {
-            ChartCanvas.Children.Clear();
-            ChartMessage.Text = "Raster base layer is hidden.";
-            return;
-        }
-        var layerOpacity = baseLayer?.Opacity ?? 1.0;
-        var tileSize = source?.TileSize ?? 256;
-        var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
-        var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
-        var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
-        var minTileX = (int)Math.Floor(topLeftX / tileSize);
-        var maxTileX = (int)Math.Floor((topLeftX + ChartCanvas.ActualWidth) / tileSize);
-        var minTileY = (int)Math.Floor(topLeftY / tileSize);
-        var maxTileY = (int)Math.Floor((topLeftY + ChartCanvas.ActualHeight) / tileSize);
-        var tileCount = 1 << _zoom;
-        var requests = new List<(TileCoordinate Tile, double Left, double Top)>();
-        for (var unwrappedX = minTileX; unwrappedX <= maxTileX; unwrappedX++)
-        {
-            for (var y = minTileY; y <= maxTileY; y++)
-            {
-                if (y < 0 || y >= tileCount) continue;
-                var wrappedX = ((unwrappedX % tileCount) + tileCount) % tileCount;
-                requests.Add((new TileCoordinate(_zoom, wrappedX, y),
-                    unwrappedX * tileSize - topLeftX, y * tileSize - topLeftY));
-            }
-        }
-
         ChartCanvas.Children.Clear();
-        ChartMessage.Text = _mbTilesReader is null
-            ? $"Loading {requests.Count} online tiles…"
-            : $"Reading {requests.Count} offline MBTiles…";
-        var tasks = requests.Select(async request =>
-        {
-            if (_mbTilesReader is not null)
-            {
-                var activeReader = _mbTilesReader;
-                var offline = await Task.Run(() => activeReader.ReadTile(request.Tile), token);
-                var status = offline.Status switch
-                {
-                    MbTilesTileStatus.Loaded => TileLoadStatus.Downloaded,
-                    MbTilesTileStatus.NotFound => TileLoadStatus.NotFound,
-                    _ => TileLoadStatus.InvalidSource
-                };
-                return (request, result: new TileLoadResult(status, offline.Content,
-                    offline.ContentType, offline.Attribution, offline.Error));
-            }
-
-            var result = await _tileLoader.LoadAsync(source!, request.Tile, token);
-            return (request, result);
-        }).ToArray();
+        var loaded = 0;
+        var failed = 0;
+        var layerErrors = new List<string>();
 
         try
         {
-            var results = await Task.WhenAll(tasks);
-            if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
-            var loaded = 0;
-            var failed = 0;
-            foreach (var item in results)
+            foreach (var item in renderLayers)
             {
-                if (!item.result.IsAvailable || item.result.Content is null)
+                token.ThrowIfCancellationRequested();
+                if (version != _renderVersion || _closing) return;
+
+                var layer = item.Layer;
+                var sourceSettings = item.Source!;
+                var source = sourceSettings.OnlineTileSource;
+                _layerReaders.TryGetValue(layer.Id, out var reader);
+                if (source is null && reader is null)
                 {
                     failed++;
+                    layerErrors.Add($"{layer.Name}: offline source unavailable");
                     continue;
                 }
 
-                try
+                var tileSize = source?.TileSize ?? 256;
+                var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
+                var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+                var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+                var minTileX = (int)Math.Floor(topLeftX / tileSize);
+                var maxTileX = (int)Math.Floor((topLeftX + ChartCanvas.ActualWidth) / tileSize);
+                var minTileY = (int)Math.Floor(topLeftY / tileSize);
+                var maxTileY = (int)Math.Floor((topLeftY + ChartCanvas.ActualHeight) / tileSize);
+                var tileCount = 1 << _zoom;
+                var requests = new List<(TileCoordinate Tile, double Left, double Top)>();
+                for (var unwrappedX = minTileX; unwrappedX <= maxTileX; unwrappedX++)
                 {
-                    using var stream = new MemoryStream(item.result.Content, writable: false);
-                    var bitmap = new BitmapImage();
-                    bitmap.BeginInit();
-                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmap.StreamSource = stream;
-                    bitmap.EndInit();
-                    bitmap.Freeze();
-                    var image = new Image
+                    for (var y = minTileY; y <= maxTileY; y++)
                     {
-                        Source = bitmap, Width = tileSize, Height = tileSize,
-                        Stretch = System.Windows.Media.Stretch.Fill, SnapsToDevicePixels = true, Opacity = layerOpacity
-                    };
-                    Canvas.SetLeft(image, item.request.Left);
-                    Canvas.SetTop(image, item.request.Top);
-                    ChartCanvas.Children.Add(image);
-                    loaded++;
+                        if (y < 0 || y >= tileCount) continue;
+                        var wrappedX = ((unwrappedX % tileCount) + tileCount) % tileCount;
+                        requests.Add((new TileCoordinate(_zoom, wrappedX, y),
+                            unwrappedX * tileSize - topLeftX, y * tileSize - topLeftY));
+                    }
                 }
-                catch (Exception exception) when (exception is NotSupportedException or IOException or FormatException)
+
+                ChartMessage.Text = $"Loading layer {layer.Name} · {requests.Count} tiles…";
+                var tasks = requests.Select(async request =>
                 {
-                    failed++;
+                    if (reader is not null)
+                    {
+                        var offline = await Task.Run(() => reader.ReadTile(request.Tile), token);
+                        var status = offline.Status switch
+                        {
+                            MbTilesTileStatus.Loaded => TileLoadStatus.Downloaded,
+                            MbTilesTileStatus.NotFound => TileLoadStatus.NotFound,
+                            _ => TileLoadStatus.InvalidSource
+                        };
+                        return (request, result: new TileLoadResult(status, offline.Content,
+                            offline.ContentType, offline.Attribution, offline.Error));
+                    }
+
+                    var result = await _tileLoader.LoadAsync(source!, request.Tile, token);
+                    return (request, result);
+                }).ToArray();
+
+                var results = await Task.WhenAll(tasks);
+                if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
+
+                foreach (var tileResult in results)
+                {
+                    if (!tileResult.result.IsAvailable || tileResult.result.Content is null)
+                    {
+                        failed++;
+                        continue;
+                    }
+
+                    try
+                    {
+                        using var stream = new MemoryStream(tileResult.result.Content, writable: false);
+                        var bitmap = new BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource = stream;
+                        bitmap.EndInit();
+                        bitmap.Freeze();
+                        var image = new Image
+                        {
+                            Source = bitmap,
+                            Width = tileSize,
+                            Height = tileSize,
+                            Stretch = System.Windows.Media.Stretch.Fill,
+                            SnapsToDevicePixels = true,
+                            Opacity = layer.Opacity
+                        };
+                        Canvas.SetLeft(image, tileResult.request.Left);
+                        Canvas.SetTop(image, tileResult.request.Top);
+                        Panel.SetZIndex(image, layer.ZIndex);
+                        ChartCanvas.Children.Add(image);
+                        loaded++;
+                    }
+                    catch (Exception exception) when (exception is NotSupportedException or IOException or FormatException)
+                    {
+                        failed++;
+                    }
                 }
+
+                if (failed > 0 && reader is not null)
+                    layerErrors.Add($"{layer.Name}: offline coverage may be incomplete");
             }
 
+            if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
             ChartMessage.Text = failed == 0
-                ? $"Tiles displayed: {loaded} · Zoom {_zoom}"
+                ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
-            if (_mbTilesReader is not null && failed > 0)
-                ChartMessage.Text += " · Offline coverage may be incomplete";
+            if (layerErrors.Count > 0)
+                ChartMessage.Text += " · " + string.Join("; ", layerErrors.Distinct());
             ConnectionIndicator.Fill = loaded > 0
                 ? System.Windows.Media.Brushes.SeaGreen : System.Windows.Media.Brushes.DarkOrange;
             ConnectionStatus.Text = loaded > 0 ? "CHART TILES LOADED" : "NO TILES AVAILABLE";
