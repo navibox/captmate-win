@@ -46,7 +46,7 @@ var tests = new (string Name, Action Run)[]
         const string payload = "GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W";
         var checksum = Nmea0183Parser.ComputeChecksum(payload);
         var line = "$" + payload + "*" + checksum.ToString("X2");
-        Assert(Nmea0183Parser.TryParse(line + "\\r\\n", out var parsed, out var error, "test-nmea"),
+        Assert(Nmea0183Parser.TryParse(line + "\r\n", out var parsed, out var error, "test-nmea"),
             error ?? "Valid NMEA sentence should parse.");
         Assert(parsed is not null, "Parsed sentence should be returned.");
         Assert(parsed!.TalkerId == "GP" && parsed.Formatter == "RMC", "Talker and formatter should be split.");
