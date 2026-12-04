@@ -46,4 +46,18 @@ public sealed record ChartLayer
     public double Opacity { get; init; }
     public int ZIndex { get; init; }
     public string? Attribution { get; init; }
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(Id))
+            errors.Add("Chart layer ID is required.");
+        if (string.IsNullOrWhiteSpace(Name))
+            errors.Add("Chart layer name is required.");
+        if (!Enum.IsDefined(Kind))
+            errors.Add($"Chart layer '{Id}' has an unsupported kind.");
+        if (!double.IsFinite(Opacity) || Opacity is < 0 or > 1)
+            errors.Add($"Chart layer '{Id}' opacity must be within 0..1.");
+        return errors;
+    }
 }
