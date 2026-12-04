@@ -39,3 +39,4 @@ public sealed class SpatialRecordDecoderTests
         Assert.Equal(original.Latitude, restored.Latitude, 8);
     }
 }
+

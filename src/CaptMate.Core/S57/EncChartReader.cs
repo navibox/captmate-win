@@ -30,7 +30,10 @@ public sealed class EncChartReader
                 if (record.TryGetField("NATF", out var natf))
                     builder.AddNatf(natf.Span);
 
-                chart.AddFeature(builder.Build());
+                var feature = builder.Build();
+                if (record.TryGetField("FSPT", out var fspt))
+                    feature.AddSpatialReferences(SpatialRecordDecoder.DecodeFeatureSpatialReferences(fspt.Span));
+                chart.AddFeature(feature);
                 continue;
             }
 
