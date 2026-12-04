@@ -3,7 +3,8 @@ namespace CaptMate.Core.Enc;
 public enum S57AttributeSet
 {
     Feature,
-    National
+    National,
+    Spatial
 }
 
 public enum S57AttributeEncoding
