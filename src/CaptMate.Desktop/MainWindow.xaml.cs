@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private System.Windows.Threading.DispatcherTimer? _diagnosticHistoryTimer;
     private readonly RouteLibraryStore _routeLibraryStore;
     private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
+    private readonly HashSet<string> _runningNmeaSourceIds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
     private readonly AisTargetStore _aisTargets = new();
@@ -700,15 +701,24 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_runningNmeaSourceIds.Contains(profile.Id))
+        {
+            NmeaStatusText.Text = $"Source '{profile.Name}' is already running.";
+            return;
+        }
+
+        _navigationProcessors[profile.Id] = new NmeaNavigationProcessor();
+        _aisProcessors[profile.Id] = new AisNmeaProcessor();
         try
         {
-            _navigationProcessors[profile.Id] = new NmeaNavigationProcessor();
-            _aisProcessors[profile.Id] = new AisNmeaProcessor();
             await _nmeaSources.StartAsync(profile, line => HandleNmeaLineAsync(line), HandleNmeaStatusAsync);
+            _runningNmeaSourceIds.Add(profile.Id);
             NmeaStatusText.Text = $"Starting {profile.Name}…";
         }
         catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
         {
+            _navigationProcessors.TryRemove(profile.Id, out _);
+            _aisProcessors.TryRemove(profile.Id, out _);
             NmeaStatusText.Text = $"Could not start source: {exception.Message}";
         }
     }
@@ -717,6 +727,7 @@ public partial class MainWindow : Window
     {
         if (NmeaProfileListBox.SelectedItem is not NmeaConnectionProfile profile) return;
         await _nmeaSources.StopAsync(profile.Id);
+        _runningNmeaSourceIds.Remove(profile.Id);
         NmeaStatusText.Text = $"Stopped {profile.Name}.";
     }
 
