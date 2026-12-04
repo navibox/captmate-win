@@ -19,6 +19,7 @@ var tests = new (string Name, Action Run)[]
     ("ISO 8211 record framing and directory validation", TestIso8211Reader),
     ("S-57 DDR field definition parsing", TestS57DataDescriptiveRecord),
     ("S-57 data-record DDR schema validation", TestS57DataRecord),
+    ("S-57 fixed-width ASCII format-control decoding", TestS57FormatControlDecoder),
     ("Chart zoom range validation", TestChartZoomRange),
     ("Chart layer settings persistence and validation", () => TestChartLayerSettingsAsync().GetAwaiter().GetResult()),
     ("Tile loading and disk cache", () => TestTileLoaderAsync().GetAwaiter().GetResult()),
@@ -849,6 +850,45 @@ static void TestS57DataRecord()
 
     var wrongControlLength = valid with { FieldControlLength = 9 };
     AssertThrows<Iso8211Exception>(() => S57DataRecordReader.Read(wrongControlLength, ddr));
+}
+
+static void TestS57FormatControlDecoder()
+{
+    static byte[] Field(string controls, string name, string array, string format) =>
+        Encoding.ASCII.GetBytes(controls + name + "\\x1F" + array + "\\x1F" + format);
+    var ddr = S57DataDescriptiveRecordReader.Read(new Iso8211Record(300, '3', 'L', 9, 100,
+    [
+        new Iso8211Field("0000", Encoding.ASCII.GetBytes("0000;&   " + "\\x1F" + "0001FRID")),
+        new Iso8211Field("0001", Field("0100;&   ", "Record identifier", "RCNM!RCID", "(A(2),I(4))")),
+        new Iso8211Field("FRID", Field("1600;&   ", "Feature identifier", "RCNM!RCID!PRIM", "(A(2),I(4),I(1),R(6.2))"))
+    ]));
+    var definition = ddr.FindField("FRID")!;
+    var decoded = S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5")), definition);
+    Assert(decoded.Count == 4 &&
+        decoded[0] == new S57DecodedValue(S57DecodedValueKind.Text, "FE") &&
+        decoded[1] == new S57DecodedValue(S57DecodedValueKind.Integer, 12L) &&
+        decoded[2] == new S57DecodedValue(S57DecodedValueKind.Integer, 1L) &&
+        decoded[3] == new S57DecodedValue(S57DecodedValueKind.Real, 12.5m),
+        "S-57 fixed-width ASCII A/I/R values should decode with invariant numeric parsing.");
+
+    var repeated = definition with { FormatControls = "(2(A(1),I(2)))" };
+    var repeatedValues = S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("A01B02")), repeated);
+    Assert(repeatedValues.Count == 4 &&
+        repeatedValues[0].Value as string == "A" &&
+        Equals(repeatedValues[1].Value, 1L) &&
+        repeatedValues[2].Value as string == "B" &&
+        Equals(repeatedValues[3].Value, 2L),
+        "Nested repetition groups should expand in declared order.");
+
+    AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00X1 12.5")), definition));
+    AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5extra")), definition));
+    AssertThrows<Iso8211Exception>(() => S57FormatControlDecoder.Decode(
+        new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE00121 12.5")),
+        definition with { FormatControls = "(A(*))" }));
 }
 
 static void TestGeographicBounds()
