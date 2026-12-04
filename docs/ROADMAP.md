@@ -51,7 +51,9 @@
 - [x] Expose the decoded 0001 record name and numeric record ID through a validated typed identity model.
 - [x] Decode typed S-57 FRID feature-record identity (record name/ID, primitive, group, object class code, version and update instruction) with range validation.
 - [x] Decode typed S-57 FOID global feature identity (agency, feature ID and subdivision) with range validation.
-- [ ] Complete S-57 format-control coverage (binary and variable-width forms), feature/spatial object model, geometry reconstruction and update application.
+- [x] Decode ATTF/NATF attribute field occurrences (binary ATTL and terminated ASCII ATVL), preserving empty values and rejecting malformed/duplicate attribute codes.
+- [x] Assemble a typed feature-object model linking 0001, FRID, FOID, ATTF and NATF with record-identity consistency checks.
+- [ ] Complete S-57 format-control coverage (remaining binary and variable-width forms), attribute catalogue/domain interpretation, spatial object model, geometry reconstruction and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
