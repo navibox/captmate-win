@@ -726,17 +726,18 @@ public partial class MainWindow : Window
     private async ValueTask HandleNmeaLineAsync(NmeaReceivedLine line, bool record = true)
     {
         _nmeaDiagnostics.Observe(line);
-        if (record && _recordingWriter is not null)
+        var activeWriter = record ? _recordingWriter : null;
+        if (activeWriter is not null)
         {
             try
             {
-                await _recordingWriter.WriteAsync(line);
+                await activeWriter.WriteAsync(line);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
             {
-                var failedWriter = _recordingWriter;
-                _recordingWriter = null;
-                try { if (failedWriter is not null) await failedWriter.DisposeAsync(); }
+                if (ReferenceEquals(_recordingWriter, activeWriter))
+                    _recordingWriter = null;
+                try { await activeWriter.DisposeAsync(); }
                 catch (Exception) { }
                 await Dispatcher.InvokeAsync(() =>
                     RecordingStatusText.Text = $"Recording stopped after a write error: {exception.Message}");
