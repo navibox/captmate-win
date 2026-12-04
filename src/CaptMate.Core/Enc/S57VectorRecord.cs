@@ -166,6 +166,8 @@ public static class S57VectorRecordReader
         var curves = encoding == S57PointerEncoding.Binary
             ? S57ArcCurveReader.ReadBinary(record)
             : Array.Empty<S57ArcCurveDefinition>();
+        if (curves.Count != 0 && identifier.RecordNameCode != 130)
+            throw new Iso8211Exception("S-57 ARCC curve definitions are valid only on edge (VE) spatial records.");
         return new S57VectorRecord(identifier, pointers, coordinates2D, coordinates3D)
         {
             ArcCurves = curves
