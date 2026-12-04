@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -49,6 +51,7 @@ public partial class MainWindow : Window
                 SourceNameBox.Text = _source.Name;
                 UrlTemplateBox.Text = _source.UrlTemplate;
                 AttributionBox.Text = _source.Attribution;
+                YOriginBox.SelectedIndex = _source.YOrigin == TileYOrigin.BottomLeft ? 1 : 0;
                 AttributionText.Text = _source.Attribution;
                 SourceStatusText.Text = $"Restored: {_source.Name}";
                 ConnectionStatus.Text = "CHART SOURCE RESTORED";
@@ -75,8 +78,12 @@ public partial class MainWindow : Window
 
     private async void ApplySource_Click(object sender, RoutedEventArgs e)
     {
-        var candidate = new TileSourceDefinition("user-configured-source", SourceNameBox.Text.Trim(),
-            UrlTemplateBox.Text.Trim(), AttributionBox.Text.Trim(), 0, 22, 256, TileYOrigin.TopLeft);
+        var urlTemplate = UrlTemplateBox.Text.Trim();
+        var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
+            ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
+        var sourceId = CreateTileSourceId(urlTemplate, yOrigin, 256);
+        var candidate = new TileSourceDefinition(sourceId, SourceNameBox.Text.Trim(),
+            urlTemplate, AttributionBox.Text.Trim(), 0, 22, 256, yOrigin);
         var errors = candidate.Validate();
         if (errors.Count > 0)
         {
@@ -185,6 +192,12 @@ public partial class MainWindow : Window
         UpdateCenterFields();
         await SaveSettingsAsync();
         await RenderVisibleTilesAsync();
+    }
+
+    private static string CreateTileSourceId(string urlTemplate, TileYOrigin yOrigin, int tileSize)
+    {
+        var identity = $"{urlTemplate.Trim()}|{yOrigin}|{tileSize}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
     }
 
     private async Task SaveSettingsAsync()
