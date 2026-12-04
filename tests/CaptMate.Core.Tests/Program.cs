@@ -2449,9 +2449,53 @@ static void TestS57PlanarArcInterpolator()
         S57PlanarArcInterpolator.Interpolate(
             definition with { Surface = S57ConstructionSurface.Ellipsoidal },
             50_000, 1, 1));
-    AssertThrows<NotSupportedException>(() =>
+    var ellipseDefinition = definition with
+    {
+        Type = S57ArcCurveType.EllipticalArc,
+        Arcs = Array.Empty<S57Arc>(),
+        EllipticalArcs =
+        [
+            new S57EllipticalArc(
+                new S57Coordinate2D(0, 20),
+                new S57Coordinate2D(0, 0),
+                new S57Coordinate2D(0, -20),
+                new S57Coordinate2D(0, 20),
+                new S57Coordinate2D(5, 0))
+        ]
+    };
+    var ellipsePoints = S57PlanarArcInterpolator.Interpolate(
+        ellipseDefinition, 50_000, 1, 1).Single();
+    Assert(ellipsePoints.Count > 1200 &&
+        ellipsePoints[0] == new S57PlanarCoordinate(0, 20) &&
+        ellipsePoints[^1] == new S57PlanarCoordinate(0, -20) &&
+        ellipsePoints[1].Y < 0,
+        "Planar elliptical arc interpolation should preserve endpoints and follow the clockwise half-ellipse.");
+
+    AssertThrows<Iso8211Exception>(() =>
         S57PlanarArcInterpolator.Interpolate(
-            definition with { Type = S57ArcCurveType.EllipticalArc },
+            ellipseDefinition with
+            {
+                EllipticalArcs =
+                [
+                    ellipseDefinition.EllipticalArcs[0] with
+                    {
+                        MinorAxisPoint = new S57Coordinate2D(5, 1)
+                    }
+                ]
+            },
+            50_000, 1, 1));
+    AssertThrows<Iso8211Exception>(() =>
+        S57PlanarArcInterpolator.Interpolate(
+            ellipseDefinition with
+            {
+                EllipticalArcs =
+                [
+                    ellipseDefinition.EllipticalArcs[0] with
+                    {
+                        End = new S57Coordinate2D(5, -20)
+                    }
+                ]
+            },
             50_000, 1, 1));
     AssertThrows<Iso8211Exception>(() =>
         S57PlanarArcInterpolator.Interpolate(
