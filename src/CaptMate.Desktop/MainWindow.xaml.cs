@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     private readonly List<RoutePlan> _routes = new();
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
+    private readonly NmeaDiagnosticHistoryStore _diagnosticHistoryStore;
+    private System.Windows.Threading.DispatcherTimer? _diagnosticHistoryTimer;
     private readonly RouteLibraryStore _routeLibraryStore;
     private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
     private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
@@ -68,6 +70,9 @@ public partial class MainWindow : Window
         _routeLibraryStore = new RouteLibraryStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Routes"));
+        _diagnosticHistoryStore = new NmeaDiagnosticHistoryStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Diagnostics", "nmea-history.jsonl"));
         UpdateZoomLabel();
     }
 
@@ -143,6 +148,12 @@ public partial class MainWindow : Window
                     offlineMbTilesPath: _offlineMbTilesPath));
         }
         await RestoreConfiguredLayerReadersAsync();
+        _diagnosticHistoryTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(30)
+        };
+        _diagnosticHistoryTimer.Tick += async (_, _) => await PersistDiagnosticSnapshotAsync();
+        _diagnosticHistoryTimer.Start();
         RefreshLayerPanel();
         await RenderVisibleTilesAsync();
     }
@@ -150,6 +161,7 @@ public partial class MainWindow : Window
     private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _closing = true;
+        _diagnosticHistoryTimer?.Stop();
         _renderCancellation?.Cancel();
         await _nmeaSources.DisposeAsync();
         if (_recordingWriter is not null)
@@ -552,6 +564,20 @@ public partial class MainWindow : Window
         finally
         {
             _replayRunning = false;
+        }
+    }
+
+    private async Task PersistDiagnosticSnapshotAsync()
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await _diagnosticHistoryStore.AppendAsync(
+                _nmeaDiagnostics.GetSnapshot(now, TimeSpan.FromSeconds(10)), now);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            NmeaStatusText.Text = $"Could not save NMEA diagnostic history: {exception.Message}";
         }
     }
 
