@@ -29,12 +29,20 @@ public static class CpaCalculator
 
         if (!ownShip.HasUsablePosition || !target.HasUsablePosition)
             return Unavailable("Own-ship or target position is unavailable.");
-        if (!Usable(ownShip.CourseOverGroundDegrees, now, maximumDataAge) ||
+        if (!Usable(ownShip.LatitudeDegrees, now, maximumDataAge) ||
+            !Usable(ownShip.LongitudeDegrees, now, maximumDataAge) ||
+            !Usable(target.LatitudeDegrees, now, maximumDataAge) ||
+            !Usable(target.LongitudeDegrees, now, maximumDataAge) ||
+            !Usable(ownShip.CourseOverGroundDegrees, now, maximumDataAge) ||
             !Usable(ownShip.SpeedOverGroundKnots, now, maximumDataAge) ||
             !Usable(target.CourseOverGroundDegrees, now, maximumDataAge) ||
             !Usable(target.SpeedOverGroundKnots, now, maximumDataAge) ||
             now - target.LastReceivedAt > maximumDataAge)
-            return Unavailable("Course, speed or AIS target data is stale or unavailable.");
+            return Unavailable("Position, course, speed or AIS target data is stale or unavailable.");
+        if (ownShip.SpeedOverGroundKnots!.Value < 0 || target.SpeedOverGroundKnots!.Value < 0 ||
+            ownShip.CourseOverGroundDegrees!.Value is < 0 or > 360 ||
+            target.CourseOverGroundDegrees!.Value is < 0 or > 360)
+            return Unavailable("Course or speed values are outside valid navigation limits.");
 
         var ownPosition = new GeoPosition(ownShip.LatitudeDegrees!.Value, ownShip.LongitudeDegrees!.Value);
         var targetPosition = new GeoPosition(target.LatitudeDegrees!.Value, target.LongitudeDegrees!.Value);
