@@ -1231,6 +1231,11 @@ static void TestS57VectorRecord()
             new Iso8211Field("SG2D", Encoding.ASCII.GetBytes("25.1\x1F55.2\x1F3.4"))
         ]), asciiVectorDdr));
 
+    AssertThrows<NotSupportedException>(() => S57VectorRecordReader.Read(new S57DataRecord(
+    [
+        new Iso8211Field("VRID", new byte[] { 130, 1, 0, 0, 0, 1, 0, 1 }),
+        new Iso8211Field("ARCC", new byte[] { (byte)'C', (byte)'E', (byte)'1' })
+    ])));
     AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
         [new Iso8211Field("VRID", new byte[] { 130, 1 })])));
     AssertThrows<Iso8211Exception>(() => S57VectorRecordReader.Read(new S57DataRecord(
@@ -1340,6 +1345,53 @@ static void TestS57GeometryBuilder()
 
     AssertThrows<NotSupportedException>(() => S57FeatureGeometryBuilder.Build(
         asciiPointFeature, new S57VectorRecordStore([asciiPointVector]), multipliers));
+
+    var asciiStartNode = new S57VectorRecord(
+        new S57VectorRecordIdentifier(120, 51, 1, S57RecordUpdateInstruction.Insert),
+        Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>())
+    { RealCoordinates2D = [new S57RealCoordinate2D(10m, 20m)] };
+    var asciiEndNode = new S57VectorRecord(
+        new S57VectorRecordIdentifier(120, 52, 1, S57RecordUpdateInstruction.Insert),
+        Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>())
+    { RealCoordinates2D = [new S57RealCoordinate2D(11m, 21m)] };
+    var asciiEdge = new S57VectorRecord(
+        new S57VectorRecordIdentifier(130, 50, 1, S57RecordUpdateInstruction.Insert),
+        [NodePointer(51, S57TopologyIndicator.BeginningNode),
+         NodePointer(52, S57TopologyIndicator.EndNode)],
+        Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>())
+    { RealCoordinates2D = [new S57RealCoordinate2D(10.5m, 20.5m)] };
+    var asciiLineFeature = Feature(S57FeaturePrimitive.Line,
+    [
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, 50),
+            S57PointerOrientation.Forward, S57PointerUsage.Null, S57PointerMasking.Null)
+    ]);
+    var asciiLine = S57FeatureGeometryBuilder.Build(asciiLineFeature,
+        new S57VectorRecordStore([asciiStartNode, asciiEndNode, asciiEdge]), asciiMultipliers);
+    Assert(asciiLine.Kind == S57FeatureGeometryKind.LineString &&
+        asciiLine.Coordinates.Count == 3,
+        "ASCII SG2D coordinates should reconstruct connected-node line geometry.");
+
+    S57VectorRecord RealSpaghettiEdge(long id, decimal startLat, decimal startLon,
+        decimal endLat, decimal endLon) => new(
+        new S57VectorRecordIdentifier(130, id, 1, S57RecordUpdateInstruction.Insert),
+        Array.Empty<S57VectorPointer>(), Array.Empty<S57Coordinate2D>(), Array.Empty<S57Coordinate3D>())
+    { RealCoordinates2D = [new S57RealCoordinate2D(startLat, startLon),
+        new S57RealCoordinate2D(endLat, endLon)] };
+    var asciiAreaEdges = new[]
+    {
+        RealSpaghettiEdge(60, 0, 0, 1, 0),
+        RealSpaghettiEdge(61, 1, 0, 1, 1),
+        RealSpaghettiEdge(62, 1, 1, 0, 1),
+        RealSpaghettiEdge(63, 0, 1, 0, 0)
+    };
+    var asciiAreaFeature = Feature(S57FeaturePrimitive.Area, asciiAreaEdges.Select(edge =>
+        new S57FeatureSpatialPointer(new S57SpatialRecordReference(130, edge.Identifier.RecordId),
+            S57PointerOrientation.Forward, S57PointerUsage.Exterior, S57PointerMasking.Show)).ToArray());
+    var asciiArea = S57FeatureGeometryBuilder.Build(asciiAreaFeature,
+        new S57VectorRecordStore(asciiAreaEdges), asciiMultipliers);
+    Assert(asciiArea.Kind == S57FeatureGeometryKind.Polygon &&
+        asciiArea.Rings.Count == 1 && asciiArea.Rings[0].Coordinates.Count == 5,
+        "ASCII SG2D coordinates should reconstruct closed polygon boundaries.");
 
     var node1 = Node(120, 1, 10_000_000, 20_000_000);
     var node2 = Node(120, 2, 11_000_000, 21_000_000);
