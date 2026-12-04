@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
     private readonly AisTargetStore _aisTargets = new();
+    private readonly CpaAlarmMonitor _cpaAlarmMonitor = new(new CpaAlarmThresholds(1.0, TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(2)));
     private readonly NmeaDiagnostics _nmeaDiagnostics = new();
     private NmeaRecordingWriter? _recordingWriter;
     private bool _replayRunning;
@@ -320,6 +321,71 @@ public partial class MainWindow : Window
         }
     }
 
+    private sealed record AisTargetDisplayRow(uint Mmsi, string Label);
+
+    private void RefreshAisPanel()
+    {
+        var targets = _aisTargets.GetSnapshot();
+        AisDataText.Text = $"AIS targets: {targets.Count} · with position: {targets.Count(item => item.HasUsablePosition)}";
+        var now = DateTimeOffset.UtcNow;
+        var ownShip = _navigationProcessors.Values
+            .Select(item => item.Snapshot)
+            .FirstOrDefault(item => item.HasUsablePosition);
+
+        if (ownShip is null)
+        {
+            AisTargetListBox.ItemsSource = targets.Select(target =>
+                new AisTargetDisplayRow(target.Mmsi,
+                    $"{(string.IsNullOrWhiteSpace(target.Name) ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name)} · CPA unavailable")).ToArray();
+            CpaAlarmStatusText.Text = "CPA advisory unavailable · own-ship position is missing.";
+            return;
+        }
+
+        var alarms = _cpaAlarmMonitor.Evaluate(ownShip, targets, now);
+        var alarmByMmsi = alarms.ToDictionary(item => item.Mmsi);
+        AisTargetListBox.ItemsSource = targets
+            .OrderBy(target => target.Name ?? target.Mmsi.ToString(CultureInfo.InvariantCulture))
+            .Select(target =>
+            {
+                var label = string.IsNullOrWhiteSpace(target.Name)
+                    ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name;
+                var cpa = CpaCalculator.Calculate(ownShip, target, now, TimeSpan.FromMinutes(2));
+                var risk = alarmByMmsi.GetValueOrDefault(target.Mmsi);
+                var prefix = risk?.State switch
+                {
+                    CpaAlarmState.Warning => "WARNING · ",
+                    CpaAlarmState.Acknowledged => "ACK · ",
+                    CpaAlarmState.DataUnavailable => "DATA UNAVAILABLE · ",
+                    _ => string.Empty
+                };
+                var detail = !cpa.IsAvailable
+                    ? "CPA unavailable"
+                    : $"{cpa.RangeNauticalMiles:F1} NM range · CPA {cpa.ClosestPointOfApproachNauticalMiles:F1} NM · " +
+                      (cpa.TimeToCpaMinutes is { } minutes ? $"TCPA {minutes:F0} min" : "TCPA indeterminate");
+                return new AisTargetDisplayRow(target.Mmsi, $"{prefix}{label} · {detail}");
+            }).ToArray();
+
+        var active = alarms.Count(item => item.State == CpaAlarmState.Warning);
+        var acknowledged = alarms.Count(item => item.State == CpaAlarmState.Acknowledged);
+        var unavailable = alarms.Count(item => item.State == CpaAlarmState.DataUnavailable);
+        CpaAlarmStatusText.Text = $"CPA advisory · {active} warning(s) · {acknowledged} acknowledged · {unavailable} data unavailable · threshold 1.0 NM / 20 min";
+    }
+
+    private void AcknowledgeCpaAlarm_Click(object sender, RoutedEventArgs e)
+    {
+        if (AisTargetListBox.SelectedItem is not AisTargetDisplayRow selected)
+        {
+            CpaAlarmStatusText.Text = "Select an AIS target first.";
+            return;
+        }
+        if (!_cpaAlarmMonitor.Acknowledge(selected.Mmsi, DateTimeOffset.UtcNow))
+        {
+            CpaAlarmStatusText.Text = "The selected target has no active unacknowledged CPA warning.";
+            return;
+        }
+        RefreshAisPanel();
+    }
+
     private void StartRecording_Click(object sender, RoutedEventArgs e)
     {
         if (_recordingWriter is not null)
@@ -512,25 +578,7 @@ public partial class MainWindow : Window
                       $"COG {(state.CourseOverGroundDegrees?.Value.ToString("F1", CultureInfo.InvariantCulture) ?? "—")}°"
                     : $"Own ship: no valid position from {line.SourceId}.";
             }
-            var targets = _aisTargets.GetSnapshot();
-            AisDataText.Text = $"AIS targets: {targets.Count} · with position: {targets.Count(item => item.HasUsablePosition)}";
-            var ownShip = _navigationProcessors.Values
-                .Select(item => item.Snapshot)
-                .FirstOrDefault(item => item.HasUsablePosition);
-            var now = DateTimeOffset.UtcNow;
-            AisTargetListBox.ItemsSource = targets
-                .OrderBy(target => target.Name ?? target.Mmsi.ToString(CultureInfo.InvariantCulture))
-                .Select(target =>
-                {
-                    var label = string.IsNullOrWhiteSpace(target.Name) ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name;
-                    if (ownShip is null)
-                        return $"{label} · MMSI {target.Mmsi} · CPA unavailable (own-ship position missing)";
-                    var cpa = CpaCalculator.Calculate(ownShip, target, now, TimeSpan.FromMinutes(2));
-                    return !cpa.IsAvailable
-                        ? $"{label} · MMSI {target.Mmsi} · CPA unavailable"
-                        : $"{label} · {cpa.RangeNauticalMiles:F1} NM range · CPA {cpa.ClosestPointOfApproachNauticalMiles:F1} NM · " +
-                          (cpa.TimeToCpaMinutes is { } minutes ? $"TCPA {minutes:F0} min" : "TCPA indeterminate");
-                }).ToArray();
+            RefreshAisPanel();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
         });
     }
