@@ -151,7 +151,7 @@ public static class S57UpdateSetReader
                 throw new Iso8211Exception("Binary S-57 update 0001 must contain five bytes.");
             var name = field.Data[0];
             var id = BinaryPrimitives.ReadUInt32LittleEndian(field.Data.AsSpan(1, 4));
-            if (name is not (100 or 110 or 120 or 130 or 140) || id is 0 or uint.MaxValue)
+            if (name is not (10 or 100 or 110 or 120 or 130 or 140) || id is 0 or uint.MaxValue)
                 throw new Iso8211Exception("Binary S-57 update 0001 contains an invalid RCNM/RCID.");
             return (name, id);
         }
