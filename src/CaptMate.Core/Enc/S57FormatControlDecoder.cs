@@ -28,14 +28,24 @@ public static class S57FormatControlDecoder
         var formats = new FormatParser(definition.FormatControls).Parse();
         var values = new List<S57DecodedValue>();
         var offset = 0;
+        var pendingEmptyVariableValue = false;
         while (offset < field.Data.Length)
         {
             var groupStart = offset;
             foreach (var format in formats)
             {
                 if (offset >= field.Data.Length)
+                {
+                    if (pendingEmptyVariableValue && format.Code == 'A' && format.Width is null)
+                    {
+                        values.Add(new S57DecodedValue(S57DecodedValueKind.Text, string.Empty));
+                        pendingEmptyVariableValue = false;
+                        continue;
+                    }
                     throw new Iso8211Exception($"S-57 field '{field.Tag}' ends in the middle of a repeated format group.");
+                }
 
+                pendingEmptyVariableValue = false;
                 string raw;
                 if (format.Width is int width)
                 {
@@ -50,14 +60,13 @@ public static class S57FormatControlDecoder
                 {
                     var delimiter = Array.IndexOf(field.Data, (byte)0x1F, offset);
                     var end = delimiter < 0 ? field.Data.Length : delimiter;
-                    if (end == offset)
+                    if (end == offset && format.Code != 'A')
                         throw new Iso8211Exception($"S-57 field '{field.Tag}' contains an empty variable-length {format.Code} value.");
                     var bytes = field.Data.AsSpan(offset, end - offset);
                     ValidateAscii(field.Tag, bytes);
                     raw = Encoding.ASCII.GetString(bytes);
                     offset = delimiter < 0 ? end : delimiter + 1;
-                    if (offset == field.Data.Length && delimiter >= 0)
-                        throw new Iso8211Exception($"S-57 field '{field.Tag}' ends with a unit terminator and an empty final subfield.");
+                    pendingEmptyVariableValue = offset == field.Data.Length && delimiter >= 0;
                 }
 
                 var trimmed = raw.Trim();
