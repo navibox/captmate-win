@@ -65,6 +65,7 @@
 - [x] Densify planar three-point circular arcs clockwise using S-57 chart-scale resolution and explicit caller-supplied projected coordinate units; preserve exact endpoints and reject invalid radii or unsafe segment counts.
 - [ ] Densify ellipsoidal circular/elliptical arcs with construction-surface-aware transformations; implement or explicitly profile spline regeneration before geometry use.
 - [x] Decode binary and ASCII FFPC/FSPC/VRPC/SGCC pointer and coordinate update controls with strict instruction/index/count validation.
+- [x] Decode ATTF/NATF update values with lexical-level-specific delete markers, preserving empty values as distinct from deletions.
 - [ ] Apply ENC updates transactionally, including record versions, attribute deletes/replacements, pointer controls and coordinate controls.
 - [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
 - [ ] S-52 portrayal rules, symbol libraries, safety contour/depth handling and validation.
