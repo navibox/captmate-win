@@ -145,6 +145,139 @@ public partial class MainWindow : Window
         await RenderVisibleTilesAsync();
     }
 
+    private void LayerSourceTarget_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (LayerSourceTargetBox.SelectedValue is not string layerId)
+            return;
+        var layer = _layers.FirstOrDefault(item => item.Id == layerId);
+        if (layer is null) return;
+
+        LayerNameBox.Text = layer.Name;
+        var binding = _layerSources.FirstOrDefault(item => item.Layer.Id == layerId);
+        if (binding?.OnlineTileSource is { } source)
+        {
+            SourceNameBox.Text = source.Name;
+            UrlTemplateBox.Text = source.UrlTemplate;
+            AttributionBox.Text = source.Attribution;
+            YOriginBox.SelectedIndex = source.YOrigin == TileYOrigin.BottomLeft ? 1 : 0;
+        }
+        else if (binding?.OfflineMbTilesPath is { } path)
+        {
+            SourceNameBox.Text = layer.Name;
+            UrlTemplateBox.Text = string.Empty;
+            AttributionBox.Text = layer.Attribution ?? string.Empty;
+            SourceStatusText.Text = $"Selected offline layer: {path}";
+        }
+    }
+
+    private async void UpdateSelectedOnlineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (LayerSourceTargetBox.SelectedValue is not string layerId)
+        {
+            ChartMessage.Text = "Select a chart layer to update first.";
+            return;
+        }
+
+        var index = _layers.FindIndex(item => item.Id == layerId);
+        if (index < 0) return;
+        var oldLayer = _layers[index];
+        var urlTemplate = UrlTemplateBox.Text.Trim();
+        var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
+            ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
+        var name = string.IsNullOrWhiteSpace(LayerNameBox.Text) ? SourceNameBox.Text.Trim() : LayerNameBox.Text.Trim();
+        var attribution = AttributionBox.Text.Trim();
+        var candidate = new TileSourceDefinition(CreateTileSourceId(urlTemplate, yOrigin, 256),
+            SourceNameBox.Text.Trim(), urlTemplate, attribution, 0, 22, 256, yOrigin);
+        var errors = candidate.Validate();
+        if (errors.Count > 0)
+        {
+            SetSourceError(string.Join(Environment.NewLine, errors));
+            return;
+        }
+
+        if (_layerReaders.Remove(layerId, out var previousReader))
+            RetireReader(previousReader);
+        var updatedLayer = oldLayer with { Name = name, Attribution = attribution };
+        _layers[index] = updatedLayer;
+        _layerSources.RemoveAll(item => item.Layer.Id == layerId);
+        _layerSources.Add(new ChartLayerSourceSettings(updatedLayer, onlineTileSource: candidate));
+        if (layerId == "base-raster")
+        {
+            _mbTilesReader = null;
+            _offlineMbTilesPath = null;
+            _source = candidate;
+            SourceStatusText.Text = $"Configured: {candidate.Name}";
+            AttributionText.Text = attribution;
+        }
+        RefreshLayerPanel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void UpdateSelectedOfflineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (LayerSourceTargetBox.SelectedValue is not string layerId)
+        {
+            ChartMessage.Text = "Select a chart layer to update first.";
+            return;
+        }
+
+        var index = _layers.FindIndex(item => item.Id == layerId);
+        if (index < 0) return;
+        var dialog = new OpenFileDialog
+        {
+            Title = "Replace selected layer with offline MBTiles",
+            Filter = "MBTiles databases (*.mbtiles)|*.mbtiles|SQLite databases (*.sqlite;*.db)|*.sqlite;*.db|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        MbTilesReader? candidate = null;
+        try
+        {
+            candidate = await Task.Run(() => MbTilesReader.Open(dialog.FileName));
+            var metadata = candidate.Metadata;
+            if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new MbTilesException("Only raster MBTiles can be rendered; PBF/MVT vector rendering is not implemented.");
+
+            var oldLayer = _layers[index];
+            var name = string.IsNullOrWhiteSpace(LayerNameBox.Text) ? metadata.Name : LayerNameBox.Text.Trim();
+            var updatedLayer = oldLayer with { Name = name, Attribution = metadata.Attribution };
+            _layers[index] = updatedLayer;
+            _layerSources.RemoveAll(item => item.Layer.Id == layerId);
+            _layerSources.Add(new ChartLayerSourceSettings(updatedLayer,
+                offlineMbTilesPath: Path.GetFullPath(dialog.FileName)));
+            if (_layerReaders.Remove(layerId, out var previousReader))
+                RetireReader(previousReader);
+            _layerReaders[layerId] = candidate;
+            candidate = null;
+
+            if (layerId == "base-raster")
+            {
+                _mbTilesReader = _layerReaders[layerId];
+                _source = null;
+                _offlineMbTilesPath = Path.GetFullPath(dialog.FileName);
+                SourceStatusText.Text = $"Offline MBTiles · {metadata.Name}";
+                AttributionText.Text = metadata.Attribution;
+                _zoom = GetZoomRange().Clamp(_zoom);
+                UpdateZoomLabel();
+            }
+
+            RefreshLayerPanel();
+            await SaveSettingsAsync();
+            await RenderVisibleTilesAsync();
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not update selected layer: {exception.Message}";
+        }
+        finally
+        {
+            candidate?.Dispose();
+        }
+    }
+
     private async void AddOnlineLayer_Click(object sender, RoutedEventArgs e)
     {
         var urlTemplate = UrlTemplateBox.Text.Trim();
@@ -519,6 +652,14 @@ public partial class MainWindow : Window
     private void RefreshLayerPanel()
     {
         LayerPanel.Children.Clear();
+        var selectedLayerId = LayerSourceTargetBox.SelectedValue as string;
+        LayerSourceTargetBox.ItemsSource = null;
+        LayerSourceTargetBox.ItemsSource = _layers.OrderBy(item => item.ZIndex).ThenBy(item => item.Id, StringComparer.Ordinal).ToList();
+        if (selectedLayerId is not null && _layers.Any(layer => layer.Id == selectedLayerId))
+            LayerSourceTargetBox.SelectedValue = selectedLayerId;
+        else if (_layers.Count > 0)
+            LayerSourceTargetBox.SelectedIndex = 0;
+
         foreach (var layer in _layers.OrderBy(item => item.ZIndex).ThenBy(item => item.Id, StringComparer.Ordinal))
         {
             var container = new Border { BorderBrush = System.Windows.Media.Brushes.Gray, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 7, 0, 7), Margin = new Thickness(0, 0, 0, 3) };
