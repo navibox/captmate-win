@@ -13,6 +13,9 @@ using CaptMate.Core.Charts;
 using CaptMate.Core.Geo;
 using CaptMate.Core.Models;
 using CaptMate.Core.Recording;
+using CaptMate.Core.Networking;
+using CaptMate.Core.Parsing;
+using CaptMate.Core.Diagnostics;
 
 namespace CaptMate.Desktop;
 
@@ -23,6 +26,12 @@ public partial class MainWindow : Window
     private readonly List<ChartLayer> _layers = new();
     private readonly List<ChartLayerSourceSettings> _layerSources = new();
     private readonly List<RoutePlan> _routes = new();
+    private readonly NmeaSourceManager _nmeaSources = new();
+    private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
+    private readonly Dictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
+    private readonly AisTargetStore _aisTargets = new();
+    private readonly NmeaDiagnostics _nmeaDiagnostics = new();
     private RoutePlan? _selectedRoute;
     private readonly Dictionary<string, MbTilesReader> _layerReaders = new(StringComparer.Ordinal);
     private readonly List<MbTilesReader> _retiredReaders = new();
@@ -99,10 +108,11 @@ public partial class MainWindow : Window
         await RenderVisibleTilesAsync();
     }
 
-    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         _closing = true;
         _renderCancellation?.Cancel();
+        await _nmeaSources.DisposeAsync();
         _tileLoader.Dispose();
         var readers = new HashSet<MbTilesReader>(_layerReaders.Values);
         if (_mbTilesReader is not null) readers.Add(_mbTilesReader);
@@ -284,6 +294,121 @@ public partial class MainWindow : Window
         {
             candidate?.Dispose();
         }
+    }
+
+    private void AddNmeaProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var id = NmeaSourceIdBox.Text.Trim();
+        var name = NmeaSourceNameBox.Text.Trim();
+        if (!int.TryParse(NmeaPortBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port))
+        {
+            NmeaStatusText.Text = "NMEA port must be an integer from 1 to 65535.";
+            return;
+        }
+
+        var protocol = (NmeaTransportBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "UdpListener"
+            ? NmeaTransportProtocol.UdpListener : NmeaTransportProtocol.TcpClient;
+        var profile = protocol == NmeaTransportProtocol.TcpClient
+            ? new NmeaConnectionProfile(id, name, protocol, port, Host: NmeaHostBox.Text.Trim(), AutoReconnect: true)
+            : new NmeaConnectionProfile(id, name, protocol, port,
+                LocalAddress: "0.0.0.0", AutoReconnect: false);
+        var errors = profile.Validate();
+        if (errors.Count > 0)
+        {
+            NmeaStatusText.Text = string.Join(" ", errors);
+            return;
+        }
+        if (_nmeaProfiles.Any(item => item.Id == id))
+        {
+            NmeaStatusText.Text = $"Source ID '{id}' already exists.";
+            return;
+        }
+
+        _nmeaProfiles.Add(profile);
+        NmeaProfileListBox.ItemsSource = null;
+        NmeaProfileListBox.ItemsSource = _nmeaProfiles.ToArray();
+        NmeaProfileListBox.SelectedItem = profile;
+        NmeaStatusText.Text = $"Added {protocol} profile '{name}'.";
+    }
+
+    private void NmeaProfileListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (NmeaProfileListBox.SelectedItem is not NmeaConnectionProfile profile) return;
+        NmeaSourceIdBox.Text = profile.Id;
+        NmeaSourceNameBox.Text = profile.Name;
+        NmeaPortBox.Text = profile.Port.ToString(CultureInfo.InvariantCulture);
+        NmeaHostBox.Text = profile.Host ?? "127.0.0.1";
+        NmeaTransportBox.SelectedIndex = profile.Protocol == NmeaTransportProtocol.UdpListener ? 1 : 0;
+    }
+
+    private async void StartNmeaSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (NmeaProfileListBox.SelectedItem is not NmeaConnectionProfile profile)
+        {
+            NmeaStatusText.Text = "Select an NMEA source profile first.";
+            return;
+        }
+
+        try
+        {
+            _navigationProcessors[profile.Id] = new NmeaNavigationProcessor();
+            _aisProcessors[profile.Id] = new AisNmeaProcessor();
+            await _nmeaSources.StartAsync(profile, HandleNmeaLineAsync, HandleNmeaStatusAsync);
+            NmeaStatusText.Text = $"Starting {profile.Name}…";
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            NmeaStatusText.Text = $"Could not start source: {exception.Message}";
+        }
+    }
+
+    private async void StopNmeaSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (NmeaProfileListBox.SelectedItem is not NmeaConnectionProfile profile) return;
+        await _nmeaSources.StopAsync(profile.Id);
+        NmeaStatusText.Text = $"Stopped {profile.Name}.";
+    }
+
+    private async ValueTask HandleNmeaLineAsync(NmeaReceivedLine line)
+    {
+        _nmeaDiagnostics.Observe(line);
+        if (_navigationProcessors.TryGetValue(line.SourceId, out var navigation))
+        {
+            if (Nmea0183Parser.TryParse(line.Line, out var sentence, out _, line.SourceId, line.ReceivedAt) &&
+                sentence is not null)
+                navigation.Process(sentence);
+        }
+
+        if (_aisProcessors.TryGetValue(line.SourceId, out var ais))
+        {
+            var result = ais.ProcessLine(line.Line, line.SourceId, line.ReceivedAt);
+            if (result.DecodedMessage is not null)
+                _aisTargets.Apply(result.DecodedMessage);
+        }
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (_navigationProcessors.TryGetValue(line.SourceId, out var processor))
+            {
+                var state = processor.Snapshot;
+                OwnShipDataText.Text = state.HasUsablePosition
+                    ? $"Own ship · {state.LatitudeDegrees!.Value:F5}, {state.LongitudeDegrees!.Value:F5} · " +
+                      $"SOG {(state.SpeedOverGroundKnots?.Value.ToString("F1", CultureInfo.InvariantCulture) ?? "—")} kn · " +
+                      $"COG {(state.CourseOverGroundDegrees?.Value.ToString("F1", CultureInfo.InvariantCulture) ?? "—")}°"
+                    : $"Own ship: no valid position from {line.SourceId}.";
+            }
+            var targets = _aisTargets.GetSnapshot();
+            AisDataText.Text = $"AIS targets: {targets.Count} · with position: {targets.Count(item => item.HasUsablePosition)}";
+            NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
+        });
+    }
+
+    private async ValueTask HandleNmeaStatusAsync(NmeaConnectionStatus status)
+    {
+        await Dispatcher.InvokeAsync(() =>
+        {
+            NmeaStatusText.Text = $"{status.State} · {status.Message}";
+        });
     }
 
     private async void ImportGpxRoutes_Click(object sender, RoutedEventArgs e)
