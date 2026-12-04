@@ -38,18 +38,35 @@ public static class EncChartValidator
     }
 }
 
-public sealed class S63ChartLoader(IS63CellDecryptor decryptor)
+public interface IS63SignatureVerifier
+{
+    void Verify(Stream encryptedCell, Stream signatureFile, string cellName);
+}
+
+public sealed class S63ChartLoader(IS63CellDecryptor decryptor, IS63SignatureVerifier signatureVerifier)
 {
     private readonly IS63CellDecryptor _decryptor = decryptor ?? throw new ArgumentNullException(nameof(decryptor));
+    private readonly IS63SignatureVerifier _signatureVerifier = signatureVerifier ?? throw new ArgumentNullException(nameof(signatureVerifier));
 
-    public ChartDataset Load(Stream encryptedCell, S63Permit permit, string hardwareId,
-        string expectedCellName, DateOnly today)
+    public ChartDataset Load(Stream encryptedCell, Stream signatureFile, S63Permit permit,
+        string hardwareId, string expectedCellName, DateOnly today)
     {
+        ArgumentNullException.ThrowIfNull(encryptedCell);
+        ArgumentNullException.ThrowIfNull(signatureFile);
         var validation = S63CellValidator.ValidatePermit(permit, expectedCellName, today);
         if (!validation.IsValid)
             throw new InvalidDataException(string.Join(Environment.NewLine, validation.Errors));
 
-        using var clearCell = _decryptor.Decrypt(encryptedCell, permit, hardwareId);
-        return new EncChartReader().Read(clearCell, expectedCellName);
+        using var encryptedCopy = new MemoryStream();
+        encryptedCell.CopyTo(encryptedCopy);
+        encryptedCopy.Position = 0;
+        _signatureVerifier.Verify(encryptedCopy, signatureFile, expectedCellName);
+        encryptedCopy.Position = 0;
+        using var clearCell = _decryptor.Decrypt(encryptedCopy, permit, hardwareId);
+        var chart = new EncChartReader().Read(clearCell, expectedCellName);
+        var chartValidation = EncChartValidator.Validate(chart);
+        if (!chartValidation.IsValid)
+            throw new InvalidDataException(string.Join(Environment.NewLine, chartValidation.Errors));
+        return chart;
     }
 }
