@@ -26,8 +26,11 @@
 ## Stage 4 — Chart foundation (in progress)
 - [x] Chart viewport state, screen-to-position conversion and base chart-layer metadata.
 - [x] Web Mercator projection and XYZ tile addressing (raster/vector tile foundation only; not an ENC geodetic projection).
-- [ ] Raster tile loading and MBTiles support.
-- [x] Tile source configuration model, HTTP(S) URL validation, XYZ/TMS addressing and required attribution metadata (network fetching and UI remain pending).
+- [x] HTTP(S) raster tile loading with bounded response size and explicit not-found/network/error states.
+- [x] Atomic disk tile cache with source isolation and cache-hit reuse.
+- [x] Tile source configuration model, HTTP(S) URL validation, XYZ/TMS addressing and required attribution metadata.
+- [ ] MBTiles offline database support.
+- [ ] WPF chart rendering and online tile source UI.
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
