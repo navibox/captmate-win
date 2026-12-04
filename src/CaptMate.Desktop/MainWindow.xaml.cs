@@ -86,6 +86,12 @@ public partial class MainWindow : Window
         {
             _center = loaded.Settings.Center;
             _zoom = loaded.Settings.Zoom;
+            _cpaThresholdNauticalMiles = loaded.Settings.CpaMinimumDistanceNauticalMiles;
+            _cpaHorizonMinutes = loaded.Settings.CpaWarningHorizonMinutes;
+            CpaThresholdBox.Text = _cpaThresholdNauticalMiles.ToString("F1", CultureInfo.InvariantCulture);
+            CpaHorizonBox.Text = _cpaHorizonMinutes.ToString(CultureInfo.InvariantCulture);
+            _cpaAlarmMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
+                _cpaThresholdNauticalMiles, TimeSpan.FromMinutes(_cpaHorizonMinutes), TimeSpan.FromMinutes(2)));
             _source = loaded.Settings.TileSource;
             _layers.AddRange(loaded.Settings.Layers);
             _layerSources.AddRange(loaded.Settings.LayerSources);
@@ -518,6 +524,7 @@ public partial class MainWindow : Window
         _cpaHorizonMinutes = horizon;
         _cpaAlarmMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
             threshold, TimeSpan.FromMinutes(horizon), TimeSpan.FromMinutes(2)));
+        _ = SaveSettingsAsync();
         RefreshAisPanel();
     }
 
@@ -1425,7 +1432,9 @@ public partial class MainWindow : Window
                         Layer = _layers.FirstOrDefault(layer => layer.Id == source.Layer.Id) ?? source.Layer
                     }).ToArray(),
                 Center = _center,
-                Zoom = _zoom
+                Zoom = _zoom,
+                CpaMinimumDistanceNauticalMiles = _cpaThresholdNauticalMiles,
+                CpaWarningHorizonMinutes = _cpaHorizonMinutes
             });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
