@@ -1060,7 +1060,7 @@ static void TestS57FeatureObject()
         new Iso8211Field("0001", Encoding.ASCII.GetBytes("FE0000001234")),
         new Iso8211Field("FRID", Encoding.ASCII.GetBytes("FE0000001234A00100042002I")),
         new Iso8211Field("FOID", Encoding.ASCII.GetBytes("US000098765400012")),
-        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\\x1F")),
+        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\x1F")),
         new Iso8211Field("FSPT", Encoding.ASCII.GetBytes("VE0000000001FES"))
     ]), S57IdentityEncoding.Ascii, S57AttributeEncoding.Ascii, S57PointerEncoding.Ascii);
     Assert(rawAsciiFeature.FeatureIdentifier.AgencyCode == "US" &&
