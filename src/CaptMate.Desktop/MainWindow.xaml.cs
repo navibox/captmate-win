@@ -124,14 +124,13 @@ public partial class MainWindow : Window
         try
         {
             var candidate = MbTilesReader.Open(dialog.FileName);
-            _mbTilesReader?.Dispose();
-            _mbTilesReader = candidate;
             var metadata = candidate.Metadata;
             if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
             {
                 candidate.Dispose();
                 throw new MbTilesException("This MBTiles file contains vector tiles. PBF/MVT rendering is not implemented yet; only raster PNG/JPEG/WebP tiles can be displayed.");
             }
+            _mbTilesReader?.Dispose();
             _source = null;
             _mbTilesReader = candidate;
             _zoom = GetZoomRange().Clamp(_zoom);
