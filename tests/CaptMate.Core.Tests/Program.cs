@@ -193,6 +193,7 @@ var tests = new (string Name, Action Run)[]
     ("AIS NMEA processing pipeline", TestAisNmeaProcessing),
     ("AIS target aggregation and expiry", TestAisTargetStore),
     ("AIS CPA calculation and freshness", TestCpaCalculator),
+    ("Short-horizon vessel motion prediction", TestVesselMotionPredictor),
     ("NMEA per-source diagnostics", TestNmeaDiagnostics),
     ("Persistent NMEA diagnostic history", () => TestNmeaDiagnosticHistoryAsync().GetAwaiter().GetResult()),
     ("NMEA recording and replay", () => TestNmeaRecordingAsync().GetAwaiter().GetResult()),
@@ -464,6 +465,33 @@ static async Task TestGpxRouteStoreAsync()
     {
         if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
     }
+}
+
+static void TestVesselMotionPredictor()
+{
+    var now = DateTimeOffset.Parse("2026-12-04T10:00:00Z");
+    var course = new DataValue<double>(90, now, "gps");
+    var speed = new DataValue<double>(10, now, "gps");
+    var straight = VesselMotionPredictor.Predict(new GeoPosition(0, 0),
+        course, speed, null, now, TimeSpan.FromSeconds(30),
+        TimeSpan.FromHours(1), TimeSpan.FromMinutes(30));
+    Assert(straight.Points.Count == 2 && !straight.TurnRateApplied,
+        "Straight-line prediction should produce the requested time samples.");
+    AssertNear(0.1666667, straight.Points[^1].Position.LongitudeDegrees, 0.002);
+    AssertNear(0, straight.Points[^1].Position.LatitudeDegrees, 0.002);
+
+    var turning = VesselMotionPredictor.Predict(new GeoPosition(0, 0),
+        new DataValue<double>(0, now, "gps"),
+        speed,
+        new DataValue<double>(1, now, "gyro"),
+        now, TimeSpan.FromSeconds(30), TimeSpan.FromHours(1), TimeSpan.FromMinutes(30));
+    Assert(turning.TurnRateApplied && turning.Points[^1].Position.LongitudeDegrees > 0 &&
+        turning.Points[^1].Position.LatitudeDegrees > 0,
+        "A positive ROT while initially northbound should produce a curved eastward prediction.");
+
+    AssertThrows<InvalidOperationException>(() => VesselMotionPredictor.Predict(
+        new GeoPosition(0, 0), course with { Quality = DataQuality.Stale }, speed, null,
+        now, TimeSpan.FromSeconds(30), TimeSpan.FromHours(1), TimeSpan.FromMinutes(10)));
 }
 
 static void TestCpaCalculator()
