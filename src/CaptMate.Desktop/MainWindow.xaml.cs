@@ -145,6 +145,90 @@ public partial class MainWindow : Window
         await RenderVisibleTilesAsync();
     }
 
+    private async void AddOnlineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        var urlTemplate = UrlTemplateBox.Text.Trim();
+        var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
+            ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
+        var sourceId = CreateTileSourceId(urlTemplate, yOrigin, 256);
+        var name = SourceNameBox.Text.Trim();
+        var attribution = AttributionBox.Text.Trim();
+        var candidate = new TileSourceDefinition(sourceId, name, urlTemplate, attribution, 0, 22, 256, yOrigin);
+        var errors = candidate.Validate();
+        if (errors.Count > 0)
+        {
+            SetSourceError(string.Join(Environment.NewLine, errors));
+            return;
+        }
+
+        var layerId = "raster-" + Guid.NewGuid().ToString("N");
+        var layer = new ChartLayer(layerId, candidate.Name, ChartLayerKind.RasterTiles,
+            true, 1.0, _layers.Count == 0 ? 0 : _layers.Max(item => item.ZIndex) + 1,
+            candidate.Attribution);
+        _layers.Add(layer);
+        _layerSources.Add(new ChartLayerSourceSettings(layer, onlineTileSource: candidate));
+        RefreshLayerPanel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void AddOfflineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Add offline MBTiles raster overlay",
+            Filter = "MBTiles databases (*.mbtiles)|*.mbtiles|SQLite databases (*.sqlite;*.db)|*.sqlite;*.db|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        MbTilesReader? candidate = null;
+        try
+        {
+            candidate = await Task.Run(() => MbTilesReader.Open(dialog.FileName));
+            var metadata = candidate.Metadata;
+            if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new MbTilesException("Vector PBF/MVT rendering is not implemented; only raster MBTiles overlays can be added.");
+
+            var layerId = "mbtiles-" + Guid.NewGuid().ToString("N");
+            var layer = new ChartLayer(layerId, metadata.Name, ChartLayerKind.RasterTiles,
+                true, 1.0, _layers.Count == 0 ? 0 : _layers.Max(item => item.ZIndex) + 1,
+                metadata.Attribution);
+            _layers.Add(layer);
+            _layerSources.Add(new ChartLayerSourceSettings(layer,
+                offlineMbTilesPath: Path.GetFullPath(dialog.FileName)));
+            _layerReaders[layerId] = candidate;
+            candidate = null;
+            RefreshLayerPanel();
+            await SaveSettingsAsync();
+            await RenderVisibleTilesAsync();
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not add offline MBTiles layer: {exception.Message}";
+        }
+        finally
+        {
+            candidate?.Dispose();
+        }
+    }
+
+    private async void RemoveLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string layerId } || layerId == "base-raster")
+            return;
+
+        _layers.RemoveAll(layer => layer.Id == layerId);
+        _layerSources.RemoveAll(source => source.Layer.Id == layerId);
+        if (_layerReaders.Remove(layerId, out var reader))
+            RetireReader(reader);
+        RefreshLayerPanel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
     private async void OpenMbTiles_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -442,10 +526,13 @@ public partial class MainWindow : Window
             header.Children.Add(visibility);
             var moveUp = new Button { Content = "↑", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0) };
             var moveDown = new Button { Content = "↓", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0) };
+            var remove = new Button { Content = "×", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0), Tag = layer.Id,
+                IsEnabled = layer.Id != "base-raster", ToolTip = "Remove layer" };
             moveUp.Click += (_, _) => MoveLayer(layer.Id, -1);
             moveDown.Click += (_, _) => MoveLayer(layer.Id, 1);
-            DockPanel.SetDock(moveDown, Dock.Right); DockPanel.SetDock(moveUp, Dock.Right);
-            header.Children.Add(moveDown); header.Children.Add(moveUp); stack.Children.Add(header);
+            remove.Click += RemoveLayer_Click;
+            DockPanel.SetDock(remove, Dock.Right); DockPanel.SetDock(moveDown, Dock.Right); DockPanel.SetDock(moveUp, Dock.Right);
+            header.Children.Add(remove); header.Children.Add(moveDown); header.Children.Add(moveUp); stack.Children.Add(header);
             if (layer.Kind == ChartLayerKind.RasterTiles)
             {
                 var opacityRow = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
