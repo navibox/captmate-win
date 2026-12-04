@@ -70,6 +70,26 @@ public sealed record S57Coordinate3D(int Y, int X, int ThirdCoordinate)
     }
 }
 
+public sealed record S57RealCoordinate2D(decimal Y, decimal X)
+{
+    public GeoPosition ToGeographicPosition(S57CoordinateUnits units)
+    {
+        if (units != S57CoordinateUnits.Geographic)
+            throw new InvalidOperationException("Real coordinates cannot be converted to latitude/longitude unless DSPM coordinate units are geographic.");
+        return new GeoPosition((double)Y, (double)X);
+    }
+}
+
+public sealed record S57RealCoordinate3D(decimal Y, decimal X, decimal ThirdCoordinate)
+{
+    public S57ScaledCoordinate3D ToScaledCoordinate(S57CoordinateUnits units)
+    {
+        if (units != S57CoordinateUnits.Geographic)
+            throw new InvalidOperationException("Real coordinates cannot be converted to latitude/longitude unless DSPM coordinate units are geographic.");
+        return new S57ScaledCoordinate3D((double)Y, (double)X, ThirdCoordinate);
+    }
+}
+
 public sealed record S57ScaledCoordinate3D(double Y, double X, decimal ThirdCoordinate);
 
 public sealed record S57CoordinateMultipliers
@@ -102,12 +122,16 @@ public sealed record S57VectorRecord(
     S57VectorRecordIdentifier Identifier,
     IReadOnlyList<S57VectorPointer> Pointers,
     IReadOnlyList<S57Coordinate2D> Coordinates2D,
-    IReadOnlyList<S57Coordinate3D> Coordinates3D);
+    IReadOnlyList<S57Coordinate3D> Coordinates3D)
+{
+    public IReadOnlyList<S57RealCoordinate2D> RealCoordinates2D { get; init; } = Array.Empty<S57RealCoordinate2D>();
+    public IReadOnlyList<S57RealCoordinate3D> RealCoordinates3D { get; init; } = Array.Empty<S57RealCoordinate3D>();
+}
 
 /// <summary>
-/// Decodes VRID, VRPT, SG2D and SG3D in binary or ASCII record forms.
-/// Arc/curve fields, spatial attributes and update application are separate
-/// stages and are not inferred here.
+/// Decodes VRID and VRPT in binary or ASCII forms, plus binary or
+/// variable-width ASCII SG2D/SG3D coordinates. Arc/curve fields, spatial
+/// attributes and update application are separate stages.
 /// </summary>
 public static class S57VectorRecordReader
 {
@@ -135,6 +159,77 @@ public static class S57VectorRecordReader
             .SelectMany(field => ReadCoordinates3D(field.Data, encoding)).ToArray();
         return new S57VectorRecord(identifier, pointers, coordinates2D, coordinates3D);
     }
+
+    public static S57VectorRecord Read(S57DataRecord record, S57DataDescriptiveRecord ddr)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(ddr);
+
+        var coordinate2DFields = record.FindFields("SG2D");
+        var coordinate3DFields = record.FindFields("SG3D");
+        if (coordinate2DFields.Count != 0 && coordinate3DFields.Count != 0)
+            throw new Iso8211Exception("An S-57 vector record must not mix SG2D and SG3D coordinate representations.");
+
+        var coordinateFreeRecord = new S57DataRecord(
+            record.Fields.Where(field => field.Tag is not ("SG2D" or "SG3D")).ToArray());
+        var vector = Read(coordinateFreeRecord, S57PointerEncoding.ASCII);
+
+        IReadOnlyList<S57RealCoordinate2D> coordinates2D = Array.Empty<S57RealCoordinate2D>();
+        IReadOnlyList<S57RealCoordinate3D> coordinates3D = Array.Empty<S57RealCoordinate3D>();
+        if (coordinate2DFields.Count != 0)
+        {
+            var definition = ddr.FindField("SG2D") ??
+                throw new Iso8211Exception("ASCII SG2D has no DDR field definition.");
+            coordinates2D = coordinate2DFields.SelectMany(field =>
+                ReadAsciiCoordinates2D(field, definition)).ToArray();
+        }
+        if (coordinate3DFields.Count != 0)
+        {
+            var definition = ddr.FindField("SG3D") ??
+                throw new Iso8211Exception("ASCII SG3D has no DDR field definition.");
+            coordinates3D = coordinate3DFields.SelectMany(field =>
+                ReadAsciiCoordinates3D(field, definition)).ToArray();
+        }
+
+        return vector with
+        {
+            RealCoordinates2D = coordinates2D,
+            RealCoordinates3D = coordinates3D
+        };
+    }
+
+    private static IReadOnlyList<S57RealCoordinate2D> ReadAsciiCoordinates2D(
+        Iso8211Field field, S57FieldDefinition definition)
+    {
+        var values = S57FormatControlDecoder.Decode(field, definition);
+        if (values.Count == 0 || values.Count % 2 != 0)
+            throw new Iso8211Exception("ASCII SG2D must contain a non-zero number of complete Y/X coordinate pairs.");
+        var coordinates = new List<S57RealCoordinate2D>(values.Count / 2);
+        for (var i = 0; i < values.Count; i += 2)
+            coordinates.Add(new S57RealCoordinate2D(
+                RequireReal(values[i], field.Tag), RequireReal(values[i + 1], field.Tag)));
+        return coordinates;
+    }
+
+    private static IReadOnlyList<S57RealCoordinate3D> ReadAsciiCoordinates3D(
+        Iso8211Field field, S57FieldDefinition definition)
+    {
+        var values = S57FormatControlDecoder.Decode(field, definition);
+        if (values.Count == 0 || values.Count % 3 != 0)
+            throw new Iso8211Exception("ASCII SG3D must contain a non-zero number of complete Y/X/third-coordinate tuples.");
+        var coordinates = new List<S57RealCoordinate3D>(values.Count / 3);
+        for (var i = 0; i < values.Count; i += 3)
+            coordinates.Add(new S57RealCoordinate3D(
+                RequireReal(values[i], field.Tag),
+                RequireReal(values[i + 1], field.Tag),
+                RequireReal(values[i + 2], field.Tag)));
+        return coordinates;
+    }
+
+    private static decimal RequireReal(S57DecodedValue value, string tag) =>
+        value.Kind == S57DecodedValueKind.Real
+            ? (decimal)value.Value
+            : throw new Iso8211Exception($"ASCII S-57 {tag} coordinate components must use real format controls.");
 
     private static S57VectorRecordIdentifier ReadIdentifier(byte[] data, S57PointerEncoding encoding)
     {
