@@ -27,6 +27,7 @@ var tests = new (string Name, Action Run)[]
     ("S-57 FSPT spatial pointer decoding", TestS57SpatialPointers),
     ("S-57 vector record and coordinate decoding", TestS57VectorRecord),
     ("S-57 planar circular arc interpolation", TestS57PlanarArcInterpolator),
+    ("S-57 update control field decoding", TestS57UpdateControlReader),
     ("S-57 DSPM coordinate multiplier decoding", TestS57DataSetParameters),
     ("S-57 point, line and polygon topology reconstruction", TestS57GeometryBuilder),
     ("Chart zoom range validation", TestChartZoomRange),
@@ -1936,6 +1937,65 @@ static void TestS57PlanarArcInterpolator()
         S57PlanarArcInterpolator.Interpolate(
             definition with { Resolution = 0 },
             50_000, 1, 1));
+}
+
+static void TestS57UpdateControlReader()
+{
+    static byte[] Control(uint index, uint count, byte instruction)
+    {
+        var data = new byte[9];
+        data[0] = instruction;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(1, 4), index);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(5, 4), count);
+        return data;
+    }
+
+    var pointerControl = S57UpdateControlReader.ReadBinary(
+        new Iso8211Field("FSPC", Control(2, 3, 1)));
+    Assert(pointerControl == new S57IndexedUpdateControl(
+        S57RecordUpdateInstruction.Insert, 2, 3),
+        "Binary S-57 pointer controls should preserve insert instruction, one-based index and count.");
+
+    var coordinateControl = S57UpdateControlReader.ReadBinary(
+        new Iso8211Field("SGCC", Control(4, 1, 3)));
+    Assert(coordinateControl == new S57IndexedUpdateControl(
+        S57RecordUpdateInstruction.Modify, 4, 1),
+        "Binary S-57 coordinate controls should decode modification ranges.");
+
+    var controls = S57UpdateControlReader.ReadBinaryControls(new S57DataRecord(
+    [
+        new Iso8211Field("0001", new byte[5]),
+        new Iso8211Field("VRPC", Control(1, 2, 2)),
+        new Iso8211Field("SGCC", Control(4, 1, 3))
+    ]));
+    Assert(controls.Count == 2 &&
+        controls["VRPC"].Instruction == S57RecordUpdateInstruction.Delete &&
+        controls["SGCC"].Index == 4,
+        "Update-control collection should decode distinct controls without losing their tags.");
+
+    var asciiDefinition = new S57FieldDefinition(
+        "SGCC", '0', '0', string.Empty, string.Empty, string.Empty,
+        "Coordinate control", "CCUI!CCIX!CCNC", "(A(1),I(),I())");
+    var ascii = S57UpdateControlReader.ReadAscii(
+        new Iso8211Field("SGCC", Encoding.ASCII.GetBytes("M2\u001F3")),
+        asciiDefinition);
+    Assert(ascii == new S57IndexedUpdateControl(
+        S57RecordUpdateInstruction.Modify, 2, 3),
+        "ASCII S-57 update controls should use their DDR format controls.");
+
+    AssertThrows<Iso8211Exception>(() =>
+        S57UpdateControlReader.ReadBinary(new Iso8211Field("FSPC", Control(0, 1, 1))));
+    AssertThrows<Iso8211Exception>(() =>
+        S57UpdateControlReader.ReadBinary(new Iso8211Field("SGCC", Control(1, 0, 1))));
+    AssertThrows<Iso8211Exception>(() =>
+        S57UpdateControlReader.ReadBinary(new Iso8211Field("VRPC", Control(1, 1, 9))));
+    AssertThrows<Iso8211Exception>(() =>
+        S57UpdateControlReader.ReadBinaryControls(new S57DataRecord(
+        [
+            new Iso8211Field("0001", new byte[5]),
+            new Iso8211Field("FSPC", Control(1, 1, 1)),
+            new Iso8211Field("FSPC", Control(2, 1, 1))
+        ])));
 }
 
 static void TestS57DataSetParameters()
