@@ -19,7 +19,7 @@ public sealed class EncChartValidatorTests
         var chart = new ChartDataset();
         chart.AddSpatialObject(new SpatialObject(new SpatialRecordIdentifier(110, 7, 1, 1, SpatialRecordType.IsolatedNode, 0), [new GeoCoordinate(1, 1)], []));
         chart.AddSpatialObject(new SpatialObject(new SpatialRecordIdentifier(120, 7, 1, 1, SpatialRecordType.ConnectedNode, 0), [new GeoCoordinate(2, 2)], []));
-        Assert.Equal(2, chart.SpatialObjects.Count);
+        Assert.Collection(chart.SpatialObjects.Values, _ => { }, _ => { });
     }
 
     [Fact]
