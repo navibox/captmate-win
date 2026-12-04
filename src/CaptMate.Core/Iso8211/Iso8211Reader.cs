@@ -65,7 +65,10 @@ public sealed class Iso8211Reader
                 throw new InvalidDataException($"Duplicate ISO 8211 field tag '{tag}'.");
         }
 
-        return new Iso8211Record(recordLength, baseAddress, fieldControlLength, entries, fields);
+        return new Iso8211Record(recordLength, baseAddress, fieldControlLength, entries, fields)
+        {
+            LeaderIdentifier = (char)source[6]
+        };
     }
 
     public IReadOnlyList<Iso8211Record> ReadRecords(Stream stream)

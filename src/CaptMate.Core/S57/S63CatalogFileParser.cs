@@ -25,6 +25,8 @@ public static class S63CatalogFileParser
         var reader = new Iso8211Reader();
         foreach (var record in reader.ReadRecords(stream))
         {
+            if (record.LeaderIdentifier == 'D')
+                continue;
             if (!record.TryGetField("CATD", out var catd))
                 continue;
             var subfields = SplitSubfields(catd.Span);

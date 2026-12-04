@@ -14,6 +14,7 @@ public sealed record Iso8211Record(
     IReadOnlyList<Iso8211DirectoryEntry> Directory,
     IReadOnlyDictionary<string, Iso8211Field> Fields)
 {
+    public char LeaderIdentifier { get; init; }
     public bool TryGetField(string tag, out Iso8211Field field) =>
         Fields.TryGetValue(tag, out field!);
 
