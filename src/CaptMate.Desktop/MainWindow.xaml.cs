@@ -833,23 +833,37 @@ public partial class MainWindow : Window
                 }
 
                 ChartMessage.Text = $"Loading layer {layer.Name} · {requests.Count} tiles…";
+                var layerFailedBefore = failed;
                 var tasks = requests.Select(async request =>
                 {
-                    if (reader is not null)
+                    try
                     {
-                        var offline = await Task.Run(() => reader.ReadTile(request.Tile), token);
-                        var status = offline.Status switch
+                        if (reader is not null)
                         {
-                            MbTilesTileStatus.Loaded => TileLoadStatus.Downloaded,
-                            MbTilesTileStatus.NotFound => TileLoadStatus.NotFound,
-                            _ => TileLoadStatus.InvalidSource
-                        };
-                        return (request, result: new TileLoadResult(status, offline.Content,
-                            offline.ContentType, offline.Attribution, offline.Error));
-                    }
+                            var offline = await Task.Run(() => reader.ReadTile(request.Tile), token);
+                            var status = offline.Status switch
+                            {
+                                MbTilesTileStatus.Loaded => TileLoadStatus.Downloaded,
+                                MbTilesTileStatus.NotFound => TileLoadStatus.NotFound,
+                                _ => TileLoadStatus.InvalidSource
+                            };
+                            return (request, result: new TileLoadResult(status, offline.Content,
+                                offline.ContentType, offline.Attribution, offline.Error));
+                        }
 
-                    var result = await _tileLoader.LoadAsync(source!, request.Tile, token);
-                    return (request, result);
+                        var result = await _tileLoader.LoadAsync(source!, request.Tile, token);
+                        return (request, result);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+                    {
+                        return (request, result: new TileLoadResult(TileLoadStatus.NetworkError,
+                            null, null, source?.Attribution ?? reader?.Metadata.Attribution ?? string.Empty,
+                            exception.Message));
+                    }
                 }).ToArray();
 
                 var results = await Task.WhenAll(tasks);
@@ -893,8 +907,9 @@ public partial class MainWindow : Window
                     }
                 }
 
-                if (failed > 0 && reader is not null)
-                    layerErrors.Add($"{layer.Name}: offline coverage may be incomplete");
+                var layerFailureCount = failed - layerFailedBefore;
+                if (layerFailureCount > 0)
+                    layerErrors.Add($"{layer.Name}: {layerFailureCount} tile(s) unavailable");
             }
 
             if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
