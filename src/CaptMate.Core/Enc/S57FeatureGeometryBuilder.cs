@@ -253,6 +253,8 @@ public static class S57FeatureGeometryBuilder
     private static List<GeoPosition> BuildEdgeCoordinates(
         S57VectorRecord edge, S57VectorRecordStore store, S57CoordinateMultipliers multipliers)
     {
+        if (edge.ArcCurves.Count != 0)
+            throw new NotSupportedException("S-57 ARCC definitions are parsed and retained, but curve densification and construction-surface transformation are not yet enabled; refusing to replace them with straight segments.");
         if (edge.Identifier.RecordNameCode != 130 ||
             edge.Coordinates3D.Count != 0 || edge.RealCoordinates3D.Count != 0 ||
             edge.Coordinates2D.Count != 0 && edge.RealCoordinates2D.Count != 0)
