@@ -36,6 +36,8 @@ public static class S57DataDescriptiveRecordReader
         ArgumentNullException.ThrowIfNull(record);
         if (!record.IsDataDescriptiveRecord)
             throw new Iso8211Exception("The ISO 8211 record is not a data descriptive record.");
+        if (record.InterchangeLevel != '3')
+            throw new Iso8211Exception("S-57 DDR interchange level must be 3.");
         if (record.FieldControlLength != 9)
             throw new Iso8211Exception("S-57 DDR field control length must be 09.");
         if (record.Fields.Count == 0 || record.Fields[0].Tag != "0000")
