@@ -197,7 +197,8 @@ public partial class MainWindow : Window
 
         if (_layerReaders.Remove(layerId, out var previousReader))
             RetireReader(previousReader);
-        var updatedLayer = oldLayer with { Name = name, Attribution = attribution };
+        var updatedLayer = new ChartLayer(oldLayer.Id, name, oldLayer.Kind, oldLayer.IsVisible,
+            oldLayer.Opacity, oldLayer.ZIndex, attribution);
         _layers[index] = updatedLayer;
         _layerSources.RemoveAll(item => item.Layer.Id == layerId);
         _layerSources.Add(new ChartLayerSourceSettings(updatedLayer, onlineTileSource: candidate));
@@ -243,7 +244,8 @@ public partial class MainWindow : Window
 
             var oldLayer = _layers[index];
             var name = string.IsNullOrWhiteSpace(LayerNameBox.Text) ? metadata.Name : LayerNameBox.Text.Trim();
-            var updatedLayer = oldLayer with { Name = name, Attribution = metadata.Attribution };
+            var updatedLayer = new ChartLayer(oldLayer.Id, name, oldLayer.Kind, oldLayer.IsVisible,
+                oldLayer.Opacity, oldLayer.ZIndex, metadata.Attribution);
             _layers[index] = updatedLayer;
             _layerSources.RemoveAll(item => item.Layer.Id == layerId);
             _layerSources.Add(new ChartLayerSourceSettings(updatedLayer,
