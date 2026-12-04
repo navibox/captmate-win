@@ -514,6 +514,23 @@ public partial class MainWindow : Window
             }
             var targets = _aisTargets.GetSnapshot();
             AisDataText.Text = $"AIS targets: {targets.Count} · with position: {targets.Count(item => item.HasUsablePosition)}";
+            var ownShip = _navigationProcessors.Values
+                .Select(item => item.Snapshot)
+                .FirstOrDefault(item => item.HasUsablePosition);
+            var now = DateTimeOffset.UtcNow;
+            AisTargetListBox.ItemsSource = targets
+                .OrderBy(target => target.Name ?? target.Mmsi.ToString(CultureInfo.InvariantCulture))
+                .Select(target =>
+                {
+                    var label = string.IsNullOrWhiteSpace(target.Name) ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name;
+                    if (ownShip is null)
+                        return $"{label} · MMSI {target.Mmsi} · CPA unavailable (own-ship position missing)";
+                    var cpa = CpaCalculator.Calculate(ownShip, target, now, TimeSpan.FromMinutes(2));
+                    return !cpa.IsAvailable
+                        ? $"{label} · MMSI {target.Mmsi} · CPA unavailable"
+                        : $"{label} · {cpa.RangeNauticalMiles:F1} NM range · CPA {cpa.ClosestPointOfApproachNauticalMiles:F1} NM · " +
+                          (cpa.TimeToCpaMinutes is { } minutes ? $"TCPA {minutes:F0} min" : "TCPA indeterminate");
+                }).ToArray();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
         });
     }
