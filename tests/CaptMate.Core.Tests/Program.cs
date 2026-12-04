@@ -1020,25 +1020,6 @@ static async Task AssertCanceledAsync(Task task)
 }
 
 
-sealed class StubHttpMessageHandler : HttpMessageHandler
-{
-    private readonly Func<HttpRequestMessage, HttpResponseMessage> _responseFactory;
-    private int _requestCount;
-
-    public StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) =>
-        _responseFactory = responseFactory;
-
-    public int RequestCount => Volatile.Read(ref _requestCount);
-
-    protected override Task<HttpResponseMessage> SendAsync(
-        HttpRequestMessage request, CancellationToken cancellationToken)
-    {
-        Interlocked.Increment(ref _requestCount);
-        return Task.FromResult(_responseFactory(request));
-    }
-}
-
-
 static async Task TestMbTilesReaderAsync()
 {
     var directory = Path.Combine(Path.GetTempPath(), "CaptMateMbTilesTests", Guid.NewGuid().ToString("N"));
@@ -1126,3 +1107,23 @@ static async Task CreateMbTilesDatabaseAsync(
         await insert.ExecuteNonQueryAsync();
     }
 }
+
+
+sealed class StubHttpMessageHandler : HttpMessageHandler
+{
+    private readonly Func<HttpRequestMessage, HttpResponseMessage> _responseFactory;
+    private int _requestCount;
+
+    public StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) =>
+        _responseFactory = responseFactory;
+
+    public int RequestCount => Volatile.Read(ref _requestCount);
+
+    protected override Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Interlocked.Increment(ref _requestCount);
+        return Task.FromResult(_responseFactory(request));
+    }
+}
+
