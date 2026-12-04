@@ -962,8 +962,8 @@ static void TestS57FeatureObject()
         new S57DecodedField("0001", [Text("FE"), Integer(1234)]),
         new S57DecodedField("FRID",
         [
-            Text("FE"), Integer(1234), Integer(3), Integer(1),
-            Integer(42), Integer(2), Integer(1)
+            Text("FE"), Integer(1234), Text("A"), Integer(1),
+            Integer(42), Integer(2), Text("I")
         ]),
         new S57DecodedField("FOID", [Text("US"), Integer(987654), Integer(12)])
     ]);
@@ -979,7 +979,7 @@ static void TestS57FeatureObject()
 
     var feature = S57FeatureObjectReader.Read(decoded, raw);
     Assert(feature.RecordIdentifier.RecordId == 1234 &&
-        feature.FeatureIdentifier == new S57FeatureObjectIdentifier(840, 987654, 12),
+        feature.FeatureIdentifier == new S57FeatureObjectIdentifier("US", 987654, 12),
         "Feature object should link the record identity, FRID and FOID.");
     Assert(feature.Primitive == S57FeaturePrimitive.Area && feature.ObjectClassCode == 42,
         "Feature object should expose geometry primitive and object class from FRID.");
