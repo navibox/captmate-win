@@ -298,6 +298,10 @@ public static class S57FeatureGeometryBuilder
             var area = SignedArea(points);
             if (!double.IsFinite(area) || Math.Abs(area) < 1e-12)
                 throw new Iso8211Exception("An S-57 polygon ring has zero or invalid signed area.");
+            if (ring.Usage == S57PointerUsage.Interior && area <= 0)
+                throw new Iso8211Exception("An S-57 interior boundary must be counter-clockwise.");
+            if (ring.Usage is S57PointerUsage.Exterior or S57PointerUsage.ExteriorTruncated && area >= 0)
+                throw new Iso8211Exception("An S-57 exterior boundary must be clockwise.");
             ValidateSimpleRing(points);
             if (ring.Usage == S57PointerUsage.Interior)
                 interiors.Add((ring, points));
