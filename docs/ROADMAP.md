@@ -71,7 +71,10 @@
 - [x] Apply vector insert/delete/modify updates transactionally with sequential RVER checks, ATTV insert/replace/delete semantics, VRPC pointer operations, SGCC SG2D/SG3D coordinate operations and dangling VRPT validation.
 - [x] Combine feature and vector updates in one copy-on-write cell transaction and validate final FSPT/VRPT cross-record references before returning the updated cell.
 - [x] Read binary/ASCII S-57 update interchange files from DDR through FE/vector update records, reject duplicate target identities, and provide one-call atomic update application.
-- [ ] Apply SGCC updates to AR2D/EL2D/CT2D curve coordinates; support update-set metadata sequencing and unclassified update record handling.
+- [x] Parse binary DSID/DSSI dataset metadata for EN and ER files; validate dataset identity, edition, exchange purpose, application profile and DSSI topology/lexical-level constraints.
+- [x] Validate update-set DSNM/EDTN/profile matching, strictly consecutive UPDN, non-regressing ISDT/UADT dates, and retain EN base-cell identity after applying ER updates.
+- [x] Apply SGCC insert/delete/modify operations to binary AR2D/EL2D coordinate groups with global coordinate indexing, field-type checks and copy-on-write preservation; CT2D spline-control updates remain unsupported.
+- [ ] Handle unclassified update record classes and expand ASCII curve-coordinate update support where permitted.
 - [x] Decode binary/ASCII FFPT LNAM, RIND and COMT; apply FFPC feature-pointer insert/delete/modify updates and validate self-reference/explicit collection relationship constraints.
 - [ ] Resolve FFPT targets across cells and automatically classify collection object classes from the official object catalogue before enforcing collection master/slave/peer rules.
 - [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
