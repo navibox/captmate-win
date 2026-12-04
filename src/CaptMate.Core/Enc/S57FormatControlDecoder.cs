@@ -32,11 +32,13 @@ public static class S57FormatControlDecoder
         while (offset < field.Data.Length)
         {
             var groupStart = offset;
-            foreach (var format in formats)
+            for (var formatIndex = 0; formatIndex < formats.Count; formatIndex++)
             {
+                var format = formats[formatIndex];
                 if (offset >= field.Data.Length)
                 {
-                    if (pendingEmptyVariableValue && format.Code == 'A' && format.Width is null)
+                    if (format.Code == 'A' && format.Width is null &&
+                        (pendingEmptyVariableValue || formatIndex == formats.Count - 1))
                     {
                         values.Add(new S57DecodedValue(S57DecodedValueKind.Text, string.Empty));
                         pendingEmptyVariableValue = false;
