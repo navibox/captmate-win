@@ -48,7 +48,12 @@ public sealed class WindowsS63HardwareIdProvider : IS63HardwareIdProvider
             }
             finally
             {
-                if (output.Data != IntPtr.Zero) LocalFree(output.Data);
+                if (output.Data != IntPtr.Zero)
+                {
+                    for (var index = 0; index < output.Length; index++)
+                        Marshal.WriteByte(output.Data, index, 0);
+                    LocalFree(output.Data);
+                }
             }
         }
         finally

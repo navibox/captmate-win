@@ -119,7 +119,7 @@ public partial class MainWindow : Window
             using (var ihoCertificate = new System.Security.Cryptography.X509Certificates.X509Certificate2(
                        File.ReadAllBytes(certificateDialog.FileName)))
             {
-                var certificateDetails = $"Subject: {ihoCertificate.Subject}\\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\\nSHA-1 thumbprint: {ihoCertificate.Thumbprint}\\n\\nCompare this certificate with the independently published IHO trust anchor before continuing.";
+                var certificateDetails = $"Subject: {ihoCertificate.Subject}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nSHA-1 thumbprint: {ihoCertificate.Thumbprint}\n\nCompare this certificate with the independently published IHO trust anchor before continuing.";
                 if (MessageBox.Show(this, certificateDetails, "Verify IHO.CRT trust anchor",
                         MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                     return;
