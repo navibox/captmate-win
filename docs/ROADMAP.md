@@ -30,7 +30,7 @@
 - [x] Atomic disk tile cache with source isolation and cache-hit reuse.
 - [x] Tile source configuration model, HTTP(S) URL validation, XYZ/TMS addressing and required attribution metadata.
 - [ ] MBTiles offline database support.
-- [ ] WPF chart rendering and online tile source UI.
+- [x] WPF raster tile rendering, provider URL/attribution configuration, pan/zoom controls and viewport navigation (raster basemap only; not ENC/S-57/S-52).
 
 ## Stage 5 — ENC and chart presentation
 - S-57 ENC data loading and object model.
