@@ -153,7 +153,7 @@ public static class S57ObjectCatalogueReader
         var kind = Text(values, 6, "DDDF OATY");
         var definition = Text(values, 7, "DDDF DEFN").Trim();
         var agency = Text(values, 8, "DDDF AUTH").Trim();
-        if (code is < 1 or > 65535 || string.IsNullOrWhiteSpace(acronym) || string.IsNullOrWhiteSpace(label))
+        if (code is < 1 or > 65534 || string.IsNullOrWhiteSpace(acronym) || string.IsNullOrWhiteSpace(label))
             throw new Iso8211Exception("OCDD DDDF contains an invalid code, acronym or label.");
         if (Text(values, 2, "DDDF OORA") == "O")
         {
@@ -193,7 +193,7 @@ public static class S57ObjectCatalogueReader
         if (Text(values, 0, "DDDI RCNM") != "IO") throw new Iso8211Exception("OCDD DDDI RCNM must be IO.");
         var code = Integer(values, 2, "DDDI ATLB");
         var type = Text(values, 3, "DDDI ATDO");
-        if (code is < 1 or > 65535 || type.Length != 1 || !"ELFIAS".Contains(type, StringComparison.Ordinal))
+        if (code is < 1 or > 65534 || type.Length != 1 || !"ELFIAS".Contains(type, StringComparison.Ordinal))
             throw new Iso8211Exception("OCDD DDDI contains an invalid ATLB or ATDO.");
         var domainValues = new List<(string Kind, string Value, string Description, string Definition, string Agency)>();
         foreach (var field in data.FindFields("DDOM"))
@@ -218,14 +218,14 @@ public static class S57ObjectCatalogueReader
         var values = Decode(data.FindFields("DDSI")[0], ddr);
         if (Text(values, 0, "DDSI RCNM") != "IS") throw new Iso8211Exception("OCDD DDSI RCNM must be IS.");
         var objectCode = Integer(values, 2, "DDSI OBLB");
-        if (objectCode is < 1 or > 65535) throw new Iso8211Exception("OCDD DDSI OBLB is outside the object-class code range.");
+        if (objectCode is < 1 or > 65534) throw new Iso8211Exception("OCDD DDSI OBLB is outside the object-class code range.");
         var references = new List<S57ObjectClassAttributeReference>();
         foreach (var field in data.FindFields("DDSC"))
         {
             var schema = Decode(field, ddr);
             var attributeCode = Integer(schema, 0, "DDSC ATLB");
             var group = Text(schema, 1, "DDSC ASET");
-            if (attributeCode is < 1 or > 65535 || group is not ("A" or "B" or "C"))
+            if (attributeCode is < 1 or > 65534 || group is not ("A" or "B" or "C"))
                 throw new Iso8211Exception("OCDD DDSC contains an invalid ATLB or ASET.");
             references.Add(new S57ObjectClassAttributeReference(S57AttributeSet.Feature,
                 attributeCode, AttributeGroup: group, AuthorizingAgency: Text(schema, 2, "DDSC AUTH")));
