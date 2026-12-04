@@ -1010,6 +1010,12 @@ static void TestS57FeatureObject()
         new S57FeatureAttribute(S57AttributeSet.National, 100, "LOCAL-NAME"),
         "NATF should remain separate from ordinary feature attributes.");
 
+    var asciiAttribute = S57AttributeFieldReader.Read(
+        new Iso8211Field("ATTF", Encoding.ASCII.GetBytes("00042DEPARE\\x1F")),
+        S57AttributeSet.Feature, S57AttributeEncoding.Ascii);
+    Assert(asciiAttribute == new S57FeatureAttribute(S57AttributeSet.Feature, 42, "DEPARE"),
+        "ASCII S-57 ATTL should decode as five decimal digits without confusing it with binary ATTL.");
+
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
         raw with { Fields = raw.Fields.Concat([new Iso8211Field("ATTF", Attribute(42, "DUP"))]).ToArray() }));
     AssertThrows<Iso8211Exception>(() => S57FeatureObjectReader.Read(decoded,
