@@ -8,11 +8,33 @@ public sealed class Iso8211ReaderTests
     [Fact]
     public void ReadRecord_ParsesLeaderDirectoryAndField()
     {
-        var bytes = BuildRecord("0001", [0x41, 0x42, Iso8211Reader.FieldTerminator]);
+        var bytes = BuildRecord([("0001", new byte[] { 0x41, 0x42, 0x1E })]);
         var record = new Iso8211Reader().ReadRecord(bytes);
         Assert.Equal('D', record.LeaderIdentifier);
         Assert.Single(record.Directory);
         Assert.Equal("AB", Encoding.ASCII.GetString(record.GetRequiredField("0001").Data.Span));
+    }
+
+    [Fact]
+    public void ReadRecord_SkipsLeaderDefinedFieldControlBytes()
+    {
+        var bytes = BuildRecord([("0001", new byte[] { 0x43, 0x44, 0x1E })], fieldControlLength: 2,
+            fieldControlBytes: new byte[] { 0x30, 0x31 });
+        var record = new Iso8211Reader().ReadRecord(bytes);
+        Assert.Equal("CD", Encoding.ASCII.GetString(record.GetRequiredField("0001").Data.Span));
+        Assert.Equal(2, record.FieldControlLength);
+    }
+
+    [Fact]
+    public void ReadRecord_PreservesRepeatedFieldTags()
+    {
+        var bytes = BuildRecord([
+            ("0001", new byte[] { 0x41, 0x1E }),
+            ("0001", new byte[] { 0x42, 0x1E })]);
+        var record = new Iso8211Reader().ReadRecord(bytes);
+        Assert.Equal(2, record.GetFields("0001").Count);
+        Assert.Equal("A", Encoding.ASCII.GetString(record.GetFields("0001")[0].Span));
+        Assert.Equal("B", Encoding.ASCII.GetString(record.GetFields("0001")[1].Span));
     }
 
     [Fact]
@@ -36,21 +58,41 @@ public sealed class Iso8211ReaderTests
     [Fact]
     public void ReadRecord_RejectsInvalidTerminator()
     {
-        var bytes = BuildRecord("0001", [0x41, Iso8211Reader.FieldTerminator]);
+        var bytes = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);
         bytes[^1] = 0;
         Assert.Throws<InvalidDataException>(() => new Iso8211Reader().ReadRecord(bytes));
     }
 
-    private static byte[] BuildRecord(string tag, byte[] field)
+    [Fact]
+    public void ReadRecords_RejectsTruncatedRecord()
     {
-        var directory = tag + field.Length.ToString("D4") + "0000";
-        var baseAddress = 24 + directory.Length + 1;
-        var length = baseAddress + field.Length + 1;
+        var bytes = BuildRecord([("0001", new byte[] { 0x41, Iso8211Reader.FieldTerminator })]);
+        using var stream = new MemoryStream(bytes[..^2]);
+        Assert.Throws<EndOfStreamException>(() => new Iso8211Reader().ReadRecords(stream));
+    }
+
+    private static byte[] BuildRecord(
+        (string Tag, byte[] Data)[] fields,
+        int fieldControlLength = 0,
+        byte[]? fieldControlBytes = null)
+    {
+        fieldControlBytes ??= [];
+        if (fieldControlBytes.Length != fieldControlLength)
+            throw new ArgumentException("Field control bytes must match the declared length.");
+        var directory = string.Concat(fields.Select((field, index) =>
+            field.Tag + field.Data.Length.ToString("D4") +
+            (fields.Take(index).Sum(item => item.Data.Length)).ToString("D4")));
+        var baseAddress = 24 + fieldControlLength + directory.Length + 1;
+        var fieldArea = fields.SelectMany(field => field.Data).ToArray();
+        var length = baseAddress + fieldArea.Length + 1;
         var leader = new StringBuilder(length.ToString("D5"));
-        leader.Append("3"); leader.Append("D"); leader.Append(" "); leader.Append("1"); leader.Append("0");
-        leader.Append("00"); leader.Append(baseAddress.ToString("D5"));
-        leader.Append("   "); leader.Append("444 ");
-        var result = Encoding.ASCII.GetBytes(leader.ToString() + directory + (char)0x1E);
-        return [.. result, .. field, Iso8211Reader.RecordTerminator];
+        leader.Append("3D 10");
+        leader.Append(fieldControlLength.ToString("D2"));
+        leader.Append(baseAddress.ToString("D5"));
+        leader.Append("   ");
+        leader.Append("444 ");
+        var result = Encoding.ASCII.GetBytes(leader.ToString());
+        return [.. result, .. fieldControlBytes, .. Encoding.ASCII.GetBytes(directory),
+            Iso8211Reader.FieldTerminator, .. fieldArea, Iso8211Reader.RecordTerminator];
     }
 }
