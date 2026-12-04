@@ -1953,7 +1953,7 @@ static void TestS57ObjectCatalogueReader()
     static byte[] SchemaIdentifier(int id, int objectCode) =>
         Encoding.ASCII.GetBytes("IS" + id.ToString("D10") + objectCode.ToString("D5"));
     static byte[] SchemaAttribute(int code, string group) =>
-        Encoding.ASCII.GetBytes(code.ToString("D5") + group + "IHO");
+        Encoding.ASCII.GetBytes(code.ToString("D5") + group + "US");
 
     var hierarchy = "0001DDDF0001DDDR0001DDDI" + "DDDI" + "DDOM" + "DDDI" + "DDRF" + "0001DDSI" + "DDSI" + "DDSC";
     var ddr = BuildRecord('3', 'L', 9,
