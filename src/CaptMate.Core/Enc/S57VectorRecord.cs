@@ -177,7 +177,7 @@ public static class S57VectorRecordReader
 
         var coordinateFreeRecord = new S57DataRecord(
             record.Fields.Where(field => field.Tag is not ("SG2D" or "SG3D")).ToArray());
-        var vector = Read(coordinateFreeRecord, S57PointerEncoding.ASCII);
+        var vector = Read(coordinateFreeRecord, S57PointerEncoding.Ascii);
 
         IReadOnlyList<S57RealCoordinate2D> coordinates2D = Array.Empty<S57RealCoordinate2D>();
         IReadOnlyList<S57RealCoordinate3D> coordinates3D = Array.Empty<S57RealCoordinate3D>();
