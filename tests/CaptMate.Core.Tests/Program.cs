@@ -1292,19 +1292,28 @@ static void TestS57FeatureUpdateTransaction()
     }
     var ddr = new S57DataDescriptiveRecord(
         Array.Empty<S57FieldTagPair>(), Array.Empty<S57FieldDefinition>());
+    var ffptBytes = new byte[9];
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(ffptBytes.AsSpan(0, 2), 840);
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(ffptBytes.AsSpan(2, 4), 987654);
+    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(ffptBytes.AsSpan(6, 2), 1);
+    ffptBytes[8] = 3;
     var parsedModify = S57FeatureUpdateReader.Read(new S57DataRecord(
     [
         new Iso8211Field("0001", RawRecordId(1234)),
         new Iso8211Field("FRID", RawFrid(1234, 2, 3)),
         new Iso8211Field("ATTF", new byte[] { 10, 0, (byte)'P', (byte)'A', (byte)'R', (byte)'T', 0x1F }),
         new Iso8211Field("FSPC", new byte[] { 1, 1, 0, 0, 0, 1, 0, 0, 0 }),
-        new Iso8211Field("FSPT", new byte[] { 130, 3, 0, 0, 0, 1, 1, 2 })
+        new Iso8211Field("FSPT", new byte[] { 130, 3, 0, 0, 0, 1, 1, 2 }),
+        new Iso8211Field("FFPC", new byte[] { 1, 1, 0, 0, 0, 1, 0, 0, 0 }),
+        new Iso8211Field("FFPT", ffptBytes)
     ]), ddr);
     Assert(parsedModify.FeatureRecordIdentifier.UpdateInstruction == S57RecordUpdateInstruction.Modify &&
         parsedModify.AttributeUpdates.Single().Attribute.Value == "PART" &&
         parsedModify.SpatialPointerControl?.Count == 1 &&
-        parsedModify.SpatialPointerUpdates.Single().Target.RecordId == 3,
-        "The feature update reader should decode FRID, attributes, FSPC and FSPT together.");
+        parsedModify.SpatialPointerUpdates.Single().Target.RecordId == 3 &&
+        parsedModify.FeaturePointerControl?.Count == 1 &&
+        parsedModify.FeaturePointerUpdates.Single().Target.FeatureId == 987654,
+        "The feature update reader should decode FRID, attributes, FSPT and FFPT pointer controls together.");
 
     var parsedDelete = S57FeatureUpdateReader.Read(new S57DataRecord(
     [
