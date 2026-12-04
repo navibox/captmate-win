@@ -96,6 +96,49 @@ var tests = new (string Name, Action Run)[]
             "AIS VDM sentences should be accepted.");
         Assert(ais!.TalkerId == "AI" && ais.Formatter == "VDM", "AIS identifier should be split.");
     }),
+    ("AIS multipart VDM/VDO assembly", () =>
+    {
+        var assembler = new AisMessageAssembler();
+        var time = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+
+        NmeaSentence Sentence(string formatter, string source, string total, string number,
+            string sequence, string channel, string payload, string fill,
+            NmeaChecksumStatus checksum = NmeaChecksumStatus.Valid) =>
+            new("!" + formatter, "AI", formatter,
+                new[] { total, number, sequence, channel, payload, fill },
+                checksum, time, source);
+
+        Assert(!assembler.TryAdd(Sentence("VDM", "ais-a", "2", "1", "3", "A", "55", "0"),
+            out var partial, out var firstError), firstError ?? "First fragment should be buffered.");
+        Assert(partial is null, "An incomplete AIS message must not be emitted.");
+
+        Assert(assembler.TryAdd(Sentence("VDM", "ais-a", "2", "2", "3", "A", "66", "2"),
+            out var complete, out var secondError), secondError ?? "Second fragment should complete the message.");
+        Assert(complete is not null && complete.Payload == "5566" && complete.FillBits == 2,
+            "Fragments must be concatenated in order and retain final fill bits.");
+        Assert(complete!.SourceId == "ais-a" && complete.Channel == "A",
+            "AIS source and radio channel must be retained.");
+
+        Assert(assembler.TryAdd(Sentence("VDO", "own-ship", "1", "1", "", "B", "55", "0"),
+            out var single, out var singleError), singleError ?? "Single-fragment VDO should pass through.");
+        Assert(single!.Formatter == "VDO" && single.SourceId == "own-ship",
+            "VDO own-vessel messages must remain distinguishable from VDM targets.");
+
+        Assert(!assembler.TryAdd(Sentence("VDM", "ais-a", "1", "1", "", "A", "55", "0",
+            NmeaChecksumStatus.Invalid), out _, out var checksumError) &&
+            checksumError!.Contains("checksum", StringComparison.OrdinalIgnoreCase),
+            "Invalid-checksum AIS data must not be assembled.");
+
+        Assert(!assembler.TryAdd(Sentence("VDM", "ais-a", "2", "2", "missing", "A", "66", "0"),
+            out _, out var missingError) &&
+            missingError!.Contains("first fragment", StringComparison.OrdinalIgnoreCase),
+            "An orphan continuation fragment must be rejected.");
+
+        Assert(!assembler.TryAdd(Sentence("VDM", "ais-a", "2", "1", "expired", "A", "55", "0"),
+            out _, out _), "An expired test assembly should start as pending.");
+        var removed = assembler.ClearExpired(time.AddSeconds(11));
+        Assert(removed == 1, "Incomplete AIS assemblies must expire instead of accumulating forever.");
+    }),
     ("NMEA TCP stream line framing", () =>
     {
         var framer = new NmeaLineFramer();
