@@ -59,9 +59,9 @@
 - [x] Reconstruct point features from node coordinates and line features from ordered edge/node topology, honoring edge orientation and validating connected endpoints.
 - [x] Reconstruct edge-based and full-topology face area rings in pointer sequence, preserving exterior/interior/truncated boundary roles, requiring explicit closure, and validating S-57 clockwise exterior/counter-clockwise interior winding, non-zero area, self-intersection and interior-ring containment.
 - [x] Decode ASCII variable-width SG2D/SG3D coordinate tuples; reconstruct point, sounding, line and polygon geometry from direct real values when DSPM COMF=1 and SOMF=1.
-- [x] Import a binary S-57 base-cell stream from its DDR, decode DSPM/feature/vector records, preserve unknown record classes, reject update records in the base-cell path, and validate feature-to-spatial references before returning the cell.
+- [x] Import a binary S-57 base-cell stream from its DDR, decode DSPM/feature/vector records, preserve unknown record classes, reject update records in the base-cell path, validate feature-to-spatial references and enforce exchange-set-wide FOID uniqueness before returning the cell.
 - [x] Interpret feature and national attributes through an immutable caller-supplied, edition-matched catalogue, including typed text/integer/real/enumeration values, object-class applicability, mandatory attributes and explicit domain diagnostics.
-- [x] Decode binary ARCC/AR2D/EL2D/CT2D definitions, validate type/surface/order/resolution metadata, and preserve arc, ellipse and polynomial control coordinates without assuming a spline implementation.
+- [x] Decode binary ARCC/AR2D/EL2D/CT2D definitions only on edge records, validate type/surface/order/resolution metadata, and preserve arc, ellipse and polynomial control coordinates without assuming a spline implementation.
 - [ ] Densify circular/elliptical arcs with construction-surface-aware transformations; implement or explicitly profile spline regeneration before geometry use.
 - [ ] Apply ENC updates, including record versions, attribute deletes/replacements, pointer controls and coordinate controls.
 - [ ] Complete remaining S-57 binary format controls, official catalogue import, curved geometry, and update application.
