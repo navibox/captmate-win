@@ -730,7 +730,7 @@ static void TestIso8211Reader()
     using (var reader = new Iso8211Reader(stream))
     {
         var parsedDataRecord = reader.ReadNext();
-        Assert(parsedDataRecord?.InterchangeLevel == ' ' && parsedDataRecord.FieldControlLength == 0,
+        Assert(parsedDataRecord is { InterchangeLevel: ' ', FieldControlLength: 0 },
             "ISO 8211 data records use blank interchange level and field-control length.");
     }
 
