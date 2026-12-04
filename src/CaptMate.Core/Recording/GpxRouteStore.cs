@@ -107,10 +107,7 @@ public static class GpxRouteStore
             await using (var stream = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write,
                 FileShare.None, 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
-                var settings = new XmlWriterSettings { Async = true, Encoding = new System.Text.UTF8Encoding(false), Indent = true };
-                using var writer = XmlWriter.Create(stream, settings);
-                await document.SaveAsync(writer, SaveOptions.None, cancellationToken).ConfigureAwait(false);
-                await writer.FlushAsync().ConfigureAwait(false);
+                await document.SaveAsync(stream, SaveOptions.None, cancellationToken).ConfigureAwait(false);
             }
             File.Move(temporaryPath, fullPath, overwrite: true);
         }
