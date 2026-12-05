@@ -43,6 +43,97 @@ public sealed class S57VectorRecordStore
         _records = index;
     }
 
+    /// <summary>
+    /// Converts every projected coordinate in this store to geographic
+    /// coordinates using an explicitly supplied Transverse Mercator definition.
+    /// Curved records are rejected until their planar curve controls are
+    /// densified in projected space before inverse projection.
+    /// </summary>
+    public S57VectorRecordStore ToGeographic(
+        S57CoordinateMultipliers multipliers,
+        S57TransverseMercatorProjection projection)
+    {
+        ArgumentNullException.ThrowIfNull(multipliers);
+        ArgumentNullException.ThrowIfNull(projection);
+        if (multipliers.Units != S57CoordinateUnits.Projected)
+            throw new ArgumentException("Projected coordinate multipliers are required.", nameof(multipliers));
+
+        GeoPosition Convert(double easting, double northing)
+        {
+            if (!double.IsFinite(easting) || !double.IsFinite(northing))
+                throw new Iso8211Exception("Projected S-57 coordinate must be finite.");
+            return projection.Unproject(new S57ProjectedCoordinate(easting, northing));
+        }
+
+        decimal DecimalCoordinate(double value)
+        {
+            if (!double.IsFinite(value))
+                throw new Iso8211Exception("Projected coordinate conversion produced a non-finite geographic value.");
+            try { return checked((decimal)value); }
+            catch (OverflowException exception)
+            {
+                throw new Iso8211Exception($"Projected coordinate cannot be represented as a decimal: {exception.Message}");
+            }
+        }
+
+        var converted = new List<S57VectorRecord>(_records.Count);
+        foreach (var record in _records.Values)
+        {
+            if ((record.Coordinates2D.Count != 0 && record.RealCoordinates2D.Count != 0) ||
+                (record.Coordinates3D.Count != 0 && record.RealCoordinates3D.Count != 0) ||
+                ((record.Coordinates2D.Count != 0 || record.RealCoordinates2D.Count != 0) &&
+                 (record.Coordinates3D.Count != 0 || record.RealCoordinates3D.Count != 0)))
+                throw new Iso8211Exception("Projected S-57 vector record contains mixed or conflicting coordinate encodings.");
+            if (record.ArcCurves.Count != 0)
+                throw new NotSupportedException(
+                    "Projected S-57 curved edges must be densified in their projected plane before inverse projection.");
+
+            var real2D = record.Coordinates2D.Select(coordinate =>
+            {
+                var position = Convert(
+                    coordinate.X / (double)multipliers.CoordinateMultiplier,
+                    coordinate.Y / (double)multipliers.CoordinateMultiplier);
+                return new S57RealCoordinate2D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees));
+            }).Concat(record.RealCoordinates2D.Select(coordinate =>
+            {
+                var position = Convert((double)coordinate.X, (double)coordinate.Y);
+                return new S57RealCoordinate2D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees));
+            })).ToArray();
+
+            var real3D = record.Coordinates3D.Select(coordinate =>
+            {
+                var position = Convert(
+                    coordinate.X / (double)multipliers.CoordinateMultiplier,
+                    coordinate.Y / (double)multipliers.CoordinateMultiplier);
+                return new S57RealCoordinate3D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees),
+                    coordinate.ThirdCoordinate / (decimal)multipliers.SoundingMultiplier);
+            }).Concat(record.RealCoordinates3D.Select(coordinate =>
+            {
+                var position = Convert((double)coordinate.X, (double)coordinate.Y);
+                return new S57RealCoordinate3D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees),
+                    coordinate.ThirdCoordinate);
+            })).ToArray();
+
+            converted.Add(record with
+            {
+                Coordinates2D = Array.Empty<S57Coordinate2D>(),
+                Coordinates3D = Array.Empty<S57Coordinate3D>(),
+                RealCoordinates2D = real2D,
+                RealCoordinates3D = real3D
+            });
+        }
+
+        return new S57VectorRecordStore(converted);
+    }
+
     public S57VectorRecord Get(S57SpatialRecordReference reference)
     {
         ArgumentNullException.ThrowIfNull(reference);
@@ -99,6 +190,38 @@ public static class S57FeatureGeometryBuilder
             dataSetParameters.CoordinateMultipliers,
             dataSetParameters.CompilationScale,
             datumTransform.SourceEllipsoid);
+        return TransformGeometry(sourceGeometry, datumTransform);
+    }
+
+    /// <summary>
+    /// Reconstructs projected COUN=EN feature geometry using explicit
+    /// Transverse Mercator and Helmert operations. Coordinates are first
+    /// inverse-projected on the operation's source ellipsoid, then transformed
+    /// to WGS 84. No CRS is inferred from DSPM numeric codes.
+    /// </summary>
+    public static S57FeatureGeometry Build(
+        S57FeatureObject feature,
+        S57VectorRecordStore spatialRecords,
+        S57DataSetParameters dataSetParameters,
+        S57TransverseMercatorProjection projection,
+        S57GeodeticDatumTransform datumTransform)
+    {
+        ArgumentNullException.ThrowIfNull(dataSetParameters);
+        ArgumentNullException.ThrowIfNull(spatialRecords);
+        ArgumentNullException.ThrowIfNull(projection);
+        ArgumentNullException.ThrowIfNull(datumTransform);
+        if (dataSetParameters.CoordinateUnits != S57CoordinateUnits.Projected)
+            throw new NotSupportedException("This geometry overload requires DSPM COUN=EN projected coordinates.");
+        if (projection.Ellipsoid != datumTransform.SourceEllipsoid)
+            throw new ArgumentException(
+                "Projection ellipsoid and Helmert source ellipsoid must match.", nameof(datumTransform));
+
+        var geographicRecords = spatialRecords.ToGeographic(
+            dataSetParameters.CoordinateMultipliers, projection);
+        var geographicMultipliers = new S57CoordinateMultipliers(
+            1, 1, S57CoordinateUnits.Geographic);
+        var sourceGeometry = BuildCore(feature, geographicRecords,
+            geographicMultipliers, dataSetParameters.CompilationScale, null);
         return TransformGeometry(sourceGeometry, datumTransform);
     }
 
