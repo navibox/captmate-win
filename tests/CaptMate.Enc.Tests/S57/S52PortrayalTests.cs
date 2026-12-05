@@ -26,6 +26,39 @@ public sealed class S52PortrayalTests
  [InlineData(S52Portrayal.Sounding, S52SymbolShape.Circle)]
  public void PointFeaturesExposeDistinctMarkerShapes(ushort objectClass, S52SymbolShape expected)
  { Assert.Equal(expected, S52Portrayal.Resolve(objectClass, 1).SymbolShape); }
+ [Theory]
+ [InlineData(25000, true)]
+ [InlineData(50000, true)]
+ [InlineData(75000, false)]
+ [InlineData(100000, false)]
+ public void ScaminHidesFeaturesOnlyWhenDisplayIsFartherOut(long scale, bool expected)
+ {
+  var feature = new FeatureObject(new FeatureRecordIdentifier(100, 9, 1, 1, 75, 1, 1));
+  feature.AddAttributes([new S57Attribute(S52Portrayal.MinimumDisplayScaleAttribute,
+   "50000", "ATTF", ReadOnlyMemory<byte>.Empty)]);
+  Assert.Equal(expected, S52Portrayal.IsVisibleAtScale(feature, scale));
+ }
+
+ [Fact]
+ public void ScaminMissingMalformedOrDuplicateDoesNotHideFeature()
+ {
+  var missing = new FeatureObject(new FeatureRecordIdentifier(100, 10, 1, 1, 75, 1, 1));
+  Assert.True(S52Portrayal.IsVisibleAtScale(missing, 100000));
+  missing.AddAttributes([new S57Attribute(S52Portrayal.MinimumDisplayScaleAttribute,
+   "bad", "ATTF", ReadOnlyMemory<byte>.Empty)]);
+  Assert.True(S52Portrayal.IsVisibleAtScale(missing, 100000));
+  missing.AddAttributes([new S57Attribute(S52Portrayal.MinimumDisplayScaleAttribute,
+   "50000", "ATTF", ReadOnlyMemory<byte>.Empty)]);
+  Assert.True(S52Portrayal.IsVisibleAtScale(missing, 100000));
+ }
+
+ [Fact]
+ public void ScaminRejectsInvalidDisplayScale()
+ {
+  var feature = new FeatureObject(new FeatureRecordIdentifier(100, 11, 1, 1, 75, 1, 1));
+  Assert.Throws<ArgumentOutOfRangeException>(() => S52Portrayal.IsVisibleAtScale(feature, 0));
+ }
+
  [Fact] public void UnknownClassesUsePrimitiveFallback()
  { Assert.True(S52Portrayal.Resolve(ushort.MaxValue,1).SymbolRadius>0); Assert.True(S52Portrayal.Resolve(ushort.MaxValue,2).LineWidth>0); }
 }
