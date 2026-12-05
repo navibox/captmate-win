@@ -26,6 +26,29 @@ public sealed class RouteLibraryStore
         return path;
     }
 
+    public async Task UpdateAsync(
+        string existingFilePath,
+        RoutePlan route,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(existingFilePath);
+        ArgumentNullException.ThrowIfNull(route);
+        var fullPath = Path.GetFullPath(existingFilePath);
+        var relativePath = Path.GetRelativePath(DirectoryPath, fullPath);
+        if (Path.IsPathRooted(relativePath) ||
+            relativePath == ".." ||
+            relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            relativePath.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal) ||
+            relativePath.Contains(Path.DirectorySeparatorChar) ||
+            relativePath.Contains(Path.AltDirectorySeparatorChar) ||
+            !string.Equals(Path.GetExtension(fullPath), ".gpx", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("A route can only be updated inside the route library directory.", nameof(existingFilePath));
+        if (!File.Exists(fullPath))
+            throw new FileNotFoundException("The saved route file no longer exists.", fullPath);
+
+        await GpxRouteStore.WriteRouteAsync(fullPath, route, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<RouteLibraryEntry>> LoadAllAsync(CancellationToken cancellationToken = default)
     {
         if (!Directory.Exists(DirectoryPath))
