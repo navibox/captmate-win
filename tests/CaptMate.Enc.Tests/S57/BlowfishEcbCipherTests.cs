@@ -30,7 +30,7 @@ public sealed class BlowfishEcbCipherTests
         var plaintext = Convert.FromHexString("504B0304140000000000000000000000");
         var ciphertext = BlowfishEcbCipher.EncryptPadded(plaintext, key);
         var decrypted = BlowfishEcbCipher.DecryptBlocks(ciphertext, key);
-        Assert.Equal(plaintext.Concat(new byte[8]).ToArray(), decrypted);
+        Assert.Equal(plaintext.Concat(Enumerable.Repeat((byte)8, 8)).ToArray(), decrypted);
     }
 
     [Fact]
