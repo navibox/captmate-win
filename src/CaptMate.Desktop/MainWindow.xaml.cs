@@ -97,10 +97,22 @@ public partial class MainWindow : Window
     private bool _closing;
     private bool _shutdownPrepared;
     private int _renderVersion;
+    private readonly string _uiThemePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CaptMate", "ui-theme.txt");
+    private bool _uiThemeReady;
 
     public MainWindow()
     {
         InitializeComponent();
+        var savedTheme = "night";
+        try
+        {
+            if (File.Exists(_uiThemePath))
+                savedTheme = File.ReadAllText(_uiThemePath).Trim().ToLowerInvariant();
+        }
+        catch (IOException) { }
+        UiThemeBox.SelectedIndex = savedTheme switch { "day" => 1, "red" => 2, "green" => 3, _ => 0 };
+        ApplyUiTheme(savedTheme);
+        _uiThemeReady = true;
         var cachePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "TileCache");
         _tileLoader = new TileLoader(cachePath);
@@ -132,6 +144,87 @@ public partial class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Diagnostics", "cpa-alarm-history.jsonl"));
         UpdateZoomLabel();
+    }
+
+    private void UiTheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiThemeReady || UiThemeBox.SelectedItem is not ComboBoxItem item || item.Tag is not string theme)
+            return;
+
+        ApplyUiTheme(theme);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_uiThemePath)!);
+            File.WriteAllText(_uiThemePath, theme);
+        }
+        catch (IOException ex)
+        {
+            StatusText.Text = $"Theme changed for this session; could not save preference: {ex.Message}";
+        }
+    }
+
+    private static void ApplyUiTheme(string theme)
+    {
+        var palette = theme switch
+        {
+            "day" => new Dictionary<string, string>
+            {
+                ["AppBackground"] = "#E3E7EB", ["PanelBackground"] = "#F1F3F5",
+                ["PanelBorder"] = "#C9D0D8", ["Accent"] = "#1565C0",
+                ["PrimaryText"] = "#10181E", ["SecondaryText"] = "#46525C",
+                ["SurfaceDeep"] = "#D5DADE", ["SurfaceToolbar"] = "#FFFFFF",
+                ["SurfaceAlt"] = "#EEF1F4", ["OnAccent"] = "#FFFFFF",
+                ["WarningText"] = "#8A5A00", ["StatusAmber"] = "#8A5A00",
+                ["ChartBackground"] = "#DDE4E9", ["ChartBorder"] = "#C9D0D8"
+            },
+            "red" => new Dictionary<string, string>
+            {
+                ["AppBackground"] = "#000000", ["PanelBackground"] = "#140303",
+                ["PanelBorder"] = "#4A1410", ["Accent"] = "#FF4A40",
+                ["PrimaryText"] = "#FF6A55", ["SecondaryText"] = "#C94636",
+                ["SurfaceDeep"] = "#140303", ["SurfaceToolbar"] = "#1E0504",
+                ["SurfaceAlt"] = "#2C0907", ["OnAccent"] = "#1A0000",
+                ["WarningText"] = "#E07A30", ["StatusAmber"] = "#D08A2A",
+                ["ChartBackground"] = "#0A0101", ["ChartBorder"] = "#4A1410"
+            },
+            "green" => new Dictionary<string, string>
+            {
+                ["AppBackground"] = "#000000", ["PanelBackground"] = "#010A03",
+                ["PanelBorder"] = "#0F3A1A", ["Accent"] = "#3DFF6E",
+                ["PrimaryText"] = "#3DFF6E", ["SecondaryText"] = "#26B84E",
+                ["SurfaceDeep"] = "#010A03", ["SurfaceToolbar"] = "#021007",
+                ["SurfaceAlt"] = "#05190A", ["OnAccent"] = "#001A06",
+                ["WarningText"] = "#D4FF3A", ["StatusAmber"] = "#D4FF3A",
+                ["ChartBackground"] = "#000000", ["ChartBorder"] = "#0F3A1A"
+            },
+            _ => new Dictionary<string, string>
+            {
+                ["AppBackground"] = "#000000", ["PanelBackground"] = "#111111",
+                ["PanelBorder"] = "#34405A", ["Accent"] = "#42A5F5",
+                ["PrimaryText"] = "#FFFFFF", ["SecondaryText"] = "#B0B7BE",
+                ["SurfaceDeep"] = "#101820", ["SurfaceToolbar"] = "#1B2230",
+                ["SurfaceAlt"] = "#232C3B", ["OnAccent"] = "#0B2A3D",
+                ["WarningText"] = "#FFB74D", ["StatusAmber"] = "#D19A45",
+                ["ChartBackground"] = "#0D1921", ["ChartBorder"] = "#2B414B"
+            }
+        };
+
+        foreach (var pair in palette)
+        {
+            var color = (Color)ColorConverter.ConvertFromString(pair.Value);
+            Application.Current.Resources[pair.Key] = new SolidColorBrush(color);
+        }
+    }
+
+    private void WorkspaceQuickNav_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.Tag is not string tabName)
+            return;
+
+        var target = WorkspaceTabs.Items.OfType<TabItem>()
+            .FirstOrDefault(tab => string.Equals(tab.Header?.ToString(), tabName, StringComparison.OrdinalIgnoreCase));
+        if (target is not null)
+            WorkspaceTabs.SelectedItem = target;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
