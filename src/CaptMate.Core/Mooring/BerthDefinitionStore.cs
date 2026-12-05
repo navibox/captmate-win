@@ -305,6 +305,13 @@ public sealed class BerthDefinitionStore
         }
     }
 
+    private static void ValidateOptionalPositive(double? value, string description)
+    {
+        if (value is double number && (!double.IsFinite(number) || number <= 0))
+            throw new ArgumentOutOfRangeException(nameof(value),
+                $"{description} must be finite and positive when supplied.");
+    }
+
     private static void ValidatePosition(GeoPosition position, string parameterName)
     {
         if (!double.IsFinite(position.Latitude) || position.Latitude is < -90 or > 90 ||
