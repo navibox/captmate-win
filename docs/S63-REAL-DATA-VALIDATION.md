@@ -17,7 +17,7 @@ Never commit permits, certificates, decrypted cells, hardware IDs, private keys,
 
 1. Obtain the IHO certificate fingerprint and DSA public key Y independently from the IHO Scheme Administrator. Enter the independently verified SHA-256 certificate fingerprint in the S-63 import dialog; the verifier rejects a certificate whose bytes do not match that pin. Then verify the certificate validity period and compare its DSA public key Y with the independent reference. Do not approve based only on a certificate filename or an in-app confirmation prompt.
 2. Load the base cell, permit, product list, serial file, catalog records and matching signature.
-3. Verify signature, permit/hardware binding, decryption and decompression.
+3. Verify signature, permit/hardware binding, decryption and decompression. The desktop decryptor enforces a 256 MiB encrypted-input limit and a 512 MiB decompressed-cell limit to protect memory; supplier datasets exceeding these bounds require an explicit engineering review rather than bypassing the limits.
 4. Apply updates in strict sequence and confirm edition/update values against CATALOG.031 and PRODUCTS.TXT.
 5. Confirm stale/expired permit and missing-update warnings are surfaced; an out-of-date cell must not be treated as suitable for primary navigation.
 6. Compare feature counts, spatial records, representative points/lines/areas, soundings and attributes against the supplier's reference viewer or validation report.
