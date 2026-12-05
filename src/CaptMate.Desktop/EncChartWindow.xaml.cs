@@ -11,6 +11,8 @@ public partial class EncChartWindow : Window
 {
     private ChartDataset? _chart;
 
+    public Action<ChartDataset, string>? ChartLoaded { get; init; }
+
     public EncChartWindow()
     {
         InitializeComponent();
@@ -273,6 +275,7 @@ public partial class EncChartWindow : Window
             Text = "Chart loaded. Click a feature to inspect it.",
             TextWrapping = TextWrapping.Wrap
         });
+        ChartLoaded?.Invoke(chart, displayName);
     }
 
     private void LayerVisibility_Changed(object sender, RoutedEventArgs e) => ChartView.InvalidateVisual();
@@ -333,4 +336,5 @@ public partial class EncChartWindow : Window
         ChartView.FocusFeature(result.Feature);
     }
 
-    private sealed record FeatureSearchResult(FeatureObject Feature, string Summary);}
+    private sealed record FeatureSearchResult(FeatureObject Feature, string Summary);
+}
