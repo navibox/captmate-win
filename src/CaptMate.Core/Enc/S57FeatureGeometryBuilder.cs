@@ -188,6 +188,37 @@ public static class S57FeatureGeometryBuilder
         return TransformGeometry(sourceGeometry, datumTransform);
     }
 
+    /// <summary>
+    /// Reconstructs projected COUN=EN feature geometry using explicit
+    /// Transverse Mercator and Helmert operations. Coordinates are first
+    /// inverse-projected on the operation's source ellipsoid, then transformed
+    /// to WGS 84. No CRS is inferred from DSPM numeric codes.
+    /// </summary>
+    public static S57FeatureGeometry Build(
+        S57FeatureObject feature,
+        S57VectorRecordStore spatialRecords,
+        S57DataSetParameters dataSetParameters,
+        S57TransverseMercatorProjection projection,
+        S57GeodeticDatumTransform datumTransform)
+    {
+        ArgumentNullException.ThrowIfNull(dataSetParameters);
+        ArgumentNullException.ThrowIfNull(projection);
+        ArgumentNullException.ThrowIfNull(datumTransform);
+        if (dataSetParameters.CoordinateUnits != S57CoordinateUnits.Projected)
+            throw new NotSupportedException("This geometry overload requires DSPM COUN=EN projected coordinates.");
+        if (projection.Ellipsoid != datumTransform.SourceEllipsoid)
+            throw new ArgumentException(
+                "Projection ellipsoid and Helmert source ellipsoid must match.", nameof(datumTransform));
+
+        var geographicRecords = spatialRecords.ToGeographic(
+            dataSetParameters.CoordinateMultipliers, projection);
+        var geographicMultipliers = new S57CoordinateMultipliers(
+            1, 1, S57CoordinateUnits.Geographic);
+        var sourceGeometry = BuildCore(feature, geographicRecords,
+            geographicMultipliers, dataSetParameters.CompilationScale, null);
+        return TransformGeometry(sourceGeometry, datumTransform);
+    }
+
     private static S57FeatureGeometry TransformGeometry(
         S57FeatureGeometry geometry, S57GeodeticDatumTransform transform)
     {
