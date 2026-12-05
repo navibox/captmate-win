@@ -110,7 +110,6 @@ public static class MooringCalculator
             throw new ArgumentException("A berth polyline requires at least two points.", nameof(berth));
         var localBerth = vertices.Select(point => ToLocal(point, originLat, originLon)).ToArray();
         var segmentLengths = new double[localBerth.Length - 1];
-        var totalLength = 0d;
         for (var i = 0; i < segmentLengths.Length; i++)
         {
             var dx = localBerth[i + 1].East - localBerth[i].East;
@@ -118,7 +117,6 @@ public static class MooringCalculator
             segmentLengths[i] = Math.Sqrt(dx * dx + dy * dy);
             if (!double.IsFinite(segmentLengths[i]) || segmentLengths[i] < 0.01)
                 throw new ArgumentException("Berth polyline contains a zero-length or near-duplicate segment.", nameof(berth));
-            totalLength += segmentLengths[i];
         }
 
         var headingRad = DegreesToRadians(NormalizeDegrees(heading));
@@ -140,7 +138,6 @@ public static class MooringCalculator
         var ux = 0d;
         var uy = 0d;
         var nearestPoint = default(LocalPoint);
-        var nearestSegmentStart = default(LocalPoint);
         for (var i = 0; i < segmentLengths.Length; i++)
         {
             var a = localBerth[i];
@@ -157,7 +154,6 @@ public static class MooringCalculator
             {
                 bestDistanceSquared = distanceSquared;
                 nearestPoint = projected;
-                nearestSegmentStart = a;
                 ux = dx / length;
                 uy = dy / length;
                 along = segmentLengths.Take(i).Sum() + t * length;
