@@ -36,6 +36,16 @@ public sealed class ChartCanvas : FrameworkElement
         set => SetValue(ColorSchemeProperty, value);
     }
 
+    public static readonly DependencyProperty DisplaySettingsProperty =
+        DependencyProperty.Register(nameof(DisplaySettings), typeof(S52DisplaySettings), typeof(ChartCanvas),
+            new FrameworkPropertyMetadata(S52DisplaySettings.Default, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public S52DisplaySettings DisplaySettings
+    {
+        get => (S52DisplaySettings)GetValue(DisplaySettingsProperty);
+        set => SetValue(DisplaySettingsProperty, value);
+    }
+
     public event EventHandler<FeatureObject>? FeatureSelected;
 
     public ChartCanvas()
@@ -80,12 +90,12 @@ public sealed class ChartCanvas : FrameworkElement
 
         foreach (var feature in Chart.Features.Values
                      .Where(feature => !_hiddenLayers.Contains(feature.Frid.ObjectClass))
-                     .OrderBy(feature => S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive, ColorScheme).DisplayPriority))
+                     .OrderBy(feature => S52Portrayal.Resolve(feature, ColorScheme, DisplaySettings).DisplayPriority))
         {
             var parts = Chart.BuildGeometryParts(feature)
                 .Select(part => part.Select(ToScreen).ToArray()).Where(part => part.Length > 0).ToArray();
             if (parts.Length == 0) continue;
-            var style = S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive, ColorScheme);
+            var style = S52Portrayal.Resolve(feature, ColorScheme, DisplaySettings);
             var lineColor = Color.FromArgb((byte)(style.LineArgb >> 24), (byte)(style.LineArgb >> 16),
                 (byte)(style.LineArgb >> 8), (byte)style.LineArgb);
             var fillColor = Color.FromArgb((byte)(style.FillArgb >> 24), (byte)(style.FillArgb >> 16),
