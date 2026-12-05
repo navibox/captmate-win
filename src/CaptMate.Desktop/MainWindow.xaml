@@ -160,6 +160,20 @@
                         </DockPanel>
                         <Button Content="Replay NMEA log…" Click="ReplayRecording_Click" Padding="7" Margin="0,0,0,8"/>
                         <TextBlock x:Name="RecordingStatusText" Text="Recording stopped." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/></StackPanel></ScrollViewer></TabItem>
+          <TabItem Header="Tools">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
+              <StackPanel>
+                <TextBlock Text="MARINERS TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,12"/>
+                <TextBlock Text="Variable Range Marker (VRM) and Electronic Bearing Line (EBL)" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <TextBlock Text="Place a reference point and a second point on the chart. CaptMate displays the range in nautical miles, true bearing and a visual range circle. The measurement remains fixed while you pan or zoom." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                <Button Content="Start VRM / EBL measurement" Click="StartVrmEbl_Click" Padding="10" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
+                <Button Content="Clear measurement" Click="ClearVrmEbl_Click" Padding="9" Margin="0,8,0,0"/>
+                <Border Background="#1D2D38" BorderBrush="#2B3B48" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,16,0,0">
+                  <TextBlock Text="Measurement is a chart cursor aid only. Accuracy depends on chart projection, scale and source data; it is not a substitute for approved navigation equipment." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
           <TabItem Header="Settings"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="LatitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>
@@ -171,7 +185,7 @@
                         <TextBlock Text="SOURCE STATUS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock x:Name="SourceStatusText" Text="No source configured." FontSize="11" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
                         <Border Background="#1D2D38" BorderBrush="#2B3B48" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,16,0,0">
-                            <TextBlock Text="This is a general raster tile viewer, not an ENC/S-57/S-52 chart system. Tile availability, correctness and licensing depend on the provider. Never use this display as the sole means of navigation." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
+                            <TextBlock Text="Raster tile layers are not ENC. Verify chart source, edition, coverage and licensing; never rely on an unverified raster source as the sole means of navigation." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
                         </Border></StackPanel></ScrollViewer></TabItem>
         </TabControl>
       </Border>
