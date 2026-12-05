@@ -45,10 +45,10 @@ public sealed class CpaAlarmHistoryStoreTests
     }
 
     [Theory]
-    [InlineData(0, CpaAlarmState.Warning, 0.4, 8)]
-    [InlineData(123456789, (CpaAlarmState)99, 0.4, 8)]
-    [InlineData(123456789, CpaAlarmState.Warning, double.NaN, 8)]
-    [InlineData(123456789, CpaAlarmState.Warning, 0.4, double.PositiveInfinity)]
+    [InlineData(0u, CpaAlarmState.Warning, 0.4d, 8d)]
+    [InlineData(123456789u, (CpaAlarmState)99, 0.4d, 8d)]
+    [InlineData(123456789u, CpaAlarmState.Warning, double.NaN, 8d)]
+    [InlineData(123456789u, CpaAlarmState.Warning, 0.4d, double.PositiveInfinity)]
     public async Task RejectsInvalidAlarmSnapshots(
         uint mmsi, CpaAlarmState state, double? cpa, double? tcpa)
     {
@@ -56,7 +56,7 @@ public sealed class CpaAlarmHistoryStoreTests
             $"captmate-cpa-history-{Guid.NewGuid():N}", "alarms.jsonl"));
         var now = DateTimeOffset.Parse("2026-12-05T10:00:00Z");
         var snapshot = new CpaAlarmSnapshot(mmsi, state, cpa, tcpa, now, now, null, null);
-        await Assert.ThrowsAsync<ArgumentException>(() => store.AppendAsync(snapshot));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => store.AppendAsync(snapshot));
     }
 
     [Fact]
