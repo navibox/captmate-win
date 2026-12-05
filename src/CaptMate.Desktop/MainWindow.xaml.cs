@@ -1486,10 +1486,6 @@ public partial class MainWindow : Window
         if (BerthListBox.SelectedItem is not BerthDefinition berth)
             return;
         BerthNameBox.Text = berth.Name;
-        BerthStartLatBox.Text = berth.Start.Latitude.ToString("F7", CultureInfo.InvariantCulture);
-        BerthStartLonBox.Text = berth.Start.Longitude.ToString("F7", CultureInfo.InvariantCulture);
-        BerthEndLatBox.Text = berth.End.Latitude.ToString("F7", CultureInfo.InvariantCulture);
-        BerthEndLonBox.Text = berth.End.Longitude.ToString("F7", CultureInfo.InvariantCulture);
         BerthVerticesBox.Text = string.Join(Environment.NewLine,
             (berth.Points?.Count >= 2 ? berth.Points : new[] { berth.Start, berth.End })
             .Select(point => $"{point.Latitude.ToString("F7", CultureInfo.InvariantCulture)}, {point.Longitude.ToString("F7", CultureInfo.InvariantCulture)}"));
@@ -1523,7 +1519,7 @@ public partial class MainWindow : Window
 
     private static IReadOnlyList<MooringGeoPosition> ParseBerthVertices(string text)
     {
-        var lines = text.Split(new[] { "\\r\\n", "\\n", "\\r" }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var lines = text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (lines.Length < 2)
             throw new ArgumentException("A berth requires at least two ordered latitude,longitude vertices.");
 
