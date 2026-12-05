@@ -23,7 +23,7 @@ public sealed class S57TransverseMercatorProjectionTests
     }
 
     [Theory]
-    [InlineData(0, 3)]
+    [InlineData(0, 3, 3)]
     [InlineData(25.2, 55.3, 54)]
     [InlineData(-33.9, 18.4, 18)]
     [InlineData(60, -2, -1)]
