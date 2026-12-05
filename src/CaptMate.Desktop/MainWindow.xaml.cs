@@ -903,7 +903,7 @@ public partial class MainWindow : Window
         var berthVertices = (berth.Points?.Count >= 2
             ? berth.Points
             : new[] { berth.Start, berth.End })
-            .Select(position => GeoToCanvasPoint(position)).ToArray();
+            .Select(position => GeoToCanvasPoint(new CaptMate.Core.Geo.GeoPosition(position.Latitude, position.Longitude))).ToArray();
         for (var i = 0; i < berthVertices.Length - 1; i++)
         {
             var segment = new System.Windows.Shapes.Line
