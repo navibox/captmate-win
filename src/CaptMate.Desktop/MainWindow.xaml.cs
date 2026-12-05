@@ -1205,6 +1205,7 @@ public partial class MainWindow : Window
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
             RefreshRouteNavigation();
+            RefreshMooringAdvisory();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
         });
     }
