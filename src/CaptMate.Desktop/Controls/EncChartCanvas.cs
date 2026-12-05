@@ -1,0 +1,218 @@
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using CaptMate.Core.S57;
+
+namespace CaptMate.Desktop.Controls;
+
+public sealed class ChartCanvas : FrameworkElement
+{
+    private Point _pan;
+    private Point _dragStart;
+    private bool _dragging;
+    private bool _dragMoved;
+    private double _zoom = 1;
+    private readonly HashSet<ushort> _hiddenLayers = [];
+    private double _minX = -20037508.34, _maxX = 20037508.34;
+    private double _minY = -20037508.34, _maxY = 20037508.34;
+
+    public static readonly DependencyProperty ChartProperty =
+        DependencyProperty.Register(nameof(Chart), typeof(ChartDataset), typeof(ChartCanvas),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender, OnChartChanged));
+
+    public ChartDataset? Chart
+    {
+        get => (ChartDataset?)GetValue(ChartProperty);
+        set => SetValue(ChartProperty, value);
+    }
+
+    public event EventHandler<FeatureObject>? FeatureSelected;
+
+    public ChartCanvas()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+    }
+
+    private static void OnChartChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var control = (ChartCanvas)d;
+        control._zoom = 1;
+        control._pan = new Point();
+        control._hiddenLayers.Clear();
+        if (control.Chart is not null)
+        {
+            var projected = control.Chart.SpatialObjects.Values.SelectMany(s => s.Coordinates)
+                .Select(CoordinateTransform.ToWebMercator).ToArray();
+            if (projected.Length > 0)
+            {
+                control._minX = projected.Min(p => p.X); control._maxX = projected.Max(p => p.X);
+                control._minY = projected.Min(p => p.Y); control._maxY = projected.Max(p => p.Y);
+                if (Math.Abs(control._maxX - control._minX) < 1) { control._minX -= 500; control._maxX += 500; }
+                if (Math.Abs(control._maxY - control._minY) < 1) { control._minY -= 500; control._maxY += 500; }
+            }
+        }
+        control.InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(218, 232, 231)), null, new Rect(RenderSize));
+        if (Chart is null || Chart.SpatialObjects.Count == 0)
+        {
+            DrawLabel(dc, "Open an S-57 ENC cell to display chart data", new Point(20, 24));
+            return;
+        }
+
+        var water = new SolidColorBrush(Color.FromRgb(218, 232, 231));
+        var coast = new Pen(new SolidColorBrush(Color.FromRgb(54, 91, 88)), 1.2);
+        foreach (var feature in Chart.Features.Values)
+        {
+            if (_hiddenLayers.Contains(feature.Frid.ObjectClass)) continue;
+            var points = Chart.BuildGeometry(feature);
+            if (points.Count == 0) continue;
+            var screen = points.Select(ToScreen).ToArray();
+            var geometry = new StreamGeometry();
+            using (var ctx = geometry.Open())
+            {
+                ctx.BeginFigure(screen[0], feature.Frid.Primitive == 3, feature.Frid.Primitive == 3);
+                if (screen.Length > 1) ctx.PolyLineTo(screen.Skip(1).ToArray(), true, true);
+            }
+            geometry.Freeze();
+            var brush = feature.Frid.Primitive == 3 ? new SolidColorBrush(Color.FromArgb(65, 235, 190, 90)) : null;
+            dc.DrawGeometry(brush, coast, geometry);
+            if (feature.Frid.Primitive == 1)
+                dc.DrawEllipse(Brushes.DarkSlateBlue, null, screen[0], 2.5, 2.5);
+        }
+        DrawLabel(dc, "Wheel: zoom   ·   Drag: pan   ·   Click: inspect", new Point(12, 12));
+    }
+
+    public void SetLayerVisibility(ushort objectClass, bool visible)
+    {
+        if (visible) _hiddenLayers.Remove(objectClass);
+        else _hiddenLayers.Add(objectClass);
+        InvalidateVisual();
+    }
+
+    public void FocusFeature(FeatureObject feature)
+    {
+        var points = Chart?.BuildGeometry(feature);
+        if (points is null || points.Count == 0) return;
+        var center = points[points.Count / 2];
+        var screen = ToScreen(center);
+        _pan = new Point(_pan.X + ActualWidth / 2 - screen.X, _pan.Y + ActualHeight / 2 - screen.Y);
+        InvalidateVisual();
+    }
+
+    private Point ToScreen(GeoCoordinate coordinate)
+    {
+        var width = Math.Max(ActualWidth, 1);
+        var height = Math.Max(ActualHeight, 1);
+        var projected = CoordinateTransform.ToWebMercator(coordinate);
+        var spanX = Math.Max(_maxX - _minX, 1);
+        var spanY = Math.Max(_maxY - _minY, 1);
+        var scale = Math.Min(width / spanX, height / spanY) * 0.9 * _zoom;
+        var x = (projected.X - (_minX + _maxX) / 2) * scale + width / 2 + _pan.X;
+        var y = -((projected.Y - (_minY + _maxY) / 2) * scale) + height / 2 + _pan.Y;
+        return new Point(x, y);
+    }
+
+    private void DrawLabel(DrawingContext dc, string text, Point origin)
+    {
+        var formatted = new FormattedText(text, System.Globalization.CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, Brushes.DarkSlateGray,
+            VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        dc.DrawText(formatted, origin);
+    }
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        var cursor = e.GetPosition(this);
+        var oldZoom = _zoom;
+        _zoom = Math.Clamp(_zoom * (e.Delta > 0 ? 1.2 : 1 / 1.2), 0.2, 80);
+        var factor = _zoom / oldZoom;
+        _pan = new Point(cursor.X - (cursor.X - _pan.X) * factor, cursor.Y - (cursor.Y - _pan.Y) * factor);
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        _dragging = true;
+        _dragMoved = false;
+        _dragStart = e.GetPosition(this);
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (!_dragging || e.LeftButton != MouseButtonState.Pressed) return;
+        var point = e.GetPosition(this);
+        if ((point - _dragStart).Length > 3) _dragMoved = true;
+        _pan = new Point(_pan.X + point.X - _dragStart.X, _pan.Y + point.Y - _dragStart.Y);
+        _dragStart = point;
+        InvalidateVisual();
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (!_dragging) return;
+        _dragging = false;
+        ReleaseMouseCapture();
+        if (_dragMoved) return;
+        var click = e.GetPosition(this);
+        if (Chart is null) return;
+        FeatureObject? closest = null;
+        var best = 18.0;
+        foreach (var feature in Chart.Features.Values)
+        {
+            if (_hiddenLayers.Contains(feature.Frid.ObjectClass)) continue;
+            var distance = DistanceToFeature(feature, click);
+            if (distance < best) { best = distance; closest = feature; }
+        }
+        if (closest is not null) FeatureSelected?.Invoke(this, closest);
+    }
+
+    private double DistanceToFeature(FeatureObject feature, Point click)
+    {
+        var points = Chart!.BuildGeometry(feature).Select(ToScreen).ToArray();
+        if (points.Length == 0) return double.PositiveInfinity;
+        if (feature.Frid.Primitive == 3 && points.Length >= 3 && IsInsidePolygon(click, points))
+            return 0;
+
+        var best = points.Min(point => (point - click).Length);
+        for (var i = 1; i < points.Length; i++)
+            best = Math.Min(best, DistanceToSegment(click, points[i - 1], points[i]));
+        if (feature.Frid.Primitive == 3 && points.Length > 2)
+            best = Math.Min(best, DistanceToSegment(click, points[^1], points[0]));
+        return best;
+    }
+
+    private static double DistanceToSegment(Point point, Point start, Point end)
+    {
+        var dx = end.X - start.X;
+        var dy = end.Y - start.Y;
+        var lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared <= double.Epsilon) return (point - start).Length;
+        var projection = Math.Clamp(((point.X - start.X) * dx + (point.Y - start.Y) * dy) /
+                                    lengthSquared, 0, 1);
+        var nearest = new Point(start.X + projection * dx, start.Y + projection * dy);
+        return (point - nearest).Length;
+    }
+
+    private static bool IsInsidePolygon(Point point, IReadOnlyList<Point> polygon)
+    {
+        var inside = false;
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            var a = polygon[i];
+            var b = polygon[j];
+            if ((a.Y > point.Y) != (b.Y > point.Y) &&
+                point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X)
+                inside = !inside;
+        }
+        return inside;
+    }
+}
