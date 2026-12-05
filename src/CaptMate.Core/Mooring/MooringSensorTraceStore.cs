@@ -230,9 +230,9 @@ public sealed class MooringSensorTraceStore
 
             if (required.Any(item => item.Quality is DataQuality.Invalid or DataQuality.Stale or DataQuality.Unavailable))
                 invalid++;
-            else if (required.Any(item => item.ReceivedAt is null ||
-                sample.RecordedAt - item.ReceivedAt > maximumAge.Value ||
-                item.ReceivedAt - sample.RecordedAt > TimeSpan.FromSeconds(2)))
+            else if (required.Where(Present).Any(item =>
+                sample.RecordedAt - item.ReceivedAt!.Value > maximumAge.Value ||
+                item.ReceivedAt!.Value - sample.RecordedAt > TimeSpan.FromSeconds(2)))
                 stale++;
             else if (required.Any(item => item.Quality == DataQuality.Estimated))
                 estimated++;
