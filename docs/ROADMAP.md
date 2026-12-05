@@ -104,10 +104,18 @@
 - [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
 - [ ] Full waypoint editing, route construction UI and route catalogue management.
 
-## Stage 7 — DOCK and vessel motion (basic prediction overlay in progress)
+## Stage 7 — DOCK, mooring and vessel motion (operator advisory workflow in progress)
 - [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements, quality note and WPF chart overlay.
-- [ ] DOCK/berth tools, lateral motion, berth clearances and operational prediction UI.
-- [ ] Sensor integrations and unified data-quality presentation.
+- [x] Straight-berth definitions with local SQLite persistence and validation.
+- [x] Validated, persisted vessel profiles including dimensions and GNSS antenna offsets; disable calculations until a saved profile is selected.
+- [x] Persisted mooring limits for GNSS freshness, hull-clearance bands and maximum closing/along-berth speeds.
+- [x] Operator-controlled mooring session phases with append-only SQLite event history, startup restoration and rollback when persistence fails.
+- [x] Explicit NMEA source selection and checksum/freshness validation for mooring position, true heading, SOG and COG; reject missing or invalid inputs.
+- [x] Live advisory calculations for hull/antenna clearance, along-berth position, closing/along-berth speed and estimated hull-contact time.
+- [x] WPF berth-face and approximate vessel-footprint chart overlay with antenna-offset compensation.
+- [ ] Curved/multi-face berth geometry, fenders/bollards, tide/current/wind effects and validated hull-clearance envelopes.
+- [ ] Sensor fusion, independent GNSS/heading integrity monitoring and real-vessel acceptance testing.
+- [ ] Audit export, multi-session browsing and sensor-trace recording.
 
 ## Stage 8 — Weather, tides, recording and packaging (recording and portable packaging core complete)
 - [ ] Licensed weather/current/tide providers, timestamped forecasts and route overlays.
