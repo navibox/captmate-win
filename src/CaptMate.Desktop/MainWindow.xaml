@@ -1,0 +1,186 @@
+<Window x:Class="CaptMate.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CaptMate Pilot" Height="900" Width="1600" MinHeight="700" MinWidth="1180"
+        WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="54"/><RowDefinition Height="*"/><RowDefinition Height="28"/></Grid.RowDefinitions>
+    <Border Grid.Row="0" Background="#101D27" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1">
+      <Grid Margin="18,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="250"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border Width="34" Height="34" CornerRadius="7" Background="{StaticResource Accent}">
+            <TextBlock Text="C" FontSize="21" FontWeight="Bold" Foreground="#07191D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="CaptMate" FontSize="19" FontWeight="SemiBold"/>
+            <TextBlock Text="PILOT · WINDOWS" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          </StackPanel>
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="PILOT WORKSPACE  ·  NAVIGATION / ROUTES / AIS / CHARTS"
+                   Foreground="{StaticResource SecondaryText}" FontSize="11" FontWeight="SemiBold"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Content="Open ENC / S-57" Click="OpenEncChart_Click" Padding="13,7" Margin="0,0,10,0" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
+          <ComboBox x:Name="EncColorSchemeBox" Width="94" Height="30" SelectedIndex="0" SelectionChanged="EncColorScheme_SelectionChanged" ToolTip="ENC display palette">
+            <ComboBoxItem Content="Day" Tag="Day"/><ComboBoxItem Content="Dusk" Tag="Dusk"/><ComboBoxItem Content="Night" Tag="Night"/>
+          </ComboBox>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Background="#172630" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1">
+      <Grid Margin="16,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="1.7*"/></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Ellipse x:Name="ConnectionIndicator" Width="8" Height="8" Fill="#D19A45" Margin="0,0,8,0"/>
+          <TextBlock x:Name="ConnectionStatus" Text="NO CHART SOURCE" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="OWN SHIP" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          <TextBlock x:Name="OwnShipDataText" Text="No valid position" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <TextBlock Text="MOTION / PREDICTION" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          <TextBlock x:Name="MotionPredictionText" Text="Unavailable" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+        <TextBlock Grid.Column="3" x:Name="NmeaStatusText" Text="NMEA: no sources configured" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0"/>
+        <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="12,0,0,0">
+          <TextBlock Text="CPA / TCPA ADVISORY" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          <TextBlock x:Name="CpaAlarmStatusText" Text="Awaiting valid navigation data" FontSize="10" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="2">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="370"/></Grid.ColumnDefinitions>
+      <Grid Grid.Column="0" Background="#0D1921">
+        <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/><RowDefinition Height="28"/></Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#14232D" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1">
+          <DockPanel Margin="12,0">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="CHART" FontSize="10" FontWeight="Bold" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+              <Button Content="−" Width="30" Height="27" Click="ZoomOut_Click" Margin="0,0,5,0"/>
+              <Button Content="+" Width="30" Height="27" Click="ZoomIn_Click" Margin="0,0,12,0"/>
+              <TextBlock x:Name="ZoomLabel" Text="ZOOM —" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Right" Text="Drag to pan · Scroll to zoom" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+          </DockPanel>
+        </Border>
+        <Border Grid.Row="1" ClipToBounds="True" Background="#0D1921">
+          <Grid>
+            <Canvas x:Name="ChartCanvas" Background="#0D1921" ClipToBounds="True" SizeChanged="ChartCanvas_SizeChanged" MouseLeftButtonDown="ChartCanvas_MouseLeftButtonDown" MouseLeftButtonUp="ChartCanvas_MouseLeftButtonUp" MouseMove="ChartCanvas_MouseMove" MouseWheel="ChartCanvas_MouseWheel"/>
+            <StackPanel x:Name="EmptyState" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+              <TextBlock Text="CAPTMATE NAVIGATION WORKSPACE" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/>
+              <TextBlock Text="Load charts to begin" FontSize="24" FontWeight="SemiBold" Margin="0,12,0,8" HorizontalAlignment="Center"/>
+              <TextBlock Text="Open an authorized ENC/S-57 dataset or configure a raster tile source. Navigation overlays and data panels remain available alongside the chart." Foreground="{StaticResource SecondaryText}" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" LineHeight="21"/>
+              <Border Background="#172630" BorderBrush="#2B414B" BorderThickness="1" CornerRadius="7" Padding="12,9" Margin="0,22,0,0" HorizontalAlignment="Center">
+                <TextBlock Text="CHART SOURCE REQUIRED · VERIFY DATA BEFORE USE" FontSize="10" Foreground="#D4B06E"/>
+              </Border>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Grid.Row="2" Background="#14212B" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0" Padding="10,0">
+          <DockPanel>
+            <TextBlock x:Name="ChartMessage" Text="Waiting for chart source configuration." FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="AttributionText" DockPanel.Dock="Right" Text="" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+          </DockPanel>
+        </Border>
+      </Grid>
+      <Border Grid.Column="1" Background="{StaticResource PanelBackground}" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1,0,0,0">
+        <TabControl x:Name="WorkspaceTabs" Background="{StaticResource PanelBackground}" BorderThickness="0" Padding="5" SelectedIndex="0">
+          <TabItem Header="Charts"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="CHART SOURCE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,12"/>
+                        <TextBlock Text="Provider name" FontSize="11" Margin="0,0,0,5"/>
+                        <TextBox x:Name="SourceNameBox" Text="My chart provider" Margin="0,0,0,10" Padding="7"/>
+                        <TextBlock Text="Tile matrix Y origin" FontSize="11" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="YOriginBox" SelectedIndex="0" Padding="6" Margin="0,0,0,10">
+                            <ComboBoxItem Content="XYZ · Top-left origin" Tag="TopLeft"/>
+                            <ComboBoxItem Content="TMS · Bottom-left origin" Tag="BottomLeft"/>
+                        </ComboBox>
+                        <TextBlock Text="XYZ / TMS tile URL template" FontSize="11" Margin="0,0,0,5"/>
+                        <TextBox x:Name="UrlTemplateBox" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="54" Padding="7" Margin="0,0,0,5"
+                                 ToolTip="Example format: https://provider.example/tiles/{z}/{x}/{y}.png"/>
+                        <TextBlock Text="Must contain {z}, {x}, {y}; HTTP(S) only." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock Text="Required attribution" FontSize="11" Margin="0,0,0,5"/>
+                        <TextBox x:Name="AttributionBox" TextWrapping="Wrap" MinHeight="48" Padding="7" Margin="0,0,0,12"/>
+                        <Button Content="Apply source to base layer" Click="ApplySource_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#081719" FontWeight="SemiBold" BorderThickness="0"/>
+                        <Button Content="Add online raster overlay" Click="AddOnlineLayer_Click" Padding="8" Margin="0,8,0,0"/>
+                        <Button Content="Open offline MBTiles…" Click="OpenMbTiles_Click" Padding="8" Margin="0,8,0,0"/>
+                        <Button Content="Add offline MBTiles overlay…" Click="AddOfflineLayer_Click" Padding="8" Margin="0,8,0,0"/>
+                        <TextBlock Text="Offline MBTiles files are opened read-only. Their metadata and attribution are shown; missing tiles remain blank." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <TextBlock Text="CHART LAYERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Manage raster and ENC vector layers together, including visibility, opacity and draw order." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Selected layer" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,4"/>
+                        <ComboBox x:Name="LayerSourceTargetBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="LayerSourceTarget_SelectionChanged" Padding="6" Margin="0,0,0,8"/>
+                        <TextBlock Text="Layer display name" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="LayerNameBox" Padding="7" Margin="0,0,0,8"/>
+                        <Button Content="Update selected layer · online source" Click="UpdateSelectedOnlineLayer_Click" Padding="8"/>
+                        <Button Content="Update selected layer · offline MBTiles…" Click="UpdateSelectedOfflineLayer_Click" Padding="8" Margin="0,6,0,8"/>
+                        <StackPanel x:Name="LayerPanel"/></StackPanel></ScrollViewer></TabItem>
+          <TabItem Header="Routes"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="ROUTES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Imported GPX routes are planning overlays only; they are not checked for navigational safety." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <Button Content="Import GPX routes…" Click="ImportGpxRoutes_Click" Padding="8"/>
+                        <ListBox x:Name="RouteListBox" DisplayMemberPath="Name" SelectionChanged="RouteListBox_SelectionChanged" MinHeight="72" MaxHeight="150" Margin="0,8,0,6"/>
+                        <TextBlock x:Name="RouteSummaryText" Text="No route selected." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Active route leg" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="RouteLegBox" SelectionChanged="RouteLegBox_SelectionChanged" Padding="6" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="RouteProgressText" Text="Route monitoring unavailable." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <Button Content="Export selected route…" Click="ExportSelectedRoute_Click" Padding="8"/></StackPanel></ScrollViewer></TabItem>
+          <TabItem Header="AIS / NMEA"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="NMEA / AIS DATA" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Transport" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="NmeaTransportBox" SelectedIndex="0" Padding="6" Margin="0,0,0,8">
+                            <ComboBoxItem Content="TCP client" Tag="TcpClient"/>
+                            <ComboBoxItem Content="UDP listener" Tag="UdpListener"/>
+                        </ComboBox>
+                        <TextBlock Text="Source ID / display name" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="NmeaSourceIdBox" Text="nmea-1" Padding="6" Margin="0,0,0,6"/>
+                        <TextBox x:Name="NmeaSourceNameBox" Text="NMEA source 1" Padding="6" Margin="0,0,0,8"/>
+                        <TextBlock Text="TCP host (UDP listens on all interfaces)" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="NmeaHostBox" Text="127.0.0.1" Padding="6" Margin="0,0,0,6"/>
+                        <TextBlock Text="Port" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBox x:Name="NmeaPortBox" Text="10110" Padding="6" Margin="0,0,0,8"/>
+                        <Button Content="Add source profile" Click="AddNmeaProfile_Click" Padding="7"/>
+                        <ListBox x:Name="NmeaProfileListBox" DisplayMemberPath="Name" SelectionChanged="NmeaProfileListBox_SelectionChanged" MinHeight="60" MaxHeight="110" Margin="0,8,0,6"/>
+                        <DockPanel Margin="0,0,0,8">
+                            <Button Content="Start selected" Click="StartNmeaSource_Click" Padding="7" Margin="0,0,6,0"/>
+                            <Button Content="Stop selected" Click="StopNmeaSource_Click" Padding="7"/>
+                        </DockPanel>
+                        <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <ListBox x:Name="AisTargetListBox" MinHeight="50" MaxHeight="150" Margin="0,0,0,8"/>
+                        <TextBlock Text="CPA threshold (NM) / TCPA window (minutes)" FontSize="9" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBox x:Name="CpaThresholdBox" Text="1.0" Padding="5" Width="70" Margin="0,0,6,0"/>
+                            <TextBox x:Name="CpaHorizonBox" Text="20" Padding="5" Width="70"/>
+                            <Button Content="Apply" Click="ApplyCpaThresholds_Click" Padding="6" Margin="6,0,0,0"/>
+                        </DockPanel>
+                        <Button Content="Acknowledge selected target warning" Click="AcknowledgeCpaAlarm_Click" Padding="7" Margin="0,0,0,8"/>
+                        <TextBlock Text="CPA/TCPA are approximate situational-awareness estimates, not collision-avoidance alarms." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button Content="Record NMEA…" Click="StartRecording_Click" Padding="7" Margin="0,0,6,0"/>
+                            <Button Content="Stop recording" Click="StopRecording_Click" Padding="7"/>
+                        </DockPanel>
+                        <Button Content="Replay NMEA log…" Click="ReplayRecording_Click" Padding="7" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="RecordingStatusText" Text="Recording stopped." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/></StackPanel></ScrollViewer></TabItem>
+          <TabItem Header="Settings"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
+                        <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
+                        <TextBox x:Name="LatitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>
+                        <TextBlock Text="Longitude (−180 to 180)" FontSize="11" Margin="0,0,0,5"/>
+                        <TextBox x:Name="LongitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>
+                        <TextBlock Text="Zoom level (0–22)" FontSize="11" Margin="0,0,0,5"/>
+                        <TextBox x:Name="ZoomBox" Text="3" Padding="7" Margin="0,0,0,12"/>
+                        <Button Content="Go to view" Click="GoToView_Click" Padding="8"/>
+                        <TextBlock Text="SOURCE STATUS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
+                        <TextBlock x:Name="SourceStatusText" Text="No source configured." FontSize="11" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
+                        <Border Background="#1D2D38" BorderBrush="#2B3B48" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,16,0,0">
+                            <TextBlock Text="This is a general raster tile viewer, not an ENC/S-57/S-52 chart system. Tile availability, correctness and licensing depend on the provider. Never use this display as the sole means of navigation." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
+                        </Border></StackPanel></ScrollViewer></TabItem>
+        </TabControl>
+      </Border>
+    </Grid>
+    <Border Grid.Row="3" Background="#101D27" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,1,0,0">
+      <DockPanel Margin="12,0">
+        <TextBlock Text="CaptMate Windows · Pilot workspace" Foreground="{StaticResource SecondaryText}" FontSize="10" VerticalAlignment="Center"/>
+        <TextBlock Text="CPA / TCPA ARE ADVISORY · NOT A CERTIFIED COLLISION-AVOIDANCE SYSTEM" Foreground="#D4B06E" FontSize="9" VerticalAlignment="Center" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

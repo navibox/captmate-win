@@ -1,0 +1,40 @@
+name: Windows package and release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-win-x64-portable:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore CaptMate.sln
+      - name: Build and test
+        run: |
+          dotnet build CaptMate.sln --configuration Release --no-restore
+          dotnet test tests/CaptMate.Enc.Tests/CaptMate.Enc.Tests.csproj --configuration Release --no-build
+      - name: Publish self-contained Windows x64 application
+        run: >
+          dotnet publish src/CaptMate.Desktop/CaptMate.Desktop.csproj
+          --configuration Release --runtime win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          --output artifacts/publish
+      - name: Create portable ZIP
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/CaptMate-Windows-x64-Portable.zip -CompressionLevel Optimal
+      - name: Upload portable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: CaptMate-Windows-x64-Portable
+          path: artifacts/CaptMate-Windows-x64-Portable.zip
+          if-no-files-found: error
+          retention-days: 14

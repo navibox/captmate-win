@@ -1,0 +1,1875 @@
+using System.Globalization;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using System.Windows.Media;
+
+using Microsoft.Win32;
+using CaptMate.Core.Charts;
+using CaptMate.Core.Geo;
+using CaptMate.Core.Models;
+using CaptMate.Core.Recording;
+using CaptMate.Core.Networking;
+using CaptMate.Core.Parsing;
+using CaptMate.Core.Diagnostics;
+using CaptMate.Core.S57;
+
+namespace CaptMate.Desktop;
+
+public partial class MainWindow : Window
+{
+    private readonly TileLoader _tileLoader;
+    private readonly ChartSettingsStore _settingsStore;
+    private readonly List<ChartLayer> _layers = new();
+    private readonly List<ChartLayerSourceSettings> _layerSources = new();
+    private readonly Dictionary<string, ChartDataset> _encDatasets = new(StringComparer.Ordinal);
+    private S52ColorScheme _encColorScheme = S52ColorScheme.Day;
+    private readonly List<RoutePlan> _routes = new();
+    private readonly NmeaSourceManager _nmeaSources = new();
+    private readonly NmeaConnectionProfileStore _nmeaProfileStore;
+    private readonly NmeaDiagnosticHistoryStore _diagnosticHistoryStore;
+    private System.Windows.Threading.DispatcherTimer? _diagnosticHistoryTimer;
+    private readonly RouteLibraryStore _routeLibraryStore;
+    private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
+    private readonly HashSet<string> _runningNmeaSourceIds = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, AisNmeaProcessor> _aisProcessors = new(StringComparer.Ordinal);
+    private readonly AisTargetStore _aisTargets = new();
+    private CpaAlarmMonitor _cpaAlarmMonitor = new(new CpaAlarmThresholds(1.0, TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(2)));
+    private double _cpaThresholdNauticalMiles = 1.0;
+    private int _cpaHorizonMinutes = 20;
+    private readonly NmeaDiagnostics _nmeaDiagnostics = new();
+    private NmeaRecordingWriter? _recordingWriter;
+    private bool _replayRunning;
+    private RoutePlan? _selectedRoute;
+    private int _activeRouteLegIndex;
+    private readonly Dictionary<string, MbTilesReader> _layerReaders = new(StringComparer.Ordinal);
+    private MbTilesReader? _mbTilesReader;
+    private string? _offlineMbTilesPath;
+    private CancellationTokenSource? _renderCancellation;
+    private TileSourceDefinition? _source;
+    private GeoPosition _center = new(0, 0);
+    private int _zoom = 3;
+    private Point? _dragOrigin;
+    private GeoPosition _dragCenter;
+    private bool _closing;
+    private bool _shutdownPrepared;
+    private int _renderVersion;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        var cachePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "TileCache");
+        _tileLoader = new TileLoader(cachePath);
+        _settingsStore = new ChartSettingsStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "chart-settings.json"));
+        _nmeaProfileStore = new NmeaConnectionProfileStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "nmea-sources.json"));
+        _routeLibraryStore = new RouteLibraryStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Routes"));
+        _diagnosticHistoryStore = new NmeaDiagnosticHistoryStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Diagnostics", "nmea-history.jsonl"));
+        UpdateZoomLabel();
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        var loaded = await _settingsStore.LoadAsync();
+        if (loaded.Status == ChartSettingsLoadStatus.Loaded)
+        {
+            _center = loaded.Settings.Center;
+            _zoom = loaded.Settings.Zoom;
+            _cpaThresholdNauticalMiles = loaded.Settings.CpaMinimumDistanceNauticalMiles;
+            _cpaHorizonMinutes = loaded.Settings.CpaWarningHorizonMinutes;
+            CpaThresholdBox.Text = _cpaThresholdNauticalMiles.ToString("F1", CultureInfo.InvariantCulture);
+            CpaHorizonBox.Text = _cpaHorizonMinutes.ToString(CultureInfo.InvariantCulture);
+            _cpaAlarmMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
+                _cpaThresholdNauticalMiles, TimeSpan.FromMinutes(_cpaHorizonMinutes), TimeSpan.FromMinutes(2)));
+            _source = loaded.Settings.TileSource;
+            _layers.AddRange(loaded.Settings.Layers.Where(layer => layer.Kind != ChartLayerKind.Enc));
+            _layerSources.AddRange(loaded.Settings.LayerSources);
+            UpdateCenterFields();
+            UpdateZoomLabel();
+            if (!string.IsNullOrWhiteSpace(loaded.Settings.OfflineMbTilesPath))
+            {
+                await RestoreOfflineMbTilesAsync(loaded.Settings.OfflineMbTilesPath);
+            }
+            else if (_source is not null)
+            {
+                SourceNameBox.Text = _source.Name;
+                UrlTemplateBox.Text = _source.UrlTemplate;
+                AttributionBox.Text = _source.Attribution;
+                YOriginBox.SelectedIndex = _source.YOrigin == TileYOrigin.BottomLeft ? 1 : 0;
+                AttributionText.Text = _source.Attribution;
+                SourceStatusText.Text = $"Restored: {_source.Name}";
+                ConnectionStatus.Text = "CHART SOURCE RESTORED";
+                ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+                EmptyState.Visibility = Visibility.Collapsed;
+            }
+        }
+        else if (loaded.Status is ChartSettingsLoadStatus.Invalid or ChartSettingsLoadStatus.IoError)
+        {
+            SourceStatusText.Text = $"Saved chart settings could not be loaded: {loaded.Error}";
+        }
+
+        try
+        {
+            var routeEntries = await _routeLibraryStore.LoadAllAsync();
+            _routes.AddRange(routeEntries.Where(item => item.IsValid).Select(item => item.Route!));
+            RouteListBox.ItemsSource = _routes.ToArray();
+            var invalidRouteFiles = routeEntries.Count(item => !item.IsValid);
+            if (invalidRouteFiles > 0)
+                ChartMessage.Text = $"{invalidRouteFiles} saved GPX route file(s) could not be loaded.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            ChartMessage.Text = $"Saved route library could not be loaded: {exception.Message}";
+        }
+
+        try
+        {
+            _nmeaProfiles.AddRange(await _nmeaProfileStore.LoadAsync());
+            NmeaProfileListBox.ItemsSource = _nmeaProfiles.ToArray();
+            if (_nmeaProfiles.Count > 0)
+                NmeaProfileListBox.SelectedIndex = 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            NmeaStatusText.Text = $"Saved NMEA profiles could not be loaded: {exception.Message}";
+        }
+
+        EnsureBaseLayer();
+        // Migrate pre-layer-source settings into the new per-layer source model.
+        if (!_layerSources.Any(item => item.Layer.Id == "base-raster"))
+        {
+            if (_source is not null)
+                _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+                    onlineTileSource: _source));
+            else if (_offlineMbTilesPath is not null)
+                _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+                    offlineMbTilesPath: _offlineMbTilesPath));
+        }
+        await RestoreConfiguredLayerReadersAsync();
+        _diagnosticHistoryTimer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(30)
+        };
+        _diagnosticHistoryTimer.Tick += async (_, _) => await PersistDiagnosticSnapshotAsync();
+        _diagnosticHistoryTimer.Start();
+        RefreshLayerPanel();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_shutdownPrepared)
+            return;
+
+        e.Cancel = true;
+        if (_closing)
+            return;
+
+        _closing = true;
+        _diagnosticHistoryTimer?.Stop();
+        _renderCancellation?.Cancel();
+        try
+        {
+            try { await _nmeaSources.DisposeAsync(); }
+            catch (Exception exception) { NmeaStatusText.Text = $"NMEA shutdown warning: {exception.Message}"; }
+
+            if (_recordingWriter is not null)
+            {
+                try { await _recordingWriter.DisposeAsync(); }
+                catch (Exception exception) { RecordingStatusText.Text = $"Recording shutdown warning: {exception.Message}"; }
+                _recordingWriter = null;
+            }
+        }
+        finally
+        {
+            _tileLoader.Dispose();
+            var readers = new HashSet<MbTilesReader>(_layerReaders.Values);
+            if (_mbTilesReader is not null) readers.Add(_mbTilesReader);
+            foreach (var reader in readers) reader.Dispose();
+            _layerReaders.Clear();
+            _mbTilesReader = null;
+            _shutdownPrepared = true;
+            Close();
+        }
+    }
+
+    private void ChartCanvas_SizeChanged(object sender, SizeChangedEventArgs e) => RenderVisibleTiles();
+
+    private async void ApplySource_Click(object sender, RoutedEventArgs e)
+    {
+        var urlTemplate = UrlTemplateBox.Text.Trim();
+        var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
+            ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
+        var sourceId = CreateTileSourceId(urlTemplate, yOrigin, 256);
+        var candidate = new TileSourceDefinition(sourceId, SourceNameBox.Text.Trim(),
+            urlTemplate, AttributionBox.Text.Trim(), 0, 22, 256, yOrigin);
+        var errors = candidate.Validate();
+        if (errors.Count > 0)
+        {
+            SetSourceError(string.Join(Environment.NewLine, errors));
+            return;
+        }
+
+        RetireReader(_mbTilesReader);
+        _mbTilesReader = null;
+        _layerReaders.Remove("base-raster");
+        _source = candidate;
+        _offlineMbTilesPath = null;
+        EnsureBaseLayer(candidate.Name, candidate.Attribution);
+        _layerSources.RemoveAll(item => item.Layer.Id == "base-raster");
+        _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+            onlineTileSource: candidate));
+        RefreshLayerPanel();
+        _zoom = GetZoomRange().Clamp(_zoom);
+        UpdateZoomLabel();
+        ConnectionStatus.Text = "CHART SOURCE CONFIGURED";
+        ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+        SourceStatusText.Text = $"Configured: {candidate.Name}\nTiles load on demand from the supplied endpoint.";
+        AttributionText.Text = candidate.Attribution;
+        EmptyState.Visibility = Visibility.Collapsed;
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private void LayerSourceTarget_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (LayerSourceTargetBox.SelectedValue is not string layerId)
+            return;
+        var layer = _layers.FirstOrDefault(item => item.Id == layerId);
+        if (layer is null) return;
+
+        LayerNameBox.Text = layer.Name;
+        var binding = _layerSources.FirstOrDefault(item => item.Layer.Id == layerId);
+        if (binding?.OnlineTileSource is { } source)
+        {
+            SourceNameBox.Text = source.Name;
+            UrlTemplateBox.Text = source.UrlTemplate;
+            AttributionBox.Text = source.Attribution;
+            YOriginBox.SelectedIndex = source.YOrigin == TileYOrigin.BottomLeft ? 1 : 0;
+        }
+        else if (binding?.OfflineMbTilesPath is { } path)
+        {
+            SourceNameBox.Text = layer.Name;
+            UrlTemplateBox.Text = string.Empty;
+            AttributionBox.Text = layer.Attribution ?? string.Empty;
+            SourceStatusText.Text = $"Selected offline layer: {path}";
+        }
+    }
+
+    private async void UpdateSelectedOnlineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (LayerSourceTargetBox.SelectedValue is not string layerId)
+        {
+            ChartMessage.Text = "Select a chart layer to update first.";
+            return;
+        }
+
+        var index = _layers.FindIndex(item => item.Id == layerId);
+        if (index < 0 || _layers[index].Kind != ChartLayerKind.RasterTiles) return;
+        var oldLayer = _layers[index];
+        var urlTemplate = UrlTemplateBox.Text.Trim();
+        var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
+            ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
+        var name = string.IsNullOrWhiteSpace(LayerNameBox.Text) ? SourceNameBox.Text.Trim() : LayerNameBox.Text.Trim();
+        var attribution = AttributionBox.Text.Trim();
+        var candidate = new TileSourceDefinition(CreateTileSourceId(urlTemplate, yOrigin, 256),
+            SourceNameBox.Text.Trim(), urlTemplate, attribution, 0, 22, 256, yOrigin);
+        var errors = candidate.Validate();
+        if (errors.Count > 0)
+        {
+            SetSourceError(string.Join(Environment.NewLine, errors));
+            return;
+        }
+
+        if (_layerReaders.Remove(layerId, out var previousReader))
+            RetireReader(previousReader);
+        var updatedLayer = new ChartLayer(oldLayer.Id, name, oldLayer.Kind, oldLayer.IsVisible,
+            oldLayer.Opacity, oldLayer.ZIndex, attribution);
+        _layers[index] = updatedLayer;
+        _layerSources.RemoveAll(item => item.Layer.Id == layerId);
+        _layerSources.Add(new ChartLayerSourceSettings(updatedLayer, onlineTileSource: candidate));
+        if (layerId == "base-raster")
+        {
+            _mbTilesReader = null;
+            _offlineMbTilesPath = null;
+            _source = candidate;
+            SourceStatusText.Text = $"Configured: {candidate.Name}";
+            AttributionText.Text = attribution;
+        }
+        RefreshLayerPanel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void UpdateSelectedOfflineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (LayerSourceTargetBox.SelectedValue is not string layerId)
+        {
+            ChartMessage.Text = "Select a chart layer to update first.";
+            return;
+        }
+
+        var index = _layers.FindIndex(item => item.Id == layerId);
+        if (index < 0 || _layers[index].Kind != ChartLayerKind.RasterTiles) return;
+        var dialog = new OpenFileDialog
+        {
+            Title = "Replace selected layer with offline MBTiles",
+            Filter = "MBTiles databases (*.mbtiles)|*.mbtiles|SQLite databases (*.sqlite;*.db)|*.sqlite;*.db|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        MbTilesReader? candidate = null;
+        try
+        {
+            candidate = await Task.Run(() => MbTilesReader.Open(dialog.FileName));
+            var metadata = candidate.Metadata;
+            if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new MbTilesException("Only raster MBTiles can be rendered; PBF/MVT vector rendering is not implemented.");
+
+            var oldLayer = _layers[index];
+            var name = string.IsNullOrWhiteSpace(LayerNameBox.Text) ? metadata.Name : LayerNameBox.Text.Trim();
+            var updatedLayer = new ChartLayer(oldLayer.Id, name, oldLayer.Kind, oldLayer.IsVisible,
+                oldLayer.Opacity, oldLayer.ZIndex, metadata.Attribution);
+            _layers[index] = updatedLayer;
+            _layerSources.RemoveAll(item => item.Layer.Id == layerId);
+            _layerSources.Add(new ChartLayerSourceSettings(updatedLayer,
+                offlineMbTilesPath: Path.GetFullPath(dialog.FileName)));
+            if (_layerReaders.Remove(layerId, out var previousReader))
+                RetireReader(previousReader);
+            _layerReaders[layerId] = candidate;
+            candidate = null;
+
+            if (layerId == "base-raster")
+            {
+                _mbTilesReader = _layerReaders[layerId];
+                _source = null;
+                _offlineMbTilesPath = Path.GetFullPath(dialog.FileName);
+                SourceStatusText.Text = $"Offline MBTiles · {metadata.Name}";
+                AttributionText.Text = metadata.Attribution;
+                _zoom = GetZoomRange().Clamp(_zoom);
+                UpdateZoomLabel();
+            }
+
+            RefreshLayerPanel();
+            await SaveSettingsAsync();
+            await RenderVisibleTilesAsync();
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not update selected layer: {exception.Message}";
+        }
+        finally
+        {
+            candidate?.Dispose();
+        }
+    }
+
+    private void EncColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (EncColorSchemeBox.SelectedItem is not ComboBoxItem item ||
+            !Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
+            return;
+        _encColorScheme = scheme;
+        if (IsLoaded) RenderVisibleTiles();
+    }
+
+    private void RegisterEncDataset(ChartDataset chart, string displayName)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        var identity = string.IsNullOrWhiteSpace(chart.DatasetName) ? displayName : chart.DatasetName;
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+        var layerId = "enc-" + hash[..16].ToLowerInvariant();
+        var existing = _layers.FindIndex(layer => layer.Id == layerId);
+        var layer = existing >= 0
+            ? new ChartLayer(layerId, displayName, ChartLayerKind.Enc, _layers[existing].IsVisible,
+                _layers[existing].Opacity, _layers[existing].ZIndex, "S-57 ENC vector data")
+            : new ChartLayer(layerId, displayName, ChartLayerKind.Enc, true, 1.0,
+                _layers.Count == 0 ? 0 : _layers.Max(item => item.ZIndex) + 1, "S-57 ENC vector data");
+        if (existing >= 0) _layers[existing] = layer;
+        else _layers.Add(layer);
+        _encDatasets[layerId] = chart;
+        RefreshLayerPanel();
+        _ = SaveSettingsAsync();
+        _ = RenderVisibleTilesAsync();
+        ChartMessage.Text = $"ENC layer loaded: {displayName} · {chart.Features.Count} features";
+    }
+
+    private static string BuildEncFeatureTooltip(FeatureObject feature)
+    {
+        var lines = new List<string>
+        {
+            $"S-57 object class: {feature.Frid.ObjectClass}",
+            $"Record ID: {feature.Frid.RecordId}",
+            $"Primitive: {feature.Frid.Primitive switch { 1 => "Point", 2 => "Line", 3 => "Area", _ => "Unknown" }}"
+        };
+        if (feature.Foid is { } foid)
+            lines.Add($"FOID: agency {foid.Agency} · ID {foid.FeatureId} · subdivision {foid.Subdivision}");
+        foreach (var attribute in feature.Attributes)
+        {
+            var value = string.IsNullOrWhiteSpace(attribute.Value) ? "(empty)" : attribute.Value;
+            lines.Add($"Attribute {attribute.Code} [{attribute.SourceTag}]: {value}");
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private void RenderEncLayers()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is FrameworkElement element &&
+                element.Tag is string tag && tag == "enc-vector")
+                ChartCanvas.Children.RemoveAt(index);
+
+        var visibleLayers = _layers
+            .Where(layer => layer.Kind == ChartLayerKind.Enc && layer.IsVisible && layer.Opacity > 0 &&
+                            _encDatasets.ContainsKey(layer.Id))
+            .OrderBy(layer => layer.ZIndex)
+            .ToArray();
+        if (visibleLayers.Length == 0 || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        const int tileSize = 256;
+        var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
+        var worldSize = tileSize * Math.Pow(2, _zoom);
+        var originX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+        var originY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+
+        Point ToCanvasPoint(GeoCoordinate coordinate)
+        {
+            var pixel = WebMercatorProjection.Project(
+                new GeoPosition(coordinate.Latitude, coordinate.Longitude), _zoom, tileSize);
+            var wrappedX = pixel.X + Math.Round((centerPixel.X - pixel.X) / worldSize) * worldSize;
+            return new Point(wrappedX - originX, pixel.Y - originY);
+        }
+
+        foreach (var layer in visibleLayers)
+        {
+            var chart = _encDatasets[layer.Id];
+            foreach (var feature in chart.Features.Values
+                         .OrderBy(feature => S52Portrayal.Resolve(
+                             feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme).DisplayPriority))
+            {
+                var parts = chart.BuildGeometryParts(feature)
+                    .Select(part => part.Select(ToCanvasPoint).ToArray())
+                    .Where(part => part.Length > 0).ToArray();
+                if (parts.Length == 0) continue;
+
+                var style = S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme);
+                static Color ToColor(uint argb) => Color.FromArgb(
+                    (byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+
+                var geometry = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                var isArea = feature.Frid.Primitive == 3;
+                using (var context = geometry.Open())
+                {
+                    foreach (var part in parts)
+                    {
+                        context.BeginFigure(part[0], isArea, isArea);
+                        if (part.Length > 1)
+                            context.PolyLineTo(part.Skip(1).ToArray(), true, true);
+                    }
+                }
+                geometry.Freeze();
+
+                var fill = style.FillArgb >> 24 == 0 ? null : new SolidColorBrush(ToColor(style.FillArgb));
+                var stroke = style.LineArgb >> 24 == 0 ? null :
+                    new Pen(new SolidColorBrush(ToColor(style.LineArgb)), Math.Max(.5, style.LineWidth));
+                var path = new System.Windows.Shapes.Path
+                {
+                    Data = geometry,
+                    Fill = fill,
+                    Stroke = stroke?.Brush,
+                    StrokeThickness = stroke?.Thickness ?? 0,
+                    Opacity = layer.Opacity,
+                    IsHitTestVisible = true,
+                    ToolTip = BuildEncFeatureTooltip(feature),
+                    Tag = "enc-vector"
+                };
+                ToolTipService.SetInitialShowDelay(path, 450);
+                ToolTipService.SetShowDuration(path, 15000);
+                Panel.SetZIndex(path, 1000 + layer.ZIndex * 2);
+                ChartCanvas.Children.Add(path);
+
+                if (style.SymbolRadius > 0 && style.SymbolShape != S52SymbolShape.None)
+                {
+                    var symbolBrush = new SolidColorBrush(ToColor(style.SymbolArgb));
+                    foreach (var part in parts)
+                    {
+                        FrameworkElement marker;
+                        if (style.SymbolShape == S52SymbolShape.Circle)
+                        {
+                            marker = new System.Windows.Shapes.Ellipse
+                            {
+                                Width = style.SymbolRadius * 2,
+                                Height = style.SymbolRadius * 2,
+                                Fill = symbolBrush
+                            };
+                        }
+                        else
+                        {
+                            var radius = style.SymbolRadius;
+                            var points = style.SymbolShape switch
+                            {
+                                S52SymbolShape.Star => Enumerable.Range(0, 10)
+                                    .Select(i =>
+                                    {
+                                        var angle = -Math.PI / 2 + i * Math.PI / 5;
+                                        var r = i % 2 == 0 ? radius : radius * .42;
+                                        return new Point(radius + Math.Cos(angle) * r, radius + Math.Sin(angle) * r);
+                                    }),
+                                S52SymbolShape.Cross => new[]
+                                {
+                                    new Point(radius * .35, 0), new Point(radius * .65, 0),
+                                    new Point(radius * .65, radius * .35), new Point(radius, radius * .35),
+                                    new Point(radius, radius * .65), new Point(radius * .65, radius * .65),
+                                    new Point(radius * .65, radius), new Point(radius * .35, radius),
+                                    new Point(radius * .35, radius * .65), new Point(0, radius * .65),
+                                    new Point(0, radius * .35), new Point(radius * .35, radius * .35)
+                                },
+                                _ => new[]
+                                {
+                                    new Point(radius, 0), new Point(radius * 2, radius),
+                                    new Point(radius, radius * 2), new Point(0, radius)
+                                }
+                            };
+                            marker = new System.Windows.Shapes.Polygon
+                            {
+                                Points = new PointCollection(points),
+                                Fill = symbolBrush,
+                                Width = radius * 2,
+                                Height = radius * 2
+                            };
+                        }
+                        marker.Opacity = layer.Opacity;
+                        marker.IsHitTestVisible = false;
+                        marker.Tag = "enc-vector";
+                        Canvas.SetLeft(marker, part[0].X - style.SymbolRadius);
+                        Canvas.SetTop(marker, part[0].Y - style.SymbolRadius);
+                        Panel.SetZIndex(marker, 1001 + layer.ZIndex * 2);
+                        ChartCanvas.Children.Add(marker);
+                    }
+                }
+            }
+        }
+    }
+
+    private void RenderOwnShipMotionOverlay()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is System.Windows.Shapes.Shape shape && Equals(shape.Tag, "motion-overlay"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        var predictionNow = DateTimeOffset.UtcNow;
+        var state = _navigationProcessors.Values
+            .Select(item => item.Snapshot)
+            .FirstOrDefault(item => item.HasUsablePosition &&
+                item.LatitudeDegrees?.IsUsable == true && item.LongitudeDegrees?.IsUsable == true &&
+                item.CourseOverGroundDegrees?.IsUsable == true &&
+                item.SpeedOverGroundKnots?.IsUsable == true &&
+                predictionNow - item.LatitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
+                predictionNow - item.LongitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
+                predictionNow - item.CourseOverGroundDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
+                predictionNow - item.SpeedOverGroundKnots.ReceivedAt <= TimeSpan.FromSeconds(15));
+        if (state is null || !state.HasUsablePosition)
+        {
+            MotionPredictionText.Text = "Motion prediction unavailable · waiting for valid own-ship data.";
+            return;
+        }
+
+        try
+        {
+            var start = new GeoPosition(state.LatitudeDegrees!.Value, state.LongitudeDegrees!.Value);
+            var prediction = VesselMotionPredictor.Predict(start,
+                state.CourseOverGroundDegrees, state.SpeedOverGroundKnots,
+                state.RateOfTurnDegreesPerMinute, DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(3));
+
+            var centerPixel = WebMercatorProjection.Project(_center, _zoom, 256);
+            var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+            var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+            var points = new PointCollection();
+            var ownPixel = WebMercatorProjection.Project(start, _zoom, 256);
+            points.Add(new Point(ownPixel.X - topLeftX, ownPixel.Y - topLeftY));
+            foreach (var point in prediction.Points)
+            {
+                var pixel = WebMercatorProjection.Project(point.Position, _zoom, 256);
+                points.Add(new Point(pixel.X - topLeftX, pixel.Y - topLeftY));
+            }
+
+            var line = new System.Windows.Shapes.Polyline
+            {
+                Points = points,
+                Stroke = Brushes.DeepSkyBlue,
+                StrokeThickness = 2,
+                StrokeDashArray = new DoubleCollection { 3, 2 },
+                IsHitTestVisible = false,
+                Tag = "motion-overlay"
+            };
+            Panel.SetZIndex(line, int.MaxValue - 2);
+            ChartCanvas.Children.Add(line);
+
+            var marker = new System.Windows.Shapes.Ellipse
+            {
+                Width = 10, Height = 10, Fill = Brushes.DeepSkyBlue,
+                Stroke = Brushes.White, StrokeThickness = 1,
+                IsHitTestVisible = false, Tag = "motion-overlay"
+            };
+            Canvas.SetLeft(marker, points[0].X - 5);
+            Canvas.SetTop(marker, points[0].Y - 5);
+            Panel.SetZIndex(marker, int.MaxValue - 1);
+            ChartCanvas.Children.Add(marker);
+            MotionPredictionText.Text = prediction.QualityNote;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            MotionPredictionText.Text = $"Motion prediction unavailable · {exception.Message}";
+        }
+    }
+
+    private sealed record AisTargetDisplayRow(uint Mmsi, string Label);
+
+    private void RefreshAisPanel()
+    {
+        var targets = _aisTargets.GetSnapshot();
+        AisDataText.Text = $"AIS targets: {targets.Count} · with position: {targets.Count(item => item.HasUsablePosition)}";
+        var now = DateTimeOffset.UtcNow;
+        var ownShip = _navigationProcessors.Values
+            .Select(item => item.Snapshot)
+            .FirstOrDefault(item => item.HasUsablePosition &&
+                item.LatitudeDegrees?.IsUsable == true && item.LongitudeDegrees?.IsUsable == true &&
+                item.CourseOverGroundDegrees?.IsUsable == true &&
+                item.SpeedOverGroundKnots?.IsUsable == true &&
+                now - item.LatitudeDegrees.ReceivedAt <= TimeSpan.FromMinutes(2) &&
+                now - item.LongitudeDegrees.ReceivedAt <= TimeSpan.FromMinutes(2) &&
+                now - item.CourseOverGroundDegrees.ReceivedAt <= TimeSpan.FromMinutes(2) &&
+                now - item.SpeedOverGroundKnots.ReceivedAt <= TimeSpan.FromMinutes(2));
+
+        if (ownShip is null)
+        {
+            AisTargetListBox.ItemsSource = targets.Select(target =>
+                new AisTargetDisplayRow(target.Mmsi,
+                    $"{(string.IsNullOrWhiteSpace(target.Name) ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name)} · CPA unavailable")).ToArray();
+            CpaAlarmStatusText.Text = "CPA advisory unavailable · own-ship position is missing.";
+            return;
+        }
+
+        var alarms = _cpaAlarmMonitor.Evaluate(ownShip, targets, now);
+        var alarmByMmsi = alarms.ToDictionary(item => item.Mmsi);
+        AisTargetListBox.ItemsSource = targets
+            .OrderBy(target => target.Name ?? target.Mmsi.ToString(CultureInfo.InvariantCulture))
+            .Select(target =>
+            {
+                var label = string.IsNullOrWhiteSpace(target.Name)
+                    ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name;
+                var cpa = CpaCalculator.Calculate(ownShip, target, now, TimeSpan.FromMinutes(2));
+                var risk = alarmByMmsi.GetValueOrDefault(target.Mmsi);
+                var prefix = risk?.State switch
+                {
+                    CpaAlarmState.Warning => "WARNING · ",
+                    CpaAlarmState.Acknowledged => "ACK · ",
+                    CpaAlarmState.DataUnavailable => "DATA UNAVAILABLE · ",
+                    _ => string.Empty
+                };
+                var detail = !cpa.IsAvailable
+                    ? "CPA unavailable"
+                    : $"{cpa.RangeNauticalMiles:F1} NM range · CPA {cpa.ClosestPointOfApproachNauticalMiles:F1} NM · " +
+                      (cpa.TimeToCpaMinutes is { } minutes ? $"TCPA {minutes:F0} min" : "TCPA indeterminate");
+                return new AisTargetDisplayRow(target.Mmsi, $"{prefix}{label} · {detail}");
+            }).ToArray();
+
+        var active = alarms.Count(item => item.State == CpaAlarmState.Warning);
+        var acknowledged = alarms.Count(item => item.State == CpaAlarmState.Acknowledged);
+        var unavailable = alarms.Count(item => item.State == CpaAlarmState.DataUnavailable);
+        CpaAlarmStatusText.Text = $"CPA advisory · {active} warning(s) · {acknowledged} acknowledged · {unavailable} data unavailable · threshold {_cpaThresholdNauticalMiles:F1} NM / {_cpaHorizonMinutes} min";
+    }
+
+    private void ApplyCpaThresholds_Click(object sender, RoutedEventArgs e)
+    {
+        if (!double.TryParse(CpaThresholdBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var threshold) ||
+            !double.IsFinite(threshold) || threshold <= 0 ||
+            !int.TryParse(CpaHorizonBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var horizon) ||
+            horizon is < 1 or > 360)
+        {
+            CpaAlarmStatusText.Text = "CPA threshold must be positive; TCPA window must be 1–360 minutes.";
+            return;
+        }
+
+        _cpaThresholdNauticalMiles = threshold;
+        _cpaHorizonMinutes = horizon;
+        _cpaAlarmMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
+            threshold, TimeSpan.FromMinutes(horizon), TimeSpan.FromMinutes(2)));
+        _ = SaveSettingsAsync();
+        RefreshAisPanel();
+    }
+
+    private void AcknowledgeCpaAlarm_Click(object sender, RoutedEventArgs e)
+    {
+        if (AisTargetListBox.SelectedItem is not AisTargetDisplayRow selected)
+        {
+            CpaAlarmStatusText.Text = "Select an AIS target first.";
+            return;
+        }
+        if (!_cpaAlarmMonitor.Acknowledge(selected.Mmsi, DateTimeOffset.UtcNow))
+        {
+            CpaAlarmStatusText.Text = "The selected target has no active unacknowledged CPA warning.";
+            return;
+        }
+        RefreshAisPanel();
+    }
+
+    private void StartRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recordingWriter is not null)
+        {
+            RecordingStatusText.Text = "A recording is already active.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Record incoming NMEA data",
+            Filter = "CaptMate NMEA log (*.jsonl)|*.jsonl|All files (*.*)|*.*",
+            DefaultExt = ".jsonl",
+            AddExtension = true,
+            FileName = $"captmate-{DateTime.Now:yyyyMMdd-HHmmss}.jsonl"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            _recordingWriter = new NmeaRecordingWriter(dialog.FileName);
+            RecordingStatusText.Text = $"Recording to {dialog.FileName}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            RecordingStatusText.Text = $"Could not start recording: {exception.Message}";
+        }
+    }
+
+    private async void StopRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_recordingWriter is null)
+        {
+            RecordingStatusText.Text = "No recording is active.";
+            return;
+        }
+
+        var writer = _recordingWriter;
+        _recordingWriter = null;
+        try
+        {
+            await writer.DisposeAsync();
+            RecordingStatusText.Text = "Recording saved and closed.";
+        }
+        catch (IOException exception)
+        {
+            RecordingStatusText.Text = $"Recording close failed: {exception.Message}";
+        }
+    }
+
+    private async void ReplayRecording_Click(object sender, RoutedEventArgs e)
+    {
+        if (_replayRunning)
+        {
+            RecordingStatusText.Text = "A replay is already running.";
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Replay CaptMate NMEA log",
+            Filter = "CaptMate NMEA log (*.jsonl)|*.jsonl|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        _replayRunning = true;
+        try
+        {
+            var player = new NmeaReplayPlayer();
+            var count = await player.PlayAsync(dialog.FileName,
+                line => HandleNmeaLineAsync(line, record: false), speed: 1.0);
+            RecordingStatusText.Text = $"Replay complete · {count} NMEA lines.";
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or ArgumentException)
+        {
+            RecordingStatusText.Text = $"Replay failed: {exception.Message}";
+        }
+        finally
+        {
+            _replayRunning = false;
+        }
+    }
+
+    private async Task PersistDiagnosticSnapshotAsync()
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await _diagnosticHistoryStore.AppendAsync(
+                _nmeaDiagnostics.GetSnapshot(now, TimeSpan.FromSeconds(10)), now);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            NmeaStatusText.Text = $"Could not save NMEA diagnostic history: {exception.Message}";
+        }
+    }
+
+    private async void AddNmeaProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var id = NmeaSourceIdBox.Text.Trim();
+        var name = NmeaSourceNameBox.Text.Trim();
+        if (!int.TryParse(NmeaPortBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var port))
+        {
+            NmeaStatusText.Text = "NMEA port must be an integer from 1 to 65535.";
+            return;
+        }
+
+        var protocol = (NmeaTransportBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "UdpListener"
+            ? NmeaTransportProtocol.UdpListener : NmeaTransportProtocol.TcpClient;
+        var profile = protocol == NmeaTransportProtocol.TcpClient
+            ? new NmeaConnectionProfile(id, name, protocol, port, Host: NmeaHostBox.Text.Trim(), AutoReconnect: true)
+            : new NmeaConnectionProfile(id, name, protocol, port,
+                LocalAddress: "0.0.0.0", AutoReconnect: false);
+        var errors = profile.Validate();
+        if (errors.Count > 0)
+        {
+            NmeaStatusText.Text = string.Join(" ", errors);
+            return;
+        }
+        if (_nmeaProfiles.Any(item => item.Id == id))
+        {
+            NmeaStatusText.Text = $"Source ID '{id}' already exists.";
+            return;
+        }
+
+        _nmeaProfiles.Add(profile);
+        NmeaProfileListBox.ItemsSource = null;
+        NmeaProfileListBox.ItemsSource = _nmeaProfiles.ToArray();
+        NmeaProfileListBox.SelectedItem = profile;
+        try
+        {
+            await _nmeaProfileStore.SaveAsync(_nmeaProfiles);
+            NmeaStatusText.Text = $"Added and saved {protocol} profile '{name}'.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            NmeaStatusText.Text = $"Profile added for this session but could not be saved: {exception.Message}";
+        }
+    }
+
+    private void NmeaProfileListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (NmeaProfileListBox.SelectedItem is not NmeaConnectionProfile profile) return;
+        NmeaSourceIdBox.Text = profile.Id;
+        NmeaSourceNameBox.Text = profile.Name;
+        NmeaPortBox.Text = profile.Port.ToString(CultureInfo.InvariantCulture);
+        NmeaHostBox.Text = profile.Host ?? "127.0.0.1";
+        NmeaTransportBox.SelectedIndex = profile.Protocol == NmeaTransportProtocol.UdpListener ? 1 : 0;
+    }
+
+    private async void StartNmeaSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (NmeaProfileListBox.SelectedItem is not NmeaConnectionProfile profile)
+        {
+            NmeaStatusText.Text = "Select an NMEA source profile first.";
+            return;
+        }
+
+        if (_runningNmeaSourceIds.Contains(profile.Id))
+        {
+            NmeaStatusText.Text = $"Source '{profile.Name}' is already running.";
+            return;
+        }
+
+        _navigationProcessors[profile.Id] = new NmeaNavigationProcessor();
+        _aisProcessors[profile.Id] = new AisNmeaProcessor();
+        try
+        {
+            await _nmeaSources.StartAsync(profile, line => HandleNmeaLineAsync(line), HandleNmeaStatusAsync);
+            _runningNmeaSourceIds.Add(profile.Id);
+            NmeaStatusText.Text = $"Starting {profile.Name}…";
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            _navigationProcessors.TryRemove(profile.Id, out _);
+            _aisProcessors.TryRemove(profile.Id, out _);
+            NmeaStatusText.Text = $"Could not start source: {exception.Message}";
+        }
+    }
+
+    private async void StopNmeaSource_Click(object sender, RoutedEventArgs e)
+    {
+        if (NmeaProfileListBox.SelectedItem is not NmeaConnectionProfile profile) return;
+        await _nmeaSources.StopAsync(profile.Id);
+        _runningNmeaSourceIds.Remove(profile.Id);
+        NmeaStatusText.Text = $"Stopped {profile.Name}.";
+    }
+
+    private async ValueTask HandleNmeaLineAsync(NmeaReceivedLine line, bool record = true)
+    {
+        _nmeaDiagnostics.Observe(line);
+        var activeWriter = record ? _recordingWriter : null;
+        if (activeWriter is not null)
+        {
+            try
+            {
+                await activeWriter.WriteAsync(line);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException)
+            {
+                if (ReferenceEquals(_recordingWriter, activeWriter))
+                    _recordingWriter = null;
+                try { await activeWriter.DisposeAsync(); }
+                catch (Exception) { }
+                await Dispatcher.InvokeAsync(() =>
+                    RecordingStatusText.Text = $"Recording stopped after a write error: {exception.Message}");
+            }
+        }
+        var navigation = _navigationProcessors.GetOrAdd(line.SourceId, _ => new NmeaNavigationProcessor());
+        if (Nmea0183Parser.TryParse(line.Line, out var sentence, out _, line.SourceId, line.ReceivedAt) &&
+            sentence is not null)
+            navigation.Process(sentence);
+
+        var ais = _aisProcessors.GetOrAdd(line.SourceId, _ => new AisNmeaProcessor());
+        var aisResult = ais.ProcessLine(line.Line, line.SourceId, line.ReceivedAt);
+        if (aisResult.DecodedMessage is not null)
+            _aisTargets.Apply(aisResult.DecodedMessage);
+
+        await Dispatcher.InvokeAsync(() =>
+        {
+            if (_navigationProcessors.TryGetValue(line.SourceId, out var processor))
+            {
+                var state = processor.Snapshot;
+                OwnShipDataText.Text = state.HasUsablePosition
+                    ? $"Own ship · {state.LatitudeDegrees!.Value:F5}, {state.LongitudeDegrees!.Value:F5} · " +
+                      $"SOG {(state.SpeedOverGroundKnots?.Value.ToString("F1", CultureInfo.InvariantCulture) ?? "—")} kn · " +
+                      $"COG {(state.CourseOverGroundDegrees?.Value.ToString("F1", CultureInfo.InvariantCulture) ?? "—")}°"
+                    : $"Own ship: no valid position from {line.SourceId}.";
+            }
+            RefreshAisPanel();
+            RenderOwnShipMotionOverlay();
+            RefreshRouteNavigation();
+            NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
+        });
+    }
+
+    private async ValueTask HandleNmeaStatusAsync(NmeaConnectionStatus status)
+    {
+        await Dispatcher.InvokeAsync(() =>
+        {
+            NmeaStatusText.Text = $"{status.State} · {status.Detail}";
+        });
+    }
+
+    private async void ImportGpxRoutes_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import GPX routes",
+            Filter = "GPX files (*.gpx)|*.gpx|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            var imported = new List<RoutePlan>();
+            foreach (var path in dialog.FileNames)
+                imported.AddRange(await GpxRouteStore.ReadRoutesAsync(path));
+
+            foreach (var route in imported)
+                await _routeLibraryStore.AddAsync(route);
+            _routes.AddRange(imported);
+            RouteListBox.ItemsSource = null;
+            RouteListBox.ItemsSource = _routes.ToArray();
+            if (imported.Count > 0)
+                RouteListBox.SelectedItem = imported[0];
+            RouteSummaryText.Text = $"Imported {imported.Count} route(s). Review route geometry and source data before any operational use.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or System.Xml.XmlException)
+        {
+            ChartMessage.Text = $"GPX import failed: {exception.Message}";
+        }
+    }
+
+    private void RouteListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _selectedRoute = RouteListBox.SelectedItem as RoutePlan;
+        if (_selectedRoute is null)
+        {
+            RouteSummaryText.Text = "No route selected.";
+            RouteLegBox.ItemsSource = null;
+            _activeRouteLegIndex = 0;
+        }
+        else
+        {
+            RouteSummaryText.Text = $"{_selectedRoute.Waypoints.Count} waypoints · {_selectedRoute.TotalDistanceNauticalMiles:F1} NM planned distance";
+            RouteLegBox.ItemsSource = Enumerable.Range(0, _selectedRoute.LegCount).Select(index =>
+                $"Leg {index + 1}: {_selectedRoute.Waypoints[index].Name} → {_selectedRoute.Waypoints[index + 1].Name}").ToArray();
+            RouteLegBox.SelectedIndex = 0;
+            _activeRouteLegIndex = 0;
+        }
+        RenderSelectedRouteOverlay();
+        RefreshRouteNavigation();
+    }
+
+    private async void ExportSelectedRoute_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedRoute is null)
+        {
+            ChartMessage.Text = "Select a route before exporting.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export selected GPX route",
+            Filter = "GPX files (*.gpx)|*.gpx",
+            DefaultExt = ".gpx",
+            AddExtension = true,
+            FileName = string.Join("_", _selectedRoute.Name.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries))
+        };
+        if (dialog.ShowDialog(this) != true) return;
+
+        try
+        {
+            await GpxRouteStore.WriteRouteAsync(dialog.FileName, _selectedRoute);
+            ChartMessage.Text = $"Exported route '{_selectedRoute.Name}' to GPX.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"GPX export failed: {exception.Message}";
+        }
+    }
+
+    private void RouteLegBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (RouteLegBox.SelectedIndex >= 0)
+        {
+            _activeRouteLegIndex = RouteLegBox.SelectedIndex;
+            RefreshRouteNavigation();
+        }
+    }
+
+    private void RefreshRouteNavigation()
+    {
+        if (_selectedRoute is null)
+        {
+            RouteProgressText.Text = "Route monitoring unavailable · no route selected.";
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var state = _navigationProcessors.Values
+            .Select(item => item.Snapshot)
+            .FirstOrDefault(item => item.HasUsablePosition &&
+                item.LatitudeDegrees?.IsUsable == true && item.LongitudeDegrees?.IsUsable == true &&
+                now - item.LatitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15) &&
+                now - item.LongitudeDegrees.ReceivedAt <= TimeSpan.FromSeconds(15));
+        if (state is null || !state.HasUsablePosition)
+        {
+            RouteProgressText.Text = "Route monitoring unavailable · own-ship position missing.";
+            return;
+        }
+
+        var position = new GeoPosition(state.LatitudeDegrees!.Value, state.LongitudeDegrees!.Value);
+        try
+        {
+            var result = RouteNavigation.Calculate(_selectedRoute, _activeRouteLegIndex,
+                position, state.SpeedOverGroundKnots, DateTimeOffset.UtcNow,
+                TimeSpan.FromSeconds(15));
+            RouteProgressText.Text =
+                $"BRG {result.LegBearingTrueDegrees:F1}° · WP {result.DistanceToWaypointNauticalMiles:F1} NM · " +
+                $"XTE {result.CrossTrackErrorNauticalMiles:+0.00;-0.00;0.00} NM · Remaining {result.RemainingRouteDistanceNauticalMiles:F1} NM · " +
+                (result.EstimatedArrivalAt is { } eta
+                    ? $"ETA {eta.ToLocalTime():HH:mm}"
+                    : "ETA unavailable · fresh valid SOG required");
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            RouteProgressText.Text = $"Route monitoring unavailable · {exception.Message}";
+        }
+    }
+
+    private void RenderSelectedRouteOverlay()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is System.Windows.Shapes.Shape shape && Equals(shape.Tag, "route-overlay"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        if (_selectedRoute is null || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        var tileSize = 256;
+        var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
+        var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+        var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+        var points = new PointCollection();
+        foreach (var waypoint in _selectedRoute.Waypoints)
+        {
+            var pixel = WebMercatorProjection.Project(waypoint.Position, _zoom, tileSize);
+            var x = pixel.X - topLeftX;
+            var y = pixel.Y - topLeftY;
+            if (double.IsFinite(x) && double.IsFinite(y))
+                points.Add(new Point(x, y));
+        }
+        if (points.Count < 2) return;
+
+        var line = new System.Windows.Shapes.Polyline
+        {
+            Points = points,
+            Stroke = Brushes.Gold,
+            StrokeThickness = 2.5,
+            StrokeLineJoin = PenLineJoin.Round,
+            Opacity = 0.95,
+            IsHitTestVisible = false,
+            Tag = "route-overlay"
+        };
+        Panel.SetZIndex(line, int.MaxValue - 1);
+        ChartCanvas.Children.Add(line);
+
+        for (var index = 0; index < points.Count; index++)
+        {
+            var marker = new System.Windows.Shapes.Ellipse
+            {
+                Width = index == 0 || index == points.Count - 1 ? 11 : 8,
+                Height = index == 0 || index == points.Count - 1 ? 11 : 8,
+                Fill = index == 0 ? Brushes.LightGreen : index == points.Count - 1 ? Brushes.Orange : Brushes.White,
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                IsHitTestVisible = false,
+                Tag = "route-overlay"
+            };
+            Canvas.SetLeft(marker, points[index].X - marker.Width / 2);
+            Canvas.SetTop(marker, points[index].Y - marker.Height / 2);
+            Panel.SetZIndex(marker, int.MaxValue);
+            ChartCanvas.Children.Add(marker);
+        }
+    }
+
+    private async void AddOnlineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        var urlTemplate = UrlTemplateBox.Text.Trim();
+        var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
+            ? TileYOrigin.BottomLeft : TileYOrigin.TopLeft;
+        var sourceId = CreateTileSourceId(urlTemplate, yOrigin, 256);
+        var name = SourceNameBox.Text.Trim();
+        var attribution = AttributionBox.Text.Trim();
+        var candidate = new TileSourceDefinition(sourceId, name, urlTemplate, attribution, 0, 22, 256, yOrigin);
+        var errors = candidate.Validate();
+        if (errors.Count > 0)
+        {
+            SetSourceError(string.Join(Environment.NewLine, errors));
+            return;
+        }
+
+        var layerId = "raster-" + Guid.NewGuid().ToString("N");
+        var layer = new ChartLayer(layerId, candidate.Name, ChartLayerKind.RasterTiles,
+            true, 1.0, _layers.Count == 0 ? 0 : _layers.Max(item => item.ZIndex) + 1,
+            candidate.Attribution);
+        _layers.Add(layer);
+        _layerSources.Add(new ChartLayerSourceSettings(layer, onlineTileSource: candidate));
+        RefreshLayerPanel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void AddOfflineLayer_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Add offline MBTiles raster overlay",
+            Filter = "MBTiles databases (*.mbtiles)|*.mbtiles|SQLite databases (*.sqlite;*.db)|*.sqlite;*.db|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        MbTilesReader? candidate = null;
+        try
+        {
+            candidate = await Task.Run(() => MbTilesReader.Open(dialog.FileName));
+            var metadata = candidate.Metadata;
+            if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                throw new MbTilesException("Vector PBF/MVT rendering is not implemented; only raster MBTiles overlays can be added.");
+
+            var layerId = "mbtiles-" + Guid.NewGuid().ToString("N");
+            var layer = new ChartLayer(layerId, metadata.Name, ChartLayerKind.RasterTiles,
+                true, 1.0, _layers.Count == 0 ? 0 : _layers.Max(item => item.ZIndex) + 1,
+                metadata.Attribution);
+            _layers.Add(layer);
+            _layerSources.Add(new ChartLayerSourceSettings(layer,
+                offlineMbTilesPath: Path.GetFullPath(dialog.FileName)));
+            _layerReaders[layerId] = candidate;
+            candidate = null;
+            RefreshLayerPanel();
+            await SaveSettingsAsync();
+            await RenderVisibleTilesAsync();
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not add offline MBTiles layer: {exception.Message}";
+        }
+        finally
+        {
+            candidate?.Dispose();
+        }
+    }
+
+    private async void RemoveLayer_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string layerId } || layerId == "base-raster")
+            return;
+
+        _layers.RemoveAll(layer => layer.Id == layerId);
+        _encDatasets.Remove(layerId);
+        _layerSources.RemoveAll(source => source.Layer.Id == layerId);
+        if (_layerReaders.Remove(layerId, out var reader))
+            RetireReader(reader);
+        RefreshLayerPanel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void OpenMbTiles_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Open offline MBTiles chart",
+            Filter = "MBTiles databases (*.mbtiles)|*.mbtiles|SQLite databases (*.sqlite;*.db)|*.sqlite;*.db|All files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var candidate = MbTilesReader.Open(dialog.FileName);
+            var metadata = candidate.Metadata;
+            if (!metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate.Dispose();
+                throw new MbTilesException("This MBTiles file contains vector tiles. PBF/MVT rendering is not implemented yet; only raster PNG/JPEG/WebP tiles can be displayed.");
+            }
+            RetireReader(_mbTilesReader);
+            _source = null;
+            _offlineMbTilesPath = Path.GetFullPath(dialog.FileName);
+            _mbTilesReader = candidate;
+            _layerReaders["base-raster"] = candidate;
+            EnsureBaseLayer(metadata.Name, metadata.Attribution);
+            _layerSources.RemoveAll(item => item.Layer.Id == "base-raster");
+            _layerSources.Add(new ChartLayerSourceSettings(_layers.First(layer => layer.Id == "base-raster"),
+                offlineMbTilesPath: _offlineMbTilesPath));
+            RefreshLayerPanel();
+            _zoom = GetZoomRange().Clamp(_zoom);
+            SourceNameBox.Text = metadata.Name;
+            AttributionBox.Text = metadata.Attribution;
+            AttributionText.Text = metadata.Attribution;
+            SourceStatusText.Text = $"Offline MBTiles · {metadata.Name}\n{metadata.Format.ToUpperInvariant()} · {metadata.Scheme} · Zoom {metadata.MinimumZoom}–{metadata.MaximumZoom}\n{dialog.FileName}";
+            ConnectionStatus.Text = "OFFLINE MBTILES OPEN";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+            EmptyState.Visibility = Visibility.Collapsed;
+
+            if (metadata.CenterLatitude is double latitude && metadata.CenterLongitude is double longitude)
+                _center = new GeoPosition(latitude, longitude);
+            if (metadata.CenterZoom is int centerZoom)
+                _zoom = Math.Clamp(centerZoom, metadata.MinimumZoom, metadata.MaximumZoom);
+            else
+                _zoom = Math.Clamp(_zoom, metadata.MinimumZoom, metadata.MaximumZoom);
+
+            UpdateCenterFields();
+            UpdateZoomLabel();
+            await SaveSettingsAsync();
+            await RenderVisibleTilesAsync();
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not open MBTiles: {exception.Message}";
+            ConnectionStatus.Text = "MBTILES OPEN ERROR";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+        }
+    }
+
+    private async void GoToView_Click(object sender, RoutedEventArgs e)
+    {
+        if (!double.TryParse(LatitudeBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) ||
+            !double.TryParse(LongitudeBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude) ||
+            !int.TryParse(ZoomBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var zoom))
+        {
+            ChartMessage.Text = "Enter valid numeric latitude, longitude and zoom values.";
+            return;
+        }
+
+        try
+        {
+            _center = new GeoPosition(latitude, longitude);
+            if (zoom is < 0 or > WebMercatorProjection.MaximumTileZoom)
+                throw new ArgumentOutOfRangeException(nameof(zoom));
+            var range = GetZoomRange();
+            _zoom = range.Clamp(zoom);
+            if (_zoom != zoom)
+                ChartMessage.Text = $"Requested zoom {zoom} is outside the active chart range ({range.Minimum}–{range.Maximum}); using {_zoom}.";
+            UpdateZoomLabel();
+            await SaveSettingsAsync();
+            await RenderVisibleTilesAsync();
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            ChartMessage.Text = "Latitude must be −90..90, longitude −180..180 and zoom 0..22.";
+        }
+    }
+
+    private async void ZoomIn_Click(object sender, RoutedEventArgs e)
+    {
+        _zoom = GetZoomRange().Clamp(_zoom + 1);
+        UpdateZoomLabel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private async void ZoomOut_Click(object sender, RoutedEventArgs e)
+    {
+        _zoom = GetZoomRange().Clamp(_zoom - 1);
+        UpdateZoomLabel();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!HasConfiguredRasterLayer()) return;
+        _dragOrigin = e.GetPosition(ChartCanvas);
+        _dragCenter = _center;
+        ChartCanvas.CaptureMouse();
+        ChartCanvas.Cursor = Cursors.SizeAll;
+    }
+
+    private async void ChartCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragOrigin is null) return;
+        _dragOrigin = null;
+        ChartCanvas.ReleaseMouseCapture();
+        ChartCanvas.Cursor = Cursors.Arrow;
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+    private void ChartCanvas_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragOrigin is not Point origin || e.LeftButton != MouseButtonState.Pressed) return;
+        var delta = e.GetPosition(ChartCanvas) - origin;
+        var centerPixel = WebMercatorProjection.Project(_dragCenter, _zoom);
+        _center = WebMercatorProjection.Unproject(
+            new MapPoint(centerPixel.X - delta.X, centerPixel.Y - delta.Y), _zoom);
+        UpdateCenterFields();
+        RenderVisibleTiles();
+    }
+
+    private async void ChartCanvas_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (!HasConfiguredRasterLayer() || ChartCanvas.ActualWidth <= 0 || ChartCanvas.ActualHeight <= 0) return;
+        var anchor = e.GetPosition(ChartCanvas);
+        var oldCenterPixel = WebMercatorProjection.Project(_center, _zoom);
+        var anchorGeo = WebMercatorProjection.Unproject(
+            new MapPoint(oldCenterPixel.X + anchor.X - ChartCanvas.ActualWidth / 2,
+                oldCenterPixel.Y + anchor.Y - ChartCanvas.ActualHeight / 2), _zoom);
+        var nextZoom = GetZoomRange().Clamp(_zoom + (e.Delta > 0 ? 1 : -1));
+        if (nextZoom == _zoom) return;
+        var anchorAtNewZoom = WebMercatorProjection.Project(anchorGeo, nextZoom);
+        _zoom = nextZoom;
+        _center = WebMercatorProjection.Unproject(
+            new MapPoint(anchorAtNewZoom.X - anchor.X + ChartCanvas.ActualWidth / 2,
+                anchorAtNewZoom.Y - anchor.Y + ChartCanvas.ActualHeight / 2), _zoom);
+        UpdateZoomLabel();
+        UpdateCenterFields();
+        await SaveSettingsAsync();
+        await RenderVisibleTilesAsync();
+    }
+
+
+    private async Task RestoreOfflineMbTilesAsync(string savedPath)
+    {
+        try
+        {
+            var fullPath = Path.GetFullPath(savedPath);
+            if (!File.Exists(fullPath))
+            {
+                _offlineMbTilesPath = fullPath;
+                SourceStatusText.Text = $"Saved offline chart is unavailable. File not found:\n{fullPath}";
+                ChartMessage.Text = "The saved MBTiles file is missing. Select the file again to restore offline charts.";
+                ConnectionStatus.Text = "OFFLINE CHART MISSING";
+                ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+                EmptyState.Visibility = Visibility.Visible;
+                return;
+            }
+
+            var candidate = MbTilesReader.Open(fullPath);
+            if (!candidate.Metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate.Dispose();
+                throw new MbTilesException("The saved file contains vector tiles; PBF/MVT rendering is not implemented.");
+            }
+
+            RetireReader(_mbTilesReader);
+            _mbTilesReader = candidate;
+            _layerReaders["base-raster"] = candidate;
+            _offlineMbTilesPath = fullPath;
+            EnsureBaseLayer(candidate.Metadata.Name, candidate.Metadata.Attribution);
+            RefreshLayerPanel();
+            var metadata = candidate.Metadata;
+            SourceNameBox.Text = metadata.Name;
+            AttributionBox.Text = metadata.Attribution;
+            AttributionText.Text = metadata.Attribution;
+            SourceStatusText.Text = $"Restored offline MBTiles · {metadata.Name}\n{metadata.Format.ToUpperInvariant()} · {metadata.Scheme} · Zoom {metadata.MinimumZoom}–{metadata.MaximumZoom}\n{fullPath}";
+            ConnectionStatus.Text = "OFFLINE MBTILES RESTORED";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.SeaGreen;
+            EmptyState.Visibility = Visibility.Collapsed;
+            _zoom = GetZoomRange().Clamp(_zoom);
+        }
+        catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _offlineMbTilesPath = savedPath;
+            SourceStatusText.Text = $"Saved offline chart could not be opened: {exception.Message}\n{savedPath}";
+            ChartMessage.Text = "Offline chart restore failed. The saved path is retained; choose a valid MBTiles file to recover.";
+            ConnectionStatus.Text = "OFFLINE CHART RESTORE ERROR";
+            ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+            EmptyState.Visibility = Visibility.Visible;
+        }
+        UpdateCenterFields();
+        UpdateZoomLabel();
+        await Task.CompletedTask;
+    }
+
+    private bool HasConfiguredRasterLayer() =>
+        _layers.Any(layer => layer.Kind == ChartLayerKind.RasterTiles && layer.IsVisible &&
+            _layerSources.Any(source => source.Layer.Id == layer.Id));
+
+    private async Task RestoreConfiguredLayerReadersAsync()
+    {
+        foreach (var source in _layerSources)
+        {
+            if (string.IsNullOrWhiteSpace(source.OfflineMbTilesPath))
+                continue;
+
+            var layer = _layers.FirstOrDefault(item => item.Id == source.Layer.Id);
+            if (layer is null)
+                continue;
+
+            if (string.Equals(layer.Id, "base-raster", StringComparison.Ordinal) && _mbTilesReader is not null)
+            {
+                _layerReaders[layer.Id] = _mbTilesReader;
+                continue;
+            }
+
+            try
+            {
+                var fullPath = Path.GetFullPath(source.OfflineMbTilesPath);
+                if (!File.Exists(fullPath))
+                    throw new FileNotFoundException("Offline MBTiles file was not found.", fullPath);
+
+                var reader = await Task.Run(() => MbTilesReader.Open(fullPath));
+                if (!reader.Metadata.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                {
+                    reader.Dispose();
+                    throw new MbTilesException("Vector PBF/MVT rendering is not implemented; this layer requires raster MBTiles.");
+                }
+                if (_layerReaders.Remove(layer.Id, out var previous))
+                    RetireReader(previous);
+                _layerReaders[layer.Id] = reader;
+            }
+            catch (Exception exception) when (exception is MbTilesException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                SourceStatusText.Text = $"Layer '{layer.Name}' could not be restored: {exception.Message}";
+            }
+        }
+    }
+
+    private static void RetireReader(MbTilesReader? reader)
+    {
+        // MBTilesReader serializes ReadTile and Dispose on the same lock. An
+        // in-flight read completes before close; a later read reports disposed.
+        reader?.Dispose();
+    }
+
+    private ChartZoomRange GetZoomRange()
+    {
+        if (_mbTilesReader is not null)
+            return new ChartZoomRange(_mbTilesReader.Metadata.MinimumZoom, _mbTilesReader.Metadata.MaximumZoom);
+        if (_source is not null)
+            return new ChartZoomRange(_source.MinimumZoom, _source.MaximumZoom);
+        return new ChartZoomRange(0, WebMercatorProjection.MaximumTileZoom);
+    }
+
+    private static string CreateTileSourceId(string urlTemplate, TileYOrigin yOrigin, int tileSize)
+    {
+        var identity = $"{urlTemplate.Trim()}|{yOrigin}|{tileSize}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+    }
+
+    private void EnsureBaseLayer(string? name = null, string? attribution = null)
+    {
+        var existingIndex = _layers.FindIndex(layer => layer.Id == "base-raster");
+        var current = existingIndex >= 0 ? _layers[existingIndex] : null;
+        var replacement = new ChartLayer("base-raster", name ?? current?.Name ?? "Raster base",
+            ChartLayerKind.RasterTiles, current?.IsVisible ?? true, current?.Opacity ?? 1.0,
+            current?.ZIndex ?? 0, attribution ?? current?.Attribution);
+        if (existingIndex >= 0) _layers[existingIndex] = replacement;
+        else _layers.Add(replacement);
+    }
+
+    private void RefreshLayerPanel()
+    {
+        LayerPanel.Children.Clear();
+        var selectedLayerId = LayerSourceTargetBox.SelectedValue as string;
+        LayerSourceTargetBox.ItemsSource = null;
+        LayerSourceTargetBox.ItemsSource = _layers.OrderBy(item => item.ZIndex).ThenBy(item => item.Id, StringComparer.Ordinal).ToList();
+        if (selectedLayerId is not null && _layers.Any(layer => layer.Id == selectedLayerId))
+            LayerSourceTargetBox.SelectedValue = selectedLayerId;
+        else if (_layers.Count > 0)
+            LayerSourceTargetBox.SelectedIndex = 0;
+
+        foreach (var layer in _layers.OrderBy(item => item.ZIndex).ThenBy(item => item.Id, StringComparer.Ordinal))
+        {
+            var container = new Border { BorderBrush = System.Windows.Media.Brushes.Gray, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 7, 0, 7), Margin = new Thickness(0, 0, 0, 3) };
+            var stack = new StackPanel();
+            var header = new DockPanel();
+            var visibility = new CheckBox { Content = layer.Name, IsChecked = layer.IsVisible, Foreground = System.Windows.Media.Brushes.White, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, ToolTip = $"{layer.Kind} · Z {layer.ZIndex}" };
+            visibility.Checked += (_, _) => UpdateLayer(layer.Id, item => item with { IsVisible = true });
+            visibility.Unchecked += (_, _) => UpdateLayer(layer.Id, item => item with { IsVisible = false });
+            header.Children.Add(visibility);
+            var moveUp = new Button { Content = "↑", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0) };
+            var moveDown = new Button { Content = "↓", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0) };
+            var remove = new Button { Content = "×", Width = 25, Height = 23, Margin = new Thickness(3, 0, 0, 0), Tag = layer.Id,
+                IsEnabled = layer.Id != "base-raster", ToolTip = "Remove layer" };
+            moveUp.Click += (_, _) => MoveLayer(layer.Id, -1);
+            moveDown.Click += (_, _) => MoveLayer(layer.Id, 1);
+            remove.Click += RemoveLayer_Click;
+            DockPanel.SetDock(remove, Dock.Right); DockPanel.SetDock(moveDown, Dock.Right); DockPanel.SetDock(moveUp, Dock.Right);
+            header.Children.Add(remove); header.Children.Add(moveDown); header.Children.Add(moveUp); stack.Children.Add(header);
+            if (layer.Kind is ChartLayerKind.RasterTiles or ChartLayerKind.Enc)
+            {
+                var opacityRow = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
+                var opacityLabel = new TextBlock
+                {
+                    Text = $"Opacity {layer.Opacity:P0}",
+                    Width = 75,
+                    FontSize = 10,
+                    Foreground = System.Windows.Media.Brushes.LightGray,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                var opacity = new Slider { Minimum = 0, Maximum = 1, Value = layer.Opacity };
+                opacity.ValueChanged += (_, args) =>
+                {
+                    if (args.NewValue == args.OldValue) return;
+                    var index = _layers.FindIndex(item => item.Id == layer.Id);
+                    if (index < 0) return;
+                    _layers[index] = _layers[index] with { Opacity = args.NewValue };
+                    opacityLabel.Text = $"Opacity {args.NewValue:P0}";
+                    RenderVisibleTiles();
+                };
+                // Persist once after a pointer drag or keyboard adjustment, not on every slider tick.
+                opacity.PreviewMouseLeftButtonUp += async (_, _) => await SaveSettingsAsync();
+                opacity.KeyUp += async (_, _) => await SaveSettingsAsync();
+                opacityRow.Children.Add(opacityLabel);
+                opacityRow.Children.Add(opacity);
+                stack.Children.Add(opacityRow);
+            }
+            if (!string.IsNullOrWhiteSpace(layer.Attribution)) stack.Children.Add(new TextBlock { Text = layer.Attribution, FontSize = 9, Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) });
+            container.Child = stack; LayerPanel.Children.Add(container);
+        }
+        if (_layers.Count == 0) LayerPanel.Children.Add(new TextBlock { Text = "No chart layers configured.", FontSize = 10, Foreground = System.Windows.Media.Brushes.Gray });
+    }
+
+    private void UpdateLayer(string id, Func<ChartLayer, ChartLayer> update, bool refresh = true)
+    {
+        var index = _layers.FindIndex(layer => layer.Id == id);
+        if (index < 0) return;
+        _layers[index] = update(_layers[index]);
+        if (refresh) RefreshLayerPanel();
+        _ = SaveSettingsAsync(); RenderVisibleTiles();
+    }
+
+    private void MoveLayer(string id, int direction)
+    {
+        var ordered = _layers.OrderBy(layer => layer.ZIndex).ThenBy(layer => layer.Id, StringComparer.Ordinal).ToList();
+        var index = ordered.FindIndex(layer => layer.Id == id); var target = index + direction;
+        if (index < 0 || target < 0 || target >= ordered.Count) return;
+        (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
+        for (var i = 0; i < ordered.Count; i++) { var originalIndex = _layers.FindIndex(layer => layer.Id == ordered[i].Id); _layers[originalIndex] = ordered[i] with { ZIndex = i }; }
+        RefreshLayerPanel(); _ = SaveSettingsAsync(); RenderVisibleTiles();
+    }
+    private async Task SaveSettingsAsync()
+    {
+        try
+        {
+            await _settingsStore.SaveAsync(new ChartUserSettings
+            {
+                TileSource = _source,
+                OfflineMbTilesPath = _offlineMbTilesPath,
+                Layers = _layers.Where(layer => layer.Kind != ChartLayerKind.Enc).OrderBy(layer => layer.ZIndex).ToArray(),
+                LayerSources = _layerSources
+                    .Select(source => source with
+                    {
+                        Layer = _layers.FirstOrDefault(layer => layer.Id == source.Layer.Id) ?? source.Layer
+                    }).ToArray(),
+                Center = _center,
+                Zoom = _zoom,
+                CpaMinimumDistanceNauticalMiles = _cpaThresholdNauticalMiles,
+                CpaWarningHorizonMinutes = _cpaHorizonMinutes
+            });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Could not save chart settings: {exception.Message}";
+        }
+    }
+
+    private async Task RenderVisibleTilesAsync()
+    {
+        if (_closing || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        var renderLayers = _layers
+            .Where(layer => layer.Kind == ChartLayerKind.RasterTiles && layer.IsVisible && layer.Opacity > 0)
+            .OrderBy(layer => layer.ZIndex)
+            .ThenBy(layer => layer.Id, StringComparer.Ordinal)
+            .Select(layer => (Layer: layer, Source: _layerSources.FirstOrDefault(item => item.Layer.Id == layer.Id)))
+            .Where(item => item.Source is not null)
+            .ToArray();
+
+        if (renderLayers.Length == 0)
+        {
+            _renderCancellation?.Cancel();
+            ChartCanvas.Children.Clear();
+            RenderEncLayers();
+            var hasVisibleEnc = _layers.Any(layer => layer.Kind == ChartLayerKind.Enc &&
+                layer.IsVisible && layer.Opacity > 0 && _encDatasets.ContainsKey(layer.Id));
+            if (!hasVisibleEnc)
+                ChartMessage.Text = "No visible raster or ENC layers have a configured source.";
+            else
+                ChartMessage.Text = "ENC vector layer displayed · no visible raster source configured.";
+            RenderSelectedRouteOverlay();
+            RenderOwnShipMotionOverlay();
+            return;
+        }
+
+        _renderCancellation?.Cancel();
+        _renderCancellation?.Dispose();
+        _renderCancellation = new CancellationTokenSource();
+        var token = _renderCancellation.Token;
+        var version = ++_renderVersion;
+        ChartCanvas.Children.Clear();
+        var loaded = 0;
+        var failed = 0;
+        var layerErrors = new List<string>();
+
+        try
+        {
+            foreach (var item in renderLayers)
+            {
+                token.ThrowIfCancellationRequested();
+                if (version != _renderVersion || _closing) return;
+
+                var layer = item.Layer;
+                var sourceSettings = item.Source!;
+                var source = sourceSettings.OnlineTileSource;
+                _layerReaders.TryGetValue(layer.Id, out var reader);
+                if (source is null && reader is null)
+                {
+                    failed++;
+                    layerErrors.Add($"{layer.Name}: offline source unavailable");
+                    continue;
+                }
+
+                var minimumZoom = source?.MinimumZoom ?? reader!.Metadata.MinimumZoom;
+                var maximumZoom = source?.MaximumZoom ?? reader!.Metadata.MaximumZoom;
+                if (_zoom < minimumZoom || _zoom > maximumZoom)
+                {
+                    layerErrors.Add($"{layer.Name}: unavailable at zoom {_zoom} (supported {minimumZoom}–{maximumZoom})");
+                    continue;
+                }
+
+                var coverage = reader?.Metadata.CoverageBounds;
+                if (coverage is null)
+                    layerErrors.Add(reader is null
+                        ? $"{layer.Name}: geographic coverage unknown (online provider bounds are not declared)"
+                        : $"{layer.Name}: geographic coverage unknown (MBTiles has no bounds metadata)");
+
+                var tileSize = source?.TileSize ?? 256;
+                var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
+                var topLeftX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+                var topLeftY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+                var minTileX = (int)Math.Floor(topLeftX / tileSize);
+                var maxTileX = (int)Math.Floor((topLeftX + ChartCanvas.ActualWidth) / tileSize);
+                var minTileY = (int)Math.Floor(topLeftY / tileSize);
+                var maxTileY = (int)Math.Floor((topLeftY + ChartCanvas.ActualHeight) / tileSize);
+                var tileCount = 1 << _zoom;
+                var requests = new List<(TileCoordinate Tile, double Left, double Top)>();
+                var coverageExcludedTiles = 0;
+                for (var unwrappedX = minTileX; unwrappedX <= maxTileX; unwrappedX++)
+                {
+                    for (var y = minTileY; y <= maxTileY; y++)
+                    {
+                        if (y < 0 || y >= tileCount) continue;
+                        var wrappedX = ((unwrappedX % tileCount) + tileCount) % tileCount;
+                        var tile = new TileCoordinate(_zoom, wrappedX, y);
+                        if (coverage is not null && !coverage.IntersectsTile(tile))
+                        {
+                            coverageExcludedTiles++;
+                            continue;
+                        }
+                        requests.Add((tile, unwrappedX * tileSize - topLeftX, y * tileSize - topLeftY));
+                    }
+                }
+
+                if (coverage is not null && requests.Count == 0)
+                    layerErrors.Add($"{layer.Name}: viewport is outside declared geographic coverage");
+                else if (coverageExcludedTiles > 0)
+                    layerErrors.Add($"{layer.Name}: {coverageExcludedTiles} tile(s) outside declared coverage were excluded");
+
+                ChartMessage.Text = $"Loading layer {layer.Name} · {requests.Count} in-coverage tiles…";
+                var layerFailedBefore = failed;
+                var tasks = requests.Select(async request =>
+                {
+                    try
+                    {
+                        if (reader is not null)
+                        {
+                            var offline = await Task.Run(() => reader.ReadTile(request.Tile), token);
+                            var status = offline.Status switch
+                            {
+                                MbTilesTileStatus.Loaded => TileLoadStatus.Downloaded,
+                                MbTilesTileStatus.NotFound => TileLoadStatus.NotFound,
+                                _ => TileLoadStatus.InvalidSource
+                            };
+                            return (request, result: new TileLoadResult(status, offline.Content,
+                                offline.ContentType, offline.Attribution, offline.Error));
+                        }
+
+                        var result = await _tileLoader.LoadAsync(source!, request.Tile, token);
+                        return (request, result);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception) when (exception is IOException or InvalidOperationException or ArgumentException)
+                    {
+                        return (request, result: new TileLoadResult(TileLoadStatus.NetworkError,
+                            null, null, source?.Attribution ?? reader?.Metadata.Attribution ?? string.Empty,
+                            exception.Message));
+                    }
+                }).ToArray();
+
+                var results = await Task.WhenAll(tasks);
+                if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
+
+                foreach (var tileResult in results)
+                {
+                    if (!tileResult.result.IsAvailable || tileResult.result.Content is null)
+                    {
+                        failed++;
+                        continue;
+                    }
+
+                    try
+                    {
+                        using var stream = new MemoryStream(tileResult.result.Content, writable: false);
+                        var bitmap = new BitmapImage();
+                        bitmap.BeginInit();
+                        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                        bitmap.StreamSource = stream;
+                        bitmap.EndInit();
+                        bitmap.Freeze();
+                        var image = new Image
+                        {
+                            Source = bitmap,
+                            Width = tileSize,
+                            Height = tileSize,
+                            Stretch = System.Windows.Media.Stretch.Fill,
+                            SnapsToDevicePixels = true,
+                            Opacity = layer.Opacity
+                        };
+                        Canvas.SetLeft(image, tileResult.request.Left);
+                        Canvas.SetTop(image, tileResult.request.Top);
+                        Panel.SetZIndex(image, layer.ZIndex);
+                        ChartCanvas.Children.Add(image);
+                        loaded++;
+                    }
+                    catch (Exception exception) when (exception is NotSupportedException or IOException or FormatException)
+                    {
+                        failed++;
+                    }
+                }
+
+                var layerFailureCount = failed - layerFailedBefore;
+                if (layerFailureCount > 0)
+                    layerErrors.Add($"{layer.Name}: {layerFailureCount} tile(s) unavailable");
+            }
+
+            if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
+            RenderSelectedRouteOverlay();
+            RenderOwnShipMotionOverlay();
+            ChartMessage.Text = failed == 0
+                ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
+                : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
+            if (layerErrors.Count > 0)
+                ChartMessage.Text += " · " + string.Join("; ", layerErrors.Distinct());
+            ConnectionIndicator.Fill = loaded > 0
+                ? System.Windows.Media.Brushes.SeaGreen : System.Windows.Media.Brushes.DarkOrange;
+            ConnectionStatus.Text = loaded > 0 ? "CHART TILES LOADED" : "NO TILES AVAILABLE";
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception exception)
+        {
+            if (version == _renderVersion)
+            {
+                ChartMessage.Text = $"Chart loading failed: {exception.Message}";
+                ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+                ConnectionStatus.Text = "CHART LOAD ERROR";
+            }
+        }
+    }
+
+    private void RenderVisibleTiles() => _ = RenderVisibleTilesAsync();
+
+    private void SetSourceError(string message)
+    {
+        SourceStatusText.Text = message;
+        ChartMessage.Text = "Chart source configuration is invalid.";
+        ConnectionIndicator.Fill = System.Windows.Media.Brushes.DarkOrange;
+        ConnectionStatus.Text = "INVALID CHART SOURCE";
+    }
+
+    private void UpdateZoomLabel()
+    {
+        ZoomLabel.Text = $"ZOOM {_zoom}";
+        ZoomBox.Text = _zoom.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void UpdateCenterFields()
+    {
+        LatitudeBox.Text = _center.LatitudeDegrees.ToString("F6", CultureInfo.InvariantCulture);
+        LongitudeBox.Text = _center.LongitudeDegrees.ToString("F6", CultureInfo.InvariantCulture);
+    }
+}
