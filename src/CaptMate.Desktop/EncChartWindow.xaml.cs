@@ -410,8 +410,8 @@ public partial class EncChartWindow : Window
             var shallowDepth = Math.Min(2, safetyDepth * 0.4);
             ChartView.DisplaySettings = new S52DisplaySettings(safetyDepth, shallowDepth);
             ChartView.InvalidateVisual();
-            await SaveDisplayPreferencesAsync();
             StatusText.Text = $"Display safety depth: {safetyDepth:0.##} m";
+            await SaveDisplayPreferencesAsync();
         }
         catch (ArgumentOutOfRangeException exception)
         {
