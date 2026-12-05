@@ -113,6 +113,38 @@ public sealed class EncUpdateApplierTests
     }
 
     [Fact]
+    public void Apply_RejectsNonSequentialUpdateNumber()
+    {
+        var baseChart = new ChartDataset { Edition = 1, UpdateNumber = 3 };
+        var update = new ChartDataset { Edition = 1, UpdateNumber = 5 };
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(baseChart, update));
+        Assert.Equal((ushort)3, baseChart.UpdateNumber);
+    }
+
+    [Fact]
+    public void Apply_RejectsUpdateFromDifferentCellEdition()
+    {
+        var baseChart = new ChartDataset { Edition = 2, UpdateNumber = 3 };
+        var update = new ChartDataset { Edition = 3, UpdateNumber = 4 };
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(baseChart, update));
+        Assert.Equal((ushort)2, baseChart.Edition);
+    }
+
+    [Fact]
+    public void Apply_AcceptsNextSequentialUpdateNumber()
+    {
+        var baseChart = new ChartDataset { Edition = 2, UpdateNumber = 3 };
+        var update = new ChartDataset { Edition = 2, UpdateNumber = 4 };
+
+        var result = new EncUpdateApplier().Apply(baseChart, update);
+
+        Assert.Equal((ushort)4, result.UpdateNumber);
+        Assert.Equal((ushort)3, baseChart.UpdateNumber);
+    }
+
+    [Fact]
     public void ApplyFeatureUpdate_DeletesExistingFeature()
     {
         var chart = new ChartDataset();
