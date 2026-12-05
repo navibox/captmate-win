@@ -3517,7 +3517,8 @@ static void TestAisPayloadDecoding()
     Assert(AisPayloadDecoder.TryDecode(sar, out var decodedSar, out var sarError),
         sarError ?? "AIS SAR aircraft position report should decode.");
     Assert(decodedSar!.MessageType == 9 && decodedSar.SpeedOverGroundKnots == 8.5 &&
-        decodedSar.PositionAccuracy == true);
+        decodedSar.PositionAccuracy == true,
+        "SAR aircraft type, speed and position accuracy should decode.");
     AssertNear(20, decodedSar.LongitudeDegrees!.Value, 1e-9);
     AssertNear(10, decodedSar.LatitudeDegrees!.Value, 1e-9);
     AssertNear(180, decodedSar.CourseOverGroundDegrees!.Value, 1e-9);
@@ -3539,7 +3540,8 @@ static void TestAisPayloadDecoding()
     Assert(AisPayloadDecoder.TryDecode(aid, out var decodedAid, out var aidError),
         aidError ?? "AIS aid-to-navigation report should decode.");
     Assert(decodedAid!.MessageType == 21 && decodedAid.Name == "LIGHTHOUSE" &&
-        decodedAid.PositionAccuracy == true);
+        decodedAid.PositionAccuracy == true,
+        "Aid-to-navigation name and position accuracy should decode.");
     AssertNear(10, decodedAid.LongitudeDegrees!.Value, 1e-9);
     AssertNear(20, decodedAid.LatitudeDegrees!.Value, 1e-9);
 
@@ -3563,7 +3565,8 @@ static void TestAisPayloadDecoding()
     Assert(AisPayloadDecoder.TryDecode(extendedClassB, out var decodedExtended, out var extendedError),
         extendedError ?? "AIS extended Class B position report should decode.");
     Assert(decodedExtended!.MessageType == 19 && decodedExtended.Name == "EXTB VESSEL" &&
-        decodedExtended.ShipType == 70 && decodedExtended.HeadingDegrees == 270);
+        decodedExtended.ShipType == 70 && decodedExtended.HeadingDegrees == 270,
+        "Extended Class B name, ship type and heading should decode.");
     AssertNear(10, decodedExtended.LongitudeDegrees!.Value, 1e-9);
     AssertNear(20, decodedExtended.LatitudeDegrees!.Value, 1e-9);
 
@@ -3579,7 +3582,8 @@ static void TestAisPayloadDecoding()
     var classBPartA = new AisAssembledMessage("VDM", classBStaticPartA, 0, "ais-class-b", "A", time);
     Assert(AisPayloadDecoder.TryDecode(classBPartA, out var decodedPartA, out var partAError),
         partAError ?? "AIS Class B static part A should decode.");
-    Assert(decodedPartA!.MessageType == 24 && decodedPartA.Name == "CLASS B");
+    Assert(decodedPartA!.MessageType == 24 && decodedPartA.Name == "CLASS B",
+        "Class B static part A should decode the vessel name.");
 
     var classBStaticPartB = BuildAisPayload(168,
         (0, 6, 24UL), (8, 30, 555666777UL), (38, 2, 1UL),
@@ -3595,7 +3599,8 @@ static void TestAisPayloadDecoding()
     Assert(AisPayloadDecoder.TryDecode(classBPartB, out var decodedPartB, out var partBError),
         partBError ?? "AIS Class B static part B should decode.");
     Assert(decodedPartB!.MessageType == 24 && decodedPartB.ShipType == 70 &&
-        decodedPartB.CallSign == "CBSIGN1");
+        decodedPartB.CallSign == "CBSIGN1",
+        "Class B static part B should decode ship type and call sign.");
 
     var invalidFill = messageA with { FillBits = 6 };
     Assert(!AisPayloadDecoder.TryDecode(invalidFill, out _, out var fillError) &&
@@ -3603,7 +3608,7 @@ static void TestAisPayloadDecoding()
         "Out-of-range fill bits must be rejected.");
 
     var unsupported = new AisAssembledMessage("VDM",
-        BuildAisPayload(168, (0, 6, 24UL), (8, 30, 111111111UL)),
+        BuildAisPayload(168, (0, 6, 25UL), (8, 30, 111111111UL)),
         0, "ais-source", "A", time);
     Assert(!AisPayloadDecoder.TryDecode(unsupported, out _, out var unsupportedError) &&
         unsupportedError!.Contains("not supported", StringComparison.OrdinalIgnoreCase),
