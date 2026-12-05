@@ -68,7 +68,8 @@ public sealed class ChartCanvas : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
-        var backgroundArgb = S52Portrayal.GetBackgroundArgb(ColorScheme);\n        var background = Color.FromArgb((byte)(backgroundArgb >> 24), (byte)(backgroundArgb >> 16),\n            (byte)(backgroundArgb >> 8), (byte)backgroundArgb);\n        dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(RenderSize));
+        var backgroundArgb = S52Portrayal.GetBackgroundArgb(ColorScheme);
+        var background = Color.FromArgb((byte)(backgroundArgb >> 24), (byte)(backgroundArgb >> 16),\n            (byte)(backgroundArgb >> 8), (byte)backgroundArgb);\n        dc.DrawRectangle(new SolidColorBrush(background), null, new Rect(RenderSize));
         if (Chart is null || Chart.SpatialObjects.Count == 0)
         {
             DrawLabel(dc, "Open an S-57 ENC cell to display chart data", new Point(20, 24));
