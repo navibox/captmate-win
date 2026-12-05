@@ -289,6 +289,35 @@
                   </StackPanel>
                 </Grid>
                 <Button Content="Save berth definition" Click="SaveBerth_Click" Padding="8" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
+                <TextBlock Text="BERTH EQUIPMENT · REFERENCE DATA" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,16,0,8"/>
+                <TextBlock Text="Fenders and bollards · unknown ratings remain unspecified" FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap"/>
+                <ListBox x:Name="BerthFixturesListBox" DisplayMemberPath="DisplayLabel" MinHeight="48" MaxHeight="100" Margin="0,4,0,8"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,4,0">
+                    <TextBlock Text="Fixture type" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                    <ComboBox x:Name="BerthFixtureTypeBox" SelectedIndex="0" Padding="6" Margin="0,3,0,6">
+                      <ComboBoxItem Content="Fender" Tag="Fender"/>
+                      <ComboBoxItem Content="Bollard" Tag="Bollard"/>
+                    </ComboBox>
+                    <TextBlock Text="Fixture name" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                    <TextBox x:Name="BerthFixtureNameBox" Text="New fixture" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="Latitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                    <TextBox x:Name="BerthFixtureLatBox" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="Longitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                    <TextBox x:Name="BerthFixtureLonBox" Padding="6" Margin="0,3,0,6"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                    <TextBlock Text="Bollard SWL · tonnes" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                    <TextBox x:Name="BerthFixtureSwlBox" Padding="6" Margin="0,3,0,6" ToolTip="Optional manufacturer-rated safe working load"/>
+                    <TextBlock Text="Fender energy · kJ" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                    <TextBox x:Name="BerthFixtureEnergyBox" Padding="6" Margin="0,3,0,6" ToolTip="Optional rated energy absorption"/>
+                    <TextBlock Text="Fender reaction · kN" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                    <TextBox x:Name="BerthFixtureReactionBox" Padding="6" Margin="0,3,0,6" ToolTip="Optional rated reaction force"/>
+                    <Button Content="Add fixture" Click="AddBerthFixture_Click" Padding="7" Margin="0,3,0,4"/>
+                    <Button Content="Remove selected" Click="RemoveBerthFixture_Click" Padding="7"/>
+                  </StackPanel>
+                </Grid>
                 <TextBlock Text="VESSEL GEOMETRY · METRES" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,18,0,8"/>
                 <TextBlock Text="Saved vessel profile" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                 <ComboBox x:Name="MooringVesselProfileBox" DisplayMemberPath="Name" SelectedValuePath="Id"
