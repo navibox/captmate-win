@@ -7,10 +7,14 @@ namespace CaptMate.Core.S57;
 /// <summary>Implements S-63 cell-key extraction and Blowfish/ZIP cell decryption.</summary>
 public sealed class S63CellDecryptor : IS63CellDecryptor
 {
+    public const long MaximumEncryptedCellBytes = 256L * 1024 * 1024;
+    public const long MaximumDecompressedCellBytes = 512L * 1024 * 1024;
     public Stream Decrypt(Stream encryptedCell, S63Permit permit, string hardwareId)
     {
         ArgumentNullException.ThrowIfNull(encryptedCell);
         ArgumentNullException.ThrowIfNull(permit);
+        if (encryptedCell.CanSeek && encryptedCell.Length > MaximumEncryptedCellBytes)
+            throw new InvalidDataException($"Encrypted S-63 cell exceeds the {MaximumEncryptedCellBytes} byte safety limit.");
         if (permit.EncryptedCellKey1 is null || permit.EncryptedCellKey2 is null ||
             permit.EncryptedChecksum is null)
             throw new InvalidDataException("The S-63 permit does not contain encrypted cell keys and checksum.");
@@ -26,7 +30,15 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
         var key1 = DecryptCellKey(permit.EncryptedCellKey1, hwId6);
         var key2 = DecryptCellKey(permit.EncryptedCellKey2, hwId6);
         using var encryptedBuffer = new MemoryStream();
-        encryptedCell.CopyTo(encryptedBuffer);
+        var encryptedChunk = new byte[64 * 1024];
+        while (true)
+        {
+            var read = encryptedCell.Read(encryptedChunk, 0, encryptedChunk.Length);
+            if (read == 0) break;
+            if (encryptedBuffer.Length + read > MaximumEncryptedCellBytes)
+                throw new InvalidDataException($"Encrypted S-63 cell exceeds the {MaximumEncryptedCellBytes} byte safety limit.");
+            encryptedBuffer.Write(encryptedChunk, 0, read);
+        }
         var cipherBytes = encryptedBuffer.ToArray();
 
         try { return DecryptAndUnzip(cipherBytes, key1); }
@@ -104,15 +116,30 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
         }
     }
 
-    private static Stream Unzip(byte[] zipBytes)
+    internal static Stream Unzip(byte[] zipBytes, long maximumDecompressedBytes = MaximumDecompressedCellBytes)
     {
-        using var archiveStream = new MemoryStream(zipBytes);
+        if (maximumDecompressedBytes <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumDecompressedBytes));
+        using var archiveStream = new MemoryStream(zipBytes, writable: false);
         using var archive = new ZipArchive(archiveStream, ZipArchiveMode.Read);
         var entry = archive.Entries.FirstOrDefault(item => !string.IsNullOrEmpty(item.Name))
             ?? throw new InvalidDataException("Decrypted S-63 ZIP archive contains no ENC file.");
+        if (entry.Length > maximumDecompressedBytes)
+            throw new InvalidDataException($"Decompressed S-63 ENC cell exceeds the {maximumDecompressedBytes} byte safety limit.");
+
         using var entryStream = entry.Open();
-        var output = new MemoryStream();
-        entryStream.CopyTo(output);
+        var output = new MemoryStream((int)Math.Min(entry.Length, 4L * 1024 * 1024));
+        var buffer = new byte[64 * 1024];
+        long total = 0;
+        while (true)
+        {
+            var read = entryStream.Read(buffer, 0, buffer.Length);
+            if (read == 0) break;
+            total += read;
+            if (total > maximumDecompressedBytes)
+                throw new InvalidDataException($"Decompressed S-63 ENC cell exceeds the {maximumDecompressedBytes} byte safety limit.");
+            output.Write(buffer, 0, read);
+        }
         output.Position = 0;
         return output;
     }
