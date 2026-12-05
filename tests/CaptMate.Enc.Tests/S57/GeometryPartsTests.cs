@@ -38,8 +38,8 @@ public sealed class GeometryPartsTests
   var feature=new FeatureObject(new FeatureRecordIdentifier(100,2,1,1,1,1,1));
   feature.AddSpatialReferences([new FeatureSpatialReference(140,20,1,1,0)]);
   var points=Assert.Single(chart.BuildGeometryParts(feature));
-  Assert.Equal(new[]{2d,1d,1d,2d,2d,2d},points.Select(p=>p.Longitude));
-  Assert.Equal(new[]{1d,0d,0d,0d,0d,1d},points.Select(p=>p.Latitude));
+  Assert.Equal(new[]{2d,1d,2d,2d},points.Select(p=>p.Longitude));
+  Assert.Equal(new[]{1d,0d,0d,1d},points.Select(p=>p.Latitude));
  }
 
 }
