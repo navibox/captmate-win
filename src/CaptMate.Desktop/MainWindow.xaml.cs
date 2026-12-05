@@ -386,7 +386,7 @@ public partial class MainWindow : Window
             !Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
             return;
         _encColorScheme = scheme;
-        RenderVisibleTiles();
+        if (IsLoaded) RenderVisibleTiles();
     }
 
     private void RegisterEncDataset(ChartDataset chart, string displayName)
@@ -1556,7 +1556,7 @@ public partial class MainWindow : Window
         if (index < 0 || target < 0 || target >= ordered.Count) return;
         (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
         for (var i = 0; i < ordered.Count; i++) { var originalIndex = _layers.FindIndex(layer => layer.Id == ordered[i].Id); _layers[originalIndex] = ordered[i] with { ZIndex = i }; }
-        RefreshLayerPanel(); _ = SaveSettingsAsync();
+        RefreshLayerPanel(); _ = SaveSettingsAsync(); RenderVisibleTiles();
     }
     private async Task SaveSettingsAsync()
     {

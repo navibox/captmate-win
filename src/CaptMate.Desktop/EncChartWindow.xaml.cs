@@ -280,6 +280,7 @@ public partial class EncChartWindow : Window
 
     private void ColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!IsLoaded || ChartView is null) return;
         if (ColorSchemeBox.SelectedItem is ComboBoxItem item &&
             Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
             ChartView.ColorScheme = scheme;
