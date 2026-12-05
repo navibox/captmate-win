@@ -47,9 +47,9 @@ public sealed class ChartCanvas : FrameworkElement
     }
 
     /// <summary>
-    /// Current chart-scale denominator (for example 50,000 for 1:50,000).
-    /// Set to zero when the host has not established a reliable display scale;
-    /// in that case SCAMIN filtering is intentionally disabled.
+    /// Optional explicit chart-scale denominator (for example 50,000 for 1:50,000).
+    /// Zero automatically derives the physical scale from the current viewport and
+    /// Web-Mercator latitude so SCAMIN remains active without host-supplied scale.
     /// </summary>
     public static readonly DependencyProperty DisplayScaleDenominatorProperty =
         DependencyProperty.Register(nameof(DisplayScaleDenominator), typeof(long), typeof(ChartCanvas),
@@ -66,9 +66,35 @@ public sealed class ChartCanvas : FrameworkElement
         }
     }
 
-    private bool IsFeatureVisible(FeatureObject feature) =>
-        DisplayScaleDenominator == 0 ||
-        S52Portrayal.IsVisibleAtScale(feature, DisplayScaleDenominator);
+    private bool IsFeatureVisible(FeatureObject feature)
+    {
+        var scale = DisplayScaleDenominator > 0
+            ? DisplayScaleDenominator
+            : CalculateAutomaticDisplayScaleDenominator();
+        return scale <= 0 || S52Portrayal.IsVisibleAtScale(feature, scale);
+    }
+
+    private long CalculateAutomaticDisplayScaleDenominator()
+    {
+        var viewScale = GetViewScale();
+        if (!double.IsFinite(viewScale) || viewScale <= 0) return 0;
+
+        const double earthRadiusMetres = 6378137.0;
+        var centreNorthing = (_minY + _maxY) / 2;
+        var centreLatitude = (2 * Math.Atan(Math.Exp(centreNorthing / earthRadiusMetres)) -
+            Math.PI / 2) * 180 / Math.PI;
+        return S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(
+            1 / viewScale, centreLatitude);
+    }
+
+    private double GetViewScale()
+    {
+        var width = Math.Max(ActualWidth, 1);
+        var height = Math.Max(ActualHeight, 1);
+        var spanX = Math.Max(_maxX - _minX, 1);
+        var spanY = Math.Max(_maxY - _minY, 1);
+        return Math.Min(width / spanX, height / spanY) * 0.9 * _zoom;
+    }
 
     public event EventHandler<FeatureObject>? FeatureSelected;
 
@@ -169,9 +195,7 @@ public sealed class ChartCanvas : FrameworkElement
         var width = Math.Max(ActualWidth, 1);
         var height = Math.Max(ActualHeight, 1);
         var projected = CoordinateTransform.ToWebMercator(coordinate);
-        var spanX = Math.Max(_maxX - _minX, 1);
-        var spanY = Math.Max(_maxY - _minY, 1);
-        var scale = Math.Min(width / spanX, height / spanY) * 0.9 * _zoom;
+        var scale = GetViewScale();
         var x = (projected.X - (_minX + _maxX) / 2) * scale + width / 2 + _pan.X;
         var y = -((projected.Y - (_minY + _maxY) / 2) * scale) + height / 2 + _pan.Y;
         return new Point(x, y);

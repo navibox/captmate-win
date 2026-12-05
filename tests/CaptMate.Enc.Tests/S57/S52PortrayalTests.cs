@@ -59,6 +59,39 @@ public sealed class S52PortrayalTests
   Assert.Throws<ArgumentOutOfRangeException>(() => S52Portrayal.IsVisibleAtScale(feature, 0));
  }
 
+ [Fact]
+ public void DisplayScaleCalculatorUsesPhysicalDipSizeAtEquator()
+ {
+  var scale = S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(1, 0);
+  Assert.InRange(scale, 3778, 3781);
+ }
+
+ [Fact]
+ public void DisplayScaleCalculatorCorrectsForWebMercatorLatitude()
+ {
+  var equator = S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(1, 0);
+  var latitude60 = S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(1, 60);
+  Assert.InRange(latitude60, equator / 2 - 1, equator / 2 + 1);
+ }
+
+ [Fact]
+ public void DisplayScaleCalculatorRespondsToZoomScale()
+ {
+  var zoomedOut = S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(2, 0);
+  var zoomedIn = S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(0.5, 0);
+  Assert.InRange(zoomedIn, zoomedOut / 4 - 1, zoomedOut / 4 + 1);
+ }
+
+ [Theory]
+ [InlineData(0, 0)]
+ [InlineData(double.NaN, 0)]
+ [InlineData(1, 90)]
+ public void DisplayScaleCalculatorRejectsInvalidViewport(double metresPerDip, double latitude)
+ {
+  Assert.Throws<ArgumentOutOfRangeException>(() =>
+   S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(metresPerDip, latitude));
+ }
+
  [Fact] public void UnknownClassesUsePrimitiveFallback()
  { Assert.True(S52Portrayal.Resolve(ushort.MaxValue,1).SymbolRadius>0); Assert.True(S52Portrayal.Resolve(ushort.MaxValue,2).LineWidth>0); }
 }
