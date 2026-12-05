@@ -24,6 +24,16 @@ public sealed class BlowfishEcbCipherTests
     }
 
     [Fact]
+    public void DecryptBlocks_RoundTripsMultipleBlocksInPlace()
+    {
+        var key = Convert.FromHexString("C1CB518E9C");
+        var plaintext = Convert.FromHexString("504B0304140000000000000000000000");
+        var ciphertext = BlowfishEcbCipher.EncryptPadded(plaintext, key);
+        var decrypted = BlowfishEcbCipher.DecryptBlocks(ciphertext, key);
+        Assert.Equal(plaintext.Concat(new byte[8]).ToArray(), decrypted);
+    }
+
+    [Fact]
     public void PaddedCipher_RoundTripsPartialBlock()
     {
         var key = Convert.FromHexString("3132333438");
