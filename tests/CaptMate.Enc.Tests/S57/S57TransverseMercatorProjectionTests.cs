@@ -62,7 +62,7 @@ public sealed class S57TransverseMercatorProjectionTests
     public void Project_RejectsCoordinatesOutsideTransverseMercatorDomain()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            CreateProjection().Project(new GeoPosition(0, 10)));
+            CreateProjection().Project(new GeoPosition(0, 6.01)));
     }
 
     [Fact]
