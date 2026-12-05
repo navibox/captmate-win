@@ -1221,6 +1221,53 @@ public partial class MainWindow : Window
         return value;
     }
 
+    private void MooringVesselProfile_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MooringVesselProfileBox.SelectedItem is not MooringVesselProfile profile)
+            return;
+        MooringVesselProfileNameBox.Text = profile.Name;
+        MooringLengthBox.Text = profile.LengthMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringBeamBox.Text = profile.BeamMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringAntennaForwardBox.Text = profile.AntennaForwardOfCentreMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringAntennaStarboardBox.Text = profile.AntennaStarboardOfCentreMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringStatusText.Text = $"Selected vessel profile: {profile.Name}";
+        if (_mooringLiveMonitoring)
+            RefreshMooringAdvisory();
+        RenderMooringOverlay();
+    }
+
+    private async void SaveMooringVesselProfile_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var id = (MooringVesselProfileBox.SelectedItem as MooringVesselProfile)?.Id ??
+                Guid.NewGuid().ToString("N");
+            var profile = new MooringVesselProfile(
+                id,
+                MooringVesselProfileNameBox.Text,
+                ParseMooringNumber(MooringLengthBox, "vessel length"),
+                ParseMooringNumber(MooringBeamBox, "vessel beam"),
+                ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset"),
+                ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset"));
+            var errors = profile.Validate();
+            if (errors.Count > 0)
+                throw new ArgumentException(string.Join(" ", errors));
+
+            await _mooringVesselProfileStore.SaveAsync(profile);
+            _mooringVesselProfiles.Clear();
+            _mooringVesselProfiles.AddRange(await _mooringVesselProfileStore.LoadAllAsync());
+            MooringVesselProfileBox.ItemsSource = null;
+            MooringVesselProfileBox.ItemsSource = _mooringVesselProfiles.ToArray();
+            MooringVesselProfileBox.SelectedItem =
+                _mooringVesselProfiles.FirstOrDefault(item => item.Id == profile.Id);
+            MooringStatusText.Text = $"Vessel profile '{profile.Name}' saved locally.";
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            MooringStatusText.Text = $"Vessel profile was not saved: {exception.Message}";
+        }
+    }
+
     private void ApplyMooringLimitsToFields()
     {
         MooringCautionDistanceBox.Text = _mooringLimits.CautionDistanceMetres.ToString("0.##", CultureInfo.InvariantCulture);
