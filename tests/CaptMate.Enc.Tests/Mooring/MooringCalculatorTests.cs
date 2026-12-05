@@ -66,6 +66,25 @@ public sealed class MooringCalculatorTests
         Assert.Equal(MooringAlertLevel.Critical, result.AlertLevel);
     }
 
+    [Theory]
+    [InlineData(double.NaN, 10, 3, 1, 0.5)]
+    [InlineData(double.PositiveInfinity, 10, 3, 1, 0.5)]
+    [InlineData(30, 5, 3, double.NaN, 0.5)]
+    [InlineData(30, 10, 15, 1, 0.5)]
+    public void RejectsInvalidMooringThresholds(
+        double caution, double warning, double critical,
+        double maximumClosing, double maximumLateral)
+    {
+        var limits = new MooringLimits(TimeSpan.FromSeconds(3),
+            caution, warning, critical, maximumClosing, maximumLateral);
+
+        Assert.Throws<ArgumentException>(() => MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(0, 0), Now, 90, 0, 90),
+            Vessel,
+            new BerthFace("Test", new GeoPosition(-0.001, 0.001), new GeoPosition(0.001, 0.001)),
+            Now, limits));
+    }
+
     [Fact]
     public void RejectsStaleGnssFix()
     {
