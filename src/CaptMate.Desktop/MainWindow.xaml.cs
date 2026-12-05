@@ -912,9 +912,12 @@ public partial class MainWindow : Window
 
     private void RefreshAisPanel()
     {
+        var now = DateTimeOffset.UtcNow;
+        // Retain a generous window for periodic static/AtoN reports while bounding
+        // memory and canvas work during long-running bridge sessions.
+        _aisTargets.RemoveStale(now, TimeSpan.FromMinutes(10));
         var targets = _aisTargets.GetSnapshot();
         AisDataText.Text = $"AIS targets: {targets.Count} · with position: {targets.Count(item => item.HasUsablePosition)}";
-        var now = DateTimeOffset.UtcNow;
         var ownShip = _navigationProcessors.Values
             .Select(item => item.Snapshot)
             .FirstOrDefault(item => item.HasUsablePosition &&
