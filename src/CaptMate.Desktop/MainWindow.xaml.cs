@@ -909,12 +909,12 @@ public partial class MainWindow : Window
             // Do not leave a previously raised warning looking active when own-ship
             // data disappears. The monitor moves active alarms to DataUnavailable.
             var unavailableAlarms = _cpaAlarmMonitor.Evaluate(new VesselState(), targets, now);
-            var alarmByMmsi = unavailableAlarms.ToDictionary(item => item.Mmsi);
+            var unavailableAlarmByMmsi = unavailableAlarms.ToDictionary(item => item.Mmsi);
             AisTargetListBox.ItemsSource = targets.Select(target =>
             {
                 var label = string.IsNullOrWhiteSpace(target.Name)
                     ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name;
-                var prefix = alarmByMmsi.GetValueOrDefault(target.Mmsi)?.State ==
+                var prefix = unavailableAlarmByMmsi.GetValueOrDefault(target.Mmsi)?.State ==
                     CpaAlarmState.DataUnavailable ? "DATA UNAVAILABLE · " : string.Empty;
                 return new AisTargetDisplayRow(target.Mmsi, $"{prefix}{label} · CPA unavailable");
             }).ToArray();
