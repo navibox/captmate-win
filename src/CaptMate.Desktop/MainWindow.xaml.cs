@@ -996,15 +996,17 @@ public partial class MainWindow : Window
 
         var now = DateTimeOffset.UtcNow;
         var maximumAge = TimeSpan.FromMinutes(2);
-        foreach (var target in _aisTargets.GetSnapshot().Take(100))
+        var visibleTargets = _aisTargets.GetSnapshot()
+            .Where(target => target.HasUsablePosition &&
+                target.LatitudeDegrees is not null && target.LongitudeDegrees is not null &&
+                Fresh(target.LatitudeDegrees.ReceivedAt, now, maximumAge) &&
+                Fresh(target.LongitudeDegrees.ReceivedAt, now, maximumAge))
+            .OrderBy(target => NavigationMath.DistanceNauticalMiles(_center,
+                new GeoPosition(target.LatitudeDegrees!.Value, target.LongitudeDegrees!.Value)))
+            .Take(100);
+        foreach (var target in visibleTargets)
         {
-            if (!target.HasUsablePosition ||
-                target.LatitudeDegrees is null || target.LongitudeDegrees is null ||
-                !Fresh(target.LatitudeDegrees.ReceivedAt, now, maximumAge) ||
-                !Fresh(target.LongitudeDegrees.ReceivedAt, now, maximumAge))
-                continue;
-
-            var position = new GeoPosition(target.LatitudeDegrees.Value, target.LongitudeDegrees.Value);
+            var position = new GeoPosition(target.LatitudeDegrees!.Value, target.LongitudeDegrees!.Value);
             var point = GeoToCanvasPoint(position);
             if (point.X < -20 || point.X > ChartCanvas.ActualWidth + 20 ||
                 point.Y < -20 || point.Y > ChartCanvas.ActualHeight + 20)
