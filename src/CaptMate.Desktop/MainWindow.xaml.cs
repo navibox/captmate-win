@@ -410,6 +410,24 @@ public partial class MainWindow : Window
         ChartMessage.Text = $"ENC layer loaded: {displayName} · {chart.Features.Count} features";
     }
 
+    private static string BuildEncFeatureTooltip(FeatureObject feature)
+    {
+        var lines = new List<string>
+        {
+            $"S-57 object class: {feature.Frid.ObjectClass}",
+            $"Record ID: {feature.Frid.RecordId}",
+            $"Primitive: {feature.Frid.Primitive switch { 1 => "Point", 2 => "Line", 3 => "Area", _ => "Unknown" }}"
+        };
+        if (feature.Foid is { } foid)
+            lines.Add($"FOID: agency {foid.Agency} · ID {foid.FeatureId} · subdivision {foid.Subdivision}");
+        foreach (var attribute in feature.Attributes)
+        {
+            var value = string.IsNullOrWhiteSpace(attribute.Value) ? "(empty)" : attribute.Value;
+            lines.Add($"Attribute {attribute.Code} [{attribute.SourceTag}]: {value}");
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
     private void RenderEncLayers()
     {
         for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
@@ -478,9 +496,12 @@ public partial class MainWindow : Window
                     Stroke = stroke?.Brush,
                     StrokeThickness = stroke?.Thickness ?? 0,
                     Opacity = layer.Opacity,
-                    IsHitTestVisible = false,
+                    IsHitTestVisible = true,
+                    ToolTip = BuildEncFeatureTooltip(feature),
                     Tag = "enc-vector"
                 };
+                ToolTipService.SetInitialShowDelay(path, 450);
+                ToolTipService.SetShowDuration(path, 15000);
                 Panel.SetZIndex(path, 1000 + layer.ZIndex * 2);
                 ChartCanvas.Children.Add(path);
 
