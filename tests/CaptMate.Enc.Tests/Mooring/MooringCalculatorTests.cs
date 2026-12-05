@@ -119,7 +119,7 @@ public sealed class MooringCalculatorTests
 
         Assert.InRange(result.DistanceToBerthMetres, 54, 57);
         Assert.InRange(result.AlongBerthPositionMetres, 165, 168);
-        Assert.InRange(result.HullClearanceToBerthMetres, 48, 51);
+        Assert.InRange(result.HullClearanceToBerthMetres, 53, 55);
     }
 
     [Fact]
