@@ -69,6 +69,50 @@ public sealed class EncUpdateApplierTests
     }
 
     [Fact]
+    public void Apply_RejectsFeatureInsertWithDanglingSpatialReference()
+    {
+        var update = new ChartDataset();
+        var feature = Feature(10, 1, 1);
+        feature.AddSpatialReferences([new FeatureSpatialReference(110, 99, 1, 1, 0)]);
+        update.AddFeature(feature);
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(new ChartDataset(), update));
+    }
+
+    [Fact]
+    public void Apply_RejectsSpatialInsertWithDanglingConnectedNodeReference()
+    {
+        var update = new ChartDataset();
+        update.AddSpatialObject(new SpatialObject(
+            new SpatialRecordIdentifier(130, 20, 1, 1, SpatialRecordType.Edge),
+            [new GeoCoordinate(1, 1)],
+            [new SpatialNodeReference(110, 99, 1, 1, 1, 0)]));
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(new ChartDataset(), update));
+    }
+
+    [Fact]
+    public void Apply_RejectsDeletingSpatialRecordStillReferencedByAnEdge()
+    {
+        var baseChart = new ChartDataset();
+        baseChart.AddSpatialObject(new SpatialObject(
+            new SpatialRecordIdentifier(110, 10, 1, 1, SpatialRecordType.IsolatedNode),
+            [new GeoCoordinate(1, 1)], []));
+        baseChart.AddSpatialObject(new SpatialObject(
+            new SpatialRecordIdentifier(130, 20, 1, 1, SpatialRecordType.Edge),
+            [new GeoCoordinate(1, 1)],
+            [new SpatialNodeReference(110, 10, 1, 1, 1, 0)]));
+        var update = new ChartDataset();
+        update.AddSpatialObject(new SpatialObject(
+            new SpatialRecordIdentifier(110, 10, 2, 2, SpatialRecordType.IsolatedNode),
+            [], []));
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(baseChart, update));
+
+        Assert.Contains(new SpatialObjectKey(110, 10), baseChart.SpatialObjects.Keys);
+    }
+
+    [Fact]
     public void ApplyFeatureUpdate_DeletesExistingFeature()
     {
         var chart = new ChartDataset();
