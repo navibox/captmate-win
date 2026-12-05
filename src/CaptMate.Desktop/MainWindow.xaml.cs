@@ -977,6 +977,189 @@ public partial class MainWindow : Window
         NmeaStatusText.Text = $"Stopped {profile.Name}.";
     }
 
+    private void BerthListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (BerthListBox.SelectedItem is not BerthDefinition berth)
+            return;
+        BerthNameBox.Text = berth.Name;
+        BerthStartLatBox.Text = berth.Start.Latitude.ToString("F7", CultureInfo.InvariantCulture);
+        BerthStartLonBox.Text = berth.Start.Longitude.ToString("F7", CultureInfo.InvariantCulture);
+        BerthEndLatBox.Text = berth.End.Latitude.ToString("F7", CultureInfo.InvariantCulture);
+        BerthEndLonBox.Text = berth.End.Longitude.ToString("F7", CultureInfo.InvariantCulture);
+        MooringStatusText.Text = $"Selected berth: {berth.Name}";
+    }
+
+    private async void SaveBerth_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var id = (BerthListBox.SelectedItem as BerthDefinition)?.Id ?? Guid.NewGuid().ToString("N");
+            var berth = new BerthDefinition(id, BerthNameBox.Text,
+                new MooringGeoPosition(ParseMooringNumber(BerthStartLatBox, "start latitude"),
+                    ParseMooringNumber(BerthStartLonBox, "start longitude")),
+                new MooringGeoPosition(ParseMooringNumber(BerthEndLatBox, "end latitude"),
+                    ParseMooringNumber(BerthEndLonBox, "end longitude")));
+            await _berthDefinitionStore.SaveAsync(berth);
+            var selectedId = berth.Id;
+            _berthDefinitions.Clear();
+            _berthDefinitions.AddRange(await _berthDefinitionStore.GetAllAsync());
+            BerthListBox.ItemsSource = null;
+            BerthListBox.ItemsSource = _berthDefinitions.ToArray();
+            BerthListBox.SelectedItem = _berthDefinitions.FirstOrDefault(item => item.Id == selectedId);
+            MooringStatusText.Text = $"Saved berth '{berth.Name}' locally.";
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MooringStatusText.Text = $"Could not save berth: {exception.Message}";
+        }
+    }
+
+    private static double ParseMooringNumber(TextBox input, string label)
+    {
+        if (!double.TryParse(input.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
+            !double.IsFinite(value))
+            throw new ArgumentException($"Enter a finite numeric value for {label}.");
+        return value;
+    }
+
+    private void StartMooringSession_Click(object sender, RoutedEventArgs e)
+    {
+        if (BerthListBox.SelectedItem is not BerthDefinition)
+        {
+            MooringStatusText.Text = "Select or save a berth before starting a mooring session.";
+            return;
+        }
+
+        _mooringSession = new MooringStateMachine(DateTimeOffset.UtcNow);
+        _mooringLiveMonitoring = false;
+        MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · Preparation";
+        MooringResultText.Text = "Session started. Start live advisory when valid own-ship data is available.";
+        MooringStatusText.Text = "Operator-controlled mooring session created. Physical line status is not inferred.";
+    }
+
+    private void MooringTransition_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mooringSession is null || sender is not Button { Tag: string phaseText } ||
+            !Enum.TryParse<MooringPhase>(phaseText, out var phase))
+        {
+            MooringStatusText.Text = "Start a mooring session before changing its phase.";
+            return;
+        }
+
+        try
+        {
+            var entry = _mooringSession.TransitionTo(phase, DateTimeOffset.UtcNow);
+            MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {entry.To}";
+            MooringStatusText.Text = $"Phase changed: {entry.From} → {entry.To} · {_mooringSession.History.Count} recorded events in this session.";
+            if (phase == MooringPhase.Completed)
+                StopMooringMonitoring_Click(this, new RoutedEventArgs());
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            MooringStatusText.Text = $"Phase change rejected: {exception.Message}";
+        }
+    }
+
+    private void CalculateMooring_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mooringSession is null)
+        {
+            MooringStatusText.Text = "Start a mooring session first.";
+            return;
+        }
+        if (BerthListBox.SelectedItem is not BerthDefinition)
+        {
+            MooringStatusText.Text = "Select a berth before starting live advisory.";
+            return;
+        }
+
+        _mooringLiveMonitoring = true;
+        RefreshMooringAdvisory();
+    }
+
+    private void StopMooringMonitoring_Click(object sender, RoutedEventArgs e)
+    {
+        _mooringLiveMonitoring = false;
+        MooringStatusText.Text = "Live mooring advisory stopped.";
+    }
+
+    private void RefreshMooringAdvisory()
+    {
+        if (!_mooringLiveMonitoring || _mooringSession is null ||
+            BerthListBox.SelectedItem is not BerthDefinition berth)
+            return;
+
+        try
+        {
+            var length = ParseMooringNumber(MooringLengthBox, "vessel length");
+            var beam = ParseMooringNumber(MooringBeamBox, "vessel beam");
+            var antennaForward = ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset");
+            var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
+            var now = DateTimeOffset.UtcNow;
+            var maximumAge = MooringLimits.Default.MaximumFixAge;
+            var state = _navigationProcessors.Values.Select(processor => processor.Snapshot)
+                .FirstOrDefault(item =>
+                    item.LatitudeDegrees?.IsUsable == true &&
+                    item.LongitudeDegrees?.IsUsable == true &&
+                    item.HeadingTrueDegrees?.IsUsable == true &&
+                    item.SpeedOverGroundKnots?.IsUsable == true &&
+                    item.CourseOverGroundDegrees?.IsUsable == true &&
+                    Fresh(item.LatitudeDegrees.ReceivedAt, now, maximumAge) &&
+                    Fresh(item.LongitudeDegrees.ReceivedAt, now, maximumAge) &&
+                    Fresh(item.HeadingTrueDegrees.ReceivedAt, now, maximumAge) &&
+                    Fresh(item.SpeedOverGroundKnots.ReceivedAt, now, maximumAge) &&
+                    Fresh(item.CourseOverGroundDegrees.ReceivedAt, now, maximumAge));
+
+            if (state is null)
+            {
+                MooringResultText.Text = "Live advisory unavailable: waiting for fresh GNSS, true heading, SOG and COG.";
+                MooringStatusText.Text = "No complete, fresh own-ship navigation solution.";
+                return;
+            }
+
+            var receivedAt = new[]
+            {
+                state.LatitudeDegrees!.ReceivedAt,
+                state.LongitudeDegrees!.ReceivedAt,
+                state.HeadingTrueDegrees!.ReceivedAt,
+                state.SpeedOverGroundKnots!.ReceivedAt,
+                state.CourseOverGroundDegrees!.ReceivedAt
+            }.Min();
+            var observation = new MooringObservation(
+                new MooringGeoPosition(state.LatitudeDegrees.Value, state.LongitudeDegrees.Value),
+                receivedAt,
+                state.HeadingTrueDegrees.Value,
+                state.SpeedOverGroundKnots.Value,
+                state.CourseOverGroundDegrees.Value,
+                state.RateOfTurnDegreesPerMinute?.Value);
+            var solution = MooringCalculator.Calculate(observation,
+                new VesselGeometry(length, beam, antennaForward, antennaStarboard),
+                berth.ToBerthFace(), now);
+
+            var contact = solution.EstimatedContactSeconds is double seconds
+                ? $"{seconds:F0} s" : "—";
+            MooringResultText.Text =
+                $"Hull clearance: {solution.HullClearanceToBerthMetres:F1} m\n" +
+                $"Antenna-to-berth: {solution.DistanceToBerthMetres:F1} m\n" +
+                $"Along-berth position: {solution.AlongBerthPositionMetres:F1} m\n" +
+                $"Closing speed: {solution.ClosingSpeedKnots:F2} kn · Along-berth speed: {solution.LateralSpeedKnots:F2} kn\n" +
+                $"Estimated hull contact: {contact}";
+            MooringStatusText.Text = $"{solution.AlertLevel}: " +
+                (solution.Alerts.Count == 0 ? "No configured threshold exceeded." : string.Join(" ", solution.Alerts));
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            MooringResultText.Text = "Live advisory unavailable.";
+            MooringStatusText.Text = $"Mooring calculation rejected: {exception.Message}";
+        }
+    }
+
+    private static bool Fresh(DateTimeOffset timestamp, DateTimeOffset now, TimeSpan maximumAge)
+    {
+        var age = now - timestamp;
+        return age >= TimeSpan.FromSeconds(-2) && age <= maximumAge;
+    }
+
     private async ValueTask HandleNmeaLineAsync(NmeaReceivedLine line, bool record = true)
     {
         _nmeaDiagnostics.Observe(line);
