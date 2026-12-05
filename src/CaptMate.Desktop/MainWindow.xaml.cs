@@ -1912,6 +1912,12 @@ public partial class MainWindow : Window
         RefreshRouteNavigation();
     }
 
+    private void RouteWaypointListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (RouteWaypointListBox.SelectedItem is RouteWaypoint waypoint)
+            RouteWaypointNameBox.Text = waypoint.Name;
+    }
+
     private async void RenameRouteWaypoint_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedRoute is null || RouteWaypointListBox.SelectedIndex < 0)
