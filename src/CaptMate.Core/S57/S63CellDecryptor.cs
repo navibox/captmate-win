@@ -46,7 +46,7 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
         try { return DecryptAndUnzip(cipherBytes, key1); }
         catch (Exception first) when (first is InvalidDataException or IOException or CryptographicException)
         {
-            try { return DecryptAndUnzip(cipherBytes, key2);
+            try { return DecryptAndUnzip(cipherBytes, key2); }
             catch (Exception second) when (second is InvalidDataException or IOException or CryptographicException)
             {
                 throw new InvalidDataException(
