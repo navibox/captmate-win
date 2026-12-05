@@ -286,6 +286,31 @@ public partial class EncChartWindow : Window
             ChartView.ColorScheme = scheme;
     }
 
+    private void ApplyDepthSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!double.TryParse(SafetyDepthBox.Text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var safetyDepth) ||
+            !double.IsFinite(safetyDepth) || safetyDepth <= 0)
+        {
+            MessageBox.Show(this, "Safety depth must be a finite positive number in metres.",
+                "Invalid depth setting", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            var shallowDepth = Math.Min(2, safetyDepth * 0.4);
+            ChartView.DisplaySettings = new S52DisplaySettings(safetyDepth, shallowDepth);
+            ChartView.InvalidateVisual();
+            StatusText.Text = $"Display safety depth: {safetyDepth:0.##} m";
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            MessageBox.Show(this, exception.Message, "Invalid depth setting",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void LayerVisibility_Changed(object sender, RoutedEventArgs e) => ChartView.InvalidateVisual();
 
     private void ChartView_FeatureSelected(object? sender, FeatureObject feature) => ShowFeature(feature);
