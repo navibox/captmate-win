@@ -79,6 +79,22 @@ public sealed class MooringStateMachineTests
     }
 
     [Fact]
+    public void RestoringDurableSnapshotRollsBackAnUncommittedTransition()
+    {
+        var machine = new MooringStateMachine(Start);
+        machine.TransitionTo(MooringPhase.Approach, Start.AddMinutes(1));
+        var durableSnapshot = machine.History;
+
+        machine.TransitionTo(MooringPhase.Manoeuvring, Start.AddMinutes(2));
+        Assert.Equal(MooringPhase.Manoeuvring, machine.CurrentPhase);
+
+        var restored = MooringStateMachine.Restore(durableSnapshot);
+        Assert.Equal(machine.SessionId, restored.SessionId);
+        Assert.Equal(MooringPhase.Approach, restored.CurrentPhase);
+        Assert.Equal(durableSnapshot, restored.History);
+    }
+
+    [Fact]
     public void RejectsOutOfOrderTimestampsWithoutChangingState()
     {
         var machine = new MooringStateMachine(Start);
