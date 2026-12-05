@@ -5,7 +5,7 @@ The Windows pilot workspace now includes an operator-facing mooring panel backed
 ## Available workflow
 
 - Store named straight berth faces locally in the user's CaptMate data directory using SQLite.
-- Configure vessel length, beam, and GNSS antenna offsets relative to the vessel centre.
+- Create and select a named vessel profile containing length, beam, and GNSS antenna offsets relative to the vessel centre. Live calculations are disabled until a validated saved profile is selected; no assumed vessel dimensions are applied.
 - Configure and persist GNSS freshness, caution/warning/critical hull-clearance thresholds, and maximum closing/along-berth speeds. Threshold values are validated for finite numbers and consistent ordering before saving.
 - Start an operator-controlled session and record phase transitions in the in-memory session history.
 - Select one explicit NMEA source for mooring calculations to prevent accidental mixing of position, heading and motion from different receivers; start or stop live advisory using only that source.
@@ -19,7 +19,7 @@ Live calculation requires fresh, usable GNSS position, true heading, SOG and COG
 - This is advisory software, not a certified docking aid, dynamic positioning system, or replacement for lookout, bridge procedures, pilot/tug advice or approved sensors.
 - Berth geometry is currently a single straight face in WGS-84 coordinates. Curved quays, multiple faces, fenders, bollards, tide/current, wind, squat, under-keel clearance and vessel-specific hull polygons are not modelled.
 - Vessel geometry is a rectangular footprint. The local tangent-plane approximation is intended for local manoeuvring extents and requires further validation for large dimensions or high latitudes.
-- GNSS antenna offsets and vessel dimensions are operator-entered and must be independently verified.
+- GNSS antenna offsets and vessel dimensions are operator-entered, stored as local profiles and must be independently verified.
 - Mooring phase events are persisted locally in an append-only SQLite event log and the latest session is restored on startup. Audit export, multi-session browsing and sensor-trace recording are not yet implemented.
 - The chart overlay is a visual aid; it uses a local geographic approximation for the hull outline and does not represent a surveyed berth polygon or certified clearance envelope.
 - Thresholds are configurable in the core API but are not yet exposed in the WPF panel.
