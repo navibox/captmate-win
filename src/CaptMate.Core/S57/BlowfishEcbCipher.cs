@@ -62,10 +62,12 @@ public static class BlowfishEcbCipher
     {
         var engine = new BlowfishEngine();
         engine.Init(encrypt, new KeyParameter(key.ToArray()));
-        var output = new byte[input.Length];
+        // BlowfishEngine reads each complete block into local words before writing it,
+        // so input/output may safely be the same array. This avoids another full-cell
+        // allocation for large S-63 payloads.
         for (var offset = 0; offset < input.Length; offset += BlockSize)
-            engine.ProcessBlock(input, offset, output, offset);
-        return output;
+            engine.ProcessBlock(input, offset, input, offset);
+        return input;
     }
 
     private static void ValidateKey(ReadOnlySpan<byte> key)
