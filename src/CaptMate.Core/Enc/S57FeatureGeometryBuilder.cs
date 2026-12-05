@@ -136,10 +136,12 @@ public sealed class S57VectorRecordStore
                 }
                 if (curvePath.Count < 2)
                     throw new Iso8211Exception("Projected S-57 curved edge must contain at least two interpolated points.");
-                var usablePath = record.Pointers.Count == 0
-                    ? curvePath
-                    : curvePath.Skip(1).SkipLast(1).ToList();
-                real2D = usablePath.Select(position => new S57RealCoordinate2D(
+                // ARCC/CT2D coordinates describe the curve itself. For a
+                // topological edge, connected-node positions are joined to
+                // the first and last curve coordinates by implied straight
+                // segments in BuildEdgeCoordinates; they do not replace the
+                // curve endpoints.
+                real2D = curvePath.Select(position => new S57RealCoordinate2D(
                     DecimalCoordinate(position.LatitudeDegrees),
                     DecimalCoordinate(position.LongitudeDegrees))).ToArray();
             }
