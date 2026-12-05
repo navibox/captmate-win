@@ -2043,7 +2043,7 @@ public partial class MainWindow : Window
 
         var confirmation = MessageBox.Show(this,
             $"Delete the saved route '{_selectedRoute.Name}'? This removes its local GPX library file.",
-            "Delete saved route", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            "Delete saved route", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
         if (confirmation != MessageBoxResult.Yes)
             return;
 
