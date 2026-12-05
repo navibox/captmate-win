@@ -64,7 +64,9 @@ public sealed class ChartDataset
     {
         var result = new List<GeoCoordinate>();
         if (!visited.Add(key) || !_spatialObjects.TryGetValue(key, out var spatial)) return result;
-        var references = spatial.ConnectedReferences.OrderBy(r => r.Topology).ToArray();
+        // VRPT order is significant for face boundary traversal; sorting by topology
+        // destroys the encoded edge sequence around a face.
+        var references = spatial.ConnectedReferences.ToArray();
         if (spatial.Identifier.Primitive == SpatialRecordType.Edge)
         {
             var begin = references.FirstOrDefault(r => r.Topology == 1);
