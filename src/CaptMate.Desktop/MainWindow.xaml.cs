@@ -190,6 +190,18 @@ public partial class MainWindow : Window
 
         try
         {
+            _mooringLimits = await _mooringLimitsStore.LoadAsync();
+            ApplyMooringLimitsToFields();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            _mooringLimits = MooringLimits.Default;
+            ApplyMooringLimitsToFields();
+            MooringStatusText.Text = $"Saved mooring thresholds are invalid; safe defaults are active: {exception.Message}";
+        }
+
+        try
+        {
             var routeEntries = await _routeLibraryStore.LoadAllAsync();
             _routes.AddRange(routeEntries.Where(item => item.IsValid).Select(item => item.Route!));
             RouteListBox.ItemsSource = _routes.ToArray();
