@@ -1052,7 +1052,7 @@ public partial class MainWindow : Window
         return value;
     }
 
-    private void StartMooringSession_Click(object sender, RoutedEventArgs e)
+    private async void StartMooringSession_Click(object sender, RoutedEventArgs e)
     {
         if (BerthListBox.SelectedItem is not BerthDefinition)
         {
@@ -1062,12 +1062,22 @@ public partial class MainWindow : Window
 
         _mooringSession = new MooringStateMachine(DateTimeOffset.UtcNow);
         _mooringLiveMonitoring = false;
-        MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · Preparation";
-        MooringResultText.Text = "Session started. Start live advisory when valid own-ship data is available.";
-        MooringStatusText.Text = "Operator-controlled mooring session created. Physical line status is not inferred.";
+        try
+        {
+            await _mooringSessionStore.AppendEventAsync(_mooringSession.History[0]);
+            MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · Preparation";
+            RefreshMooringHistory(_mooringSession.History);
+            MooringResultText.Text = "Session started and saved. Start live advisory when valid own-ship data is available.";
+            MooringStatusText.Text = "Operator-controlled mooring session created. Physical line status is not inferred.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _mooringSession = null;
+            MooringStatusText.Text = $"Could not persist the new mooring session: {exception.Message}";
+        }
     }
 
-    private void MooringTransition_Click(object sender, RoutedEventArgs e)
+    private async void MooringTransition_Click(object sender, RoutedEventArgs e)
     {
         if (_mooringSession is null || sender is not Button { Tag: string phaseText } ||
             !Enum.TryParse<MooringPhase>(phaseText, out var phase))
@@ -1079,15 +1089,26 @@ public partial class MainWindow : Window
         try
         {
             var entry = _mooringSession.TransitionTo(phase, DateTimeOffset.UtcNow);
+            await _mooringSessionStore.AppendEventAsync(entry);
             MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {entry.To}";
-            MooringStatusText.Text = $"Phase changed: {entry.From} → {entry.To} · {_mooringSession.History.Count} recorded events in this session.";
+            RefreshMooringHistory(_mooringSession.History);
+            MooringStatusText.Text = $"Phase changed: {entry.From} → {entry.To} · {_mooringSession.History.Count} durable events in this session.";
             if (phase == MooringPhase.Completed)
                 StopMooringMonitoring_Click(this, new RoutedEventArgs());
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException)
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException or IOException or UnauthorizedAccessException)
         {
-            MooringStatusText.Text = $"Phase change rejected: {exception.Message}";
+            _mooringLiveMonitoring = false;
+            MooringStatusText.Text = $"Phase change failed or could not be persisted. Live advisory stopped: {exception.Message}";
         }
+    }
+
+    private void RefreshMooringHistory(IReadOnlyList<CaptMate.Core.Mooring.MooringPhaseEvent> history)
+    {
+        MooringHistoryText.Text = string.Join(Environment.NewLine,
+            history.TakeLast(8).Select(entry =>
+                $"{entry.Timestamp:HH:mm:ss}  {entry.From} → {entry.To}" +
+                (string.IsNullOrWhiteSpace(entry.Note) ? string.Empty : $" · {entry.Note}")));
     }
 
     private void CalculateMooring_Click(object sender, RoutedEventArgs e)
