@@ -87,6 +87,34 @@
                 <TextBlock Text="CHART SOURCE REQUIRED · VERIFY DATA BEFORE USE" FontSize="10" Foreground="{DynamicResource WarningText}"/>
               </Border>
             </StackPanel>
+            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12"
+                    Background="#E6111822" BorderBrush="{DynamicResource ChartBorder}"
+                    BorderThickness="1" CornerRadius="8" Padding="7">
+              <StackPanel>
+                <TextBlock Text="CHART TOOLS" FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource SecondaryText}" Margin="3,0,3,5"/>
+                <Button Content="＋  Zoom in" Click="ZoomIn_Click" MinWidth="116" HorizontalContentAlignment="Left"/>
+                <Button Content="－  Zoom out" Click="ZoomOut_Click" MinWidth="116" HorizontalContentAlignment="Left"/>
+                <Button Content="VRM / EBL" Click="StartVrmEbl_Click" MinWidth="116" HorizontalContentAlignment="Left"/>
+                <Button Content="Clear measure" Click="ClearVrmEbl_Click" MinWidth="116" HorizontalContentAlignment="Left"/>
+                <Button Content="Docking workspace" Tag="Mooring" Click="WorkspaceQuickNav_Click"
+                        MinWidth="116" HorizontalContentAlignment="Left"
+                        Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+              </StackPanel>
+            </Border>
+            <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
+                    Background="#E6111822" BorderBrush="{DynamicResource ChartBorder}"
+                    BorderThickness="1" CornerRadius="8" Padding="10" MaxWidth="340">
+              <StackPanel>
+                <TextBlock Text="OWN SHIP · LIVE DATA" FontSize="9" FontWeight="Bold"
+                           Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
+                <TextBlock Text="{Binding Text, ElementName=OwnShipDataText}"
+                           FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Text, ElementName=MotionPredictionText}"
+                           FontSize="10" Foreground="{DynamicResource SecondaryText}"
+                           TextWrapping="Wrap" Margin="0,3,0,0"/>
+              </StackPanel>
+            </Border>
           </Grid>
         </Border>
         <Border Grid.Row="2" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0" Padding="10,0">
