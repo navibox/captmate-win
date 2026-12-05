@@ -79,6 +79,11 @@ public sealed class S57VectorRecordStore
         var converted = new List<S57VectorRecord>(_records.Count);
         foreach (var record in _records.Values)
         {
+            if ((record.Coordinates2D.Count != 0 && record.RealCoordinates2D.Count != 0) ||
+                (record.Coordinates3D.Count != 0 && record.RealCoordinates3D.Count != 0) ||
+                ((record.Coordinates2D.Count != 0 || record.RealCoordinates2D.Count != 0) &&
+                 (record.Coordinates3D.Count != 0 || record.RealCoordinates3D.Count != 0)))
+                throw new Iso8211Exception("Projected S-57 vector record contains mixed or conflicting coordinate encodings.");
             if (record.ArcCurves.Count != 0)
                 throw new NotSupportedException(
                     "Projected S-57 curved edges must be densified in their projected plane before inverse projection.");
@@ -202,6 +207,7 @@ public static class S57FeatureGeometryBuilder
         S57GeodeticDatumTransform datumTransform)
     {
         ArgumentNullException.ThrowIfNull(dataSetParameters);
+        ArgumentNullException.ThrowIfNull(spatialRecords);
         ArgumentNullException.ThrowIfNull(projection);
         ArgumentNullException.ThrowIfNull(datumTransform);
         if (dataSetParameters.CoordinateUnits != S57CoordinateUnits.Projected)
