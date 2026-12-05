@@ -3645,6 +3645,8 @@ static void TestAisTargetStore()
 {
     var store = new AisTargetStore();
     var t0 = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+    Assert(!store.Apply(new AisDecodedMessage(1, 1_000_000_000, "VDM", "invalid", t0)),
+        "Out-of-range non-nine-digit MMSIs must be rejected.");
 
     var staticReport = new AisDecodedMessage(
         5, 123456789, "VDM", "ais-static", t0,
