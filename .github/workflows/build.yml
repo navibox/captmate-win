@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - feature/**
+      - integration/**
   pull_request:
     branches:
       - main
+      - integration/**
   workflow_dispatch:
 
 permissions:
@@ -33,3 +35,6 @@ jobs:
 
       - name: Run core checks
         run: dotnet run --project tests/CaptMate.Core.Tests/CaptMate.Core.Tests.csproj --configuration Release --no-build
+
+      - name: Run ENC/S-57 tests
+        run: dotnet test tests/CaptMate.Enc.Tests/CaptMate.Enc.Tests.csproj --configuration Release --no-build

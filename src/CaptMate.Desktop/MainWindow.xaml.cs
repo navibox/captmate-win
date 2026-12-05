@@ -17,6 +17,7 @@ using CaptMate.Core.Recording;
 using CaptMate.Core.Networking;
 using CaptMate.Core.Parsing;
 using CaptMate.Core.Diagnostics;
+using CaptMate.Core.S57;
 
 namespace CaptMate.Desktop;
 
@@ -26,6 +27,8 @@ public partial class MainWindow : Window
     private readonly ChartSettingsStore _settingsStore;
     private readonly List<ChartLayer> _layers = new();
     private readonly List<ChartLayerSourceSettings> _layerSources = new();
+    private readonly Dictionary<string, ChartDataset> _encDatasets = new(StringComparer.Ordinal);
+    private S52ColorScheme _encColorScheme = S52ColorScheme.Day;
     private readonly List<RoutePlan> _routes = new();
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
@@ -93,7 +96,7 @@ public partial class MainWindow : Window
             _cpaAlarmMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
                 _cpaThresholdNauticalMiles, TimeSpan.FromMinutes(_cpaHorizonMinutes), TimeSpan.FromMinutes(2)));
             _source = loaded.Settings.TileSource;
-            _layers.AddRange(loaded.Settings.Layers);
+            _layers.AddRange(loaded.Settings.Layers.Where(layer => layer.Kind != ChartLayerKind.Enc));
             _layerSources.AddRange(loaded.Settings.LayerSources);
             UpdateCenterFields();
             UpdateZoomLabel();
@@ -276,7 +279,7 @@ public partial class MainWindow : Window
         }
 
         var index = _layers.FindIndex(item => item.Id == layerId);
-        if (index < 0) return;
+        if (index < 0 || _layers[index].Kind != ChartLayerKind.RasterTiles) return;
         var oldLayer = _layers[index];
         var urlTemplate = UrlTemplateBox.Text.Trim();
         var yOrigin = (YOriginBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "BottomLeft"
@@ -321,7 +324,7 @@ public partial class MainWindow : Window
         }
 
         var index = _layers.FindIndex(item => item.Id == layerId);
-        if (index < 0) return;
+        if (index < 0 || _layers[index].Kind != ChartLayerKind.RasterTiles) return;
         var dialog = new OpenFileDialog
         {
             Title = "Replace selected layer with offline MBTiles",
@@ -374,6 +377,194 @@ public partial class MainWindow : Window
         finally
         {
             candidate?.Dispose();
+        }
+    }
+
+    private void EncColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (EncColorSchemeBox.SelectedItem is not ComboBoxItem item ||
+            !Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
+            return;
+        _encColorScheme = scheme;
+        if (IsLoaded) RenderVisibleTiles();
+    }
+
+    private void RegisterEncDataset(ChartDataset chart, string displayName)
+    {
+        ArgumentNullException.ThrowIfNull(chart);
+        var identity = string.IsNullOrWhiteSpace(chart.DatasetName) ? displayName : chart.DatasetName;
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+        var layerId = "enc-" + hash[..16].ToLowerInvariant();
+        var existing = _layers.FindIndex(layer => layer.Id == layerId);
+        var layer = existing >= 0
+            ? new ChartLayer(layerId, displayName, ChartLayerKind.Enc, _layers[existing].IsVisible,
+                _layers[existing].Opacity, _layers[existing].ZIndex, "S-57 ENC vector data")
+            : new ChartLayer(layerId, displayName, ChartLayerKind.Enc, true, 1.0,
+                _layers.Count == 0 ? 0 : _layers.Max(item => item.ZIndex) + 1, "S-57 ENC vector data");
+        if (existing >= 0) _layers[existing] = layer;
+        else _layers.Add(layer);
+        _encDatasets[layerId] = chart;
+        RefreshLayerPanel();
+        _ = SaveSettingsAsync();
+        _ = RenderVisibleTilesAsync();
+        ChartMessage.Text = $"ENC layer loaded: {displayName} · {chart.Features.Count} features";
+    }
+
+    private static string BuildEncFeatureTooltip(FeatureObject feature)
+    {
+        var lines = new List<string>
+        {
+            $"S-57 object class: {feature.Frid.ObjectClass}",
+            $"Record ID: {feature.Frid.RecordId}",
+            $"Primitive: {feature.Frid.Primitive switch { 1 => "Point", 2 => "Line", 3 => "Area", _ => "Unknown" }}"
+        };
+        if (feature.Foid is { } foid)
+            lines.Add($"FOID: agency {foid.Agency} · ID {foid.FeatureId} · subdivision {foid.Subdivision}");
+        foreach (var attribute in feature.Attributes)
+        {
+            var value = string.IsNullOrWhiteSpace(attribute.Value) ? "(empty)" : attribute.Value;
+            lines.Add($"Attribute {attribute.Code} [{attribute.SourceTag}]: {value}");
+        }
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private void RenderEncLayers()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is FrameworkElement element &&
+                element.Tag is string tag && tag == "enc-vector")
+                ChartCanvas.Children.RemoveAt(index);
+
+        var visibleLayers = _layers
+            .Where(layer => layer.Kind == ChartLayerKind.Enc && layer.IsVisible && layer.Opacity > 0 &&
+                            _encDatasets.ContainsKey(layer.Id))
+            .OrderBy(layer => layer.ZIndex)
+            .ToArray();
+        if (visibleLayers.Length == 0 || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        const int tileSize = 256;
+        var centerPixel = WebMercatorProjection.Project(_center, _zoom, tileSize);
+        var worldSize = tileSize * Math.Pow(2, _zoom);
+        var originX = centerPixel.X - ChartCanvas.ActualWidth / 2;
+        var originY = centerPixel.Y - ChartCanvas.ActualHeight / 2;
+
+        Point ToCanvasPoint(GeoCoordinate coordinate)
+        {
+            var pixel = WebMercatorProjection.Project(
+                new GeoPosition(coordinate.Latitude, coordinate.Longitude), _zoom, tileSize);
+            var wrappedX = pixel.X + Math.Round((centerPixel.X - pixel.X) / worldSize) * worldSize;
+            return new Point(wrappedX - originX, pixel.Y - originY);
+        }
+
+        foreach (var layer in visibleLayers)
+        {
+            var chart = _encDatasets[layer.Id];
+            foreach (var feature in chart.Features.Values
+                         .OrderBy(feature => S52Portrayal.Resolve(
+                             feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme).DisplayPriority))
+            {
+                var parts = chart.BuildGeometryParts(feature)
+                    .Select(part => part.Select(ToCanvasPoint).ToArray())
+                    .Where(part => part.Length > 0).ToArray();
+                if (parts.Length == 0) continue;
+
+                var style = S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme);
+                static Color ToColor(uint argb) => Color.FromArgb(
+                    (byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+
+                var geometry = new StreamGeometry { FillRule = FillRule.EvenOdd };
+                var isArea = feature.Frid.Primitive == 3;
+                using (var context = geometry.Open())
+                {
+                    foreach (var part in parts)
+                    {
+                        context.BeginFigure(part[0], isArea, isArea);
+                        if (part.Length > 1)
+                            context.PolyLineTo(part.Skip(1).ToArray(), true, true);
+                    }
+                }
+                geometry.Freeze();
+
+                var fill = style.FillArgb >> 24 == 0 ? null : new SolidColorBrush(ToColor(style.FillArgb));
+                var stroke = style.LineArgb >> 24 == 0 ? null :
+                    new Pen(new SolidColorBrush(ToColor(style.LineArgb)), Math.Max(.5, style.LineWidth));
+                var path = new System.Windows.Shapes.Path
+                {
+                    Data = geometry,
+                    Fill = fill,
+                    Stroke = stroke?.Brush,
+                    StrokeThickness = stroke?.Thickness ?? 0,
+                    Opacity = layer.Opacity,
+                    IsHitTestVisible = true,
+                    ToolTip = BuildEncFeatureTooltip(feature),
+                    Tag = "enc-vector"
+                };
+                ToolTipService.SetInitialShowDelay(path, 450);
+                ToolTipService.SetShowDuration(path, 15000);
+                Panel.SetZIndex(path, 1000 + layer.ZIndex * 2);
+                ChartCanvas.Children.Add(path);
+
+                if (style.SymbolRadius > 0 && style.SymbolShape != S52SymbolShape.None)
+                {
+                    var symbolBrush = new SolidColorBrush(ToColor(style.SymbolArgb));
+                    foreach (var part in parts)
+                    {
+                        FrameworkElement marker;
+                        if (style.SymbolShape == S52SymbolShape.Circle)
+                        {
+                            marker = new System.Windows.Shapes.Ellipse
+                            {
+                                Width = style.SymbolRadius * 2,
+                                Height = style.SymbolRadius * 2,
+                                Fill = symbolBrush
+                            };
+                        }
+                        else
+                        {
+                            var radius = style.SymbolRadius;
+                            var points = style.SymbolShape switch
+                            {
+                                S52SymbolShape.Star => Enumerable.Range(0, 10)
+                                    .Select(i =>
+                                    {
+                                        var angle = -Math.PI / 2 + i * Math.PI / 5;
+                                        var r = i % 2 == 0 ? radius : radius * .42;
+                                        return new Point(radius + Math.Cos(angle) * r, radius + Math.Sin(angle) * r);
+                                    }),
+                                S52SymbolShape.Cross => new[]
+                                {
+                                    new Point(radius * .35, 0), new Point(radius * .65, 0),
+                                    new Point(radius * .65, radius * .35), new Point(radius, radius * .35),
+                                    new Point(radius, radius * .65), new Point(radius * .65, radius * .65),
+                                    new Point(radius * .65, radius), new Point(radius * .35, radius),
+                                    new Point(radius * .35, radius * .65), new Point(0, radius * .65),
+                                    new Point(0, radius * .35), new Point(radius * .35, radius * .35)
+                                },
+                                _ => new[]
+                                {
+                                    new Point(radius, 0), new Point(radius * 2, radius),
+                                    new Point(radius, radius * 2), new Point(0, radius)
+                                }
+                            };
+                            marker = new System.Windows.Shapes.Polygon
+                            {
+                                Points = new PointCollection(points),
+                                Fill = symbolBrush,
+                                Width = radius * 2,
+                                Height = radius * 2
+                            };
+                        }
+                        marker.Opacity = layer.Opacity;
+                        marker.IsHitTestVisible = false;
+                        marker.Tag = "enc-vector";
+                        Canvas.SetLeft(marker, part[0].X - style.SymbolRadius);
+                        Canvas.SetTop(marker, part[0].Y - style.SymbolRadius);
+                        Panel.SetZIndex(marker, 1001 + layer.ZIndex * 2);
+                        ChartCanvas.Children.Add(marker);
+                    }
+                }
+            }
         }
     }
 
@@ -1050,6 +1241,7 @@ public partial class MainWindow : Window
             return;
 
         _layers.RemoveAll(layer => layer.Id == layerId);
+        _encDatasets.Remove(layerId);
         _layerSources.RemoveAll(source => source.Layer.Id == layerId);
         if (_layerReaders.Remove(layerId, out var reader))
             RetireReader(reader);
@@ -1374,7 +1566,7 @@ public partial class MainWindow : Window
             remove.Click += RemoveLayer_Click;
             DockPanel.SetDock(remove, Dock.Right); DockPanel.SetDock(moveDown, Dock.Right); DockPanel.SetDock(moveUp, Dock.Right);
             header.Children.Add(remove); header.Children.Add(moveDown); header.Children.Add(moveUp); stack.Children.Add(header);
-            if (layer.Kind == ChartLayerKind.RasterTiles)
+            if (layer.Kind is ChartLayerKind.RasterTiles or ChartLayerKind.Enc)
             {
                 var opacityRow = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
                 var opacityLabel = new TextBlock
@@ -1424,7 +1616,7 @@ public partial class MainWindow : Window
         if (index < 0 || target < 0 || target >= ordered.Count) return;
         (ordered[index], ordered[target]) = (ordered[target], ordered[index]);
         for (var i = 0; i < ordered.Count; i++) { var originalIndex = _layers.FindIndex(layer => layer.Id == ordered[i].Id); _layers[originalIndex] = ordered[i] with { ZIndex = i }; }
-        RefreshLayerPanel(); _ = SaveSettingsAsync();
+        RefreshLayerPanel(); _ = SaveSettingsAsync(); RenderVisibleTiles();
     }
     private async Task SaveSettingsAsync()
     {
@@ -1434,7 +1626,7 @@ public partial class MainWindow : Window
             {
                 TileSource = _source,
                 OfflineMbTilesPath = _offlineMbTilesPath,
-                Layers = _layers.OrderBy(layer => layer.ZIndex).ToArray(),
+                Layers = _layers.Where(layer => layer.Kind != ChartLayerKind.Enc).OrderBy(layer => layer.ZIndex).ToArray(),
                 LayerSources = _layerSources
                     .Select(source => source with
                     {
@@ -1469,7 +1661,15 @@ public partial class MainWindow : Window
         {
             _renderCancellation?.Cancel();
             ChartCanvas.Children.Clear();
-            ChartMessage.Text = "No visible raster layers have a configured source.";
+            RenderEncLayers();
+            var hasVisibleEnc = _layers.Any(layer => layer.Kind == ChartLayerKind.Enc &&
+                layer.IsVisible && layer.Opacity > 0 && _encDatasets.ContainsKey(layer.Id));
+            if (!hasVisibleEnc)
+                ChartMessage.Text = "No visible raster or ENC layers have a configured source.";
+            else
+                ChartMessage.Text = "ENC vector layer displayed · no visible raster source configured.";
+            RenderSelectedRouteOverlay();
+            RenderOwnShipMotionOverlay();
             return;
         }
 

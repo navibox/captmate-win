@@ -1,44 +1,31 @@
 # CaptMate for Windows
 
-Independent Windows desktop edition of CaptMate, built with C# / .NET 8 / WPF. It does not modify or depend on the Android application at runtime.
+Independent Windows desktop edition built with C# / .NET 8 / WPF. Android source code is separate and must never be modified by this project.
 
-## Requirements
+## Current capabilities
 
-- Windows 10/11 x64
-- .NET 8 SDK for development and local builds
+- NMEA 0183 TCP/UDP sources, navigation sentence decoding, AIS processing, diagnostics and recording/replay.
+- GPX route import/export, route library, route navigation calculations and CPA/TCPA advisory.
+- Online XYZ/TMS raster tiles and read-only raster MBTiles.
+- SQLite-backed chart settings and local application data.
+- ISO 8211 record and directory parsing for ENC data.
+- S-57 FRID/FOID, ATTF/NATF, VRID, SG2D/SG3D, FSPT and VRPT decoding.
+- Feature and spatial object models, coordinate conversion, geometry reconstruction and sequential ENC update application.
+- S-63 permit/product/catalogue/serial parsing, signature verification and encrypted cell decryption primitives.
 
 ## Build and test
+
+Run on Windows with the .NET 8 SDK:
 
 ```powershell
 dotnet restore CaptMate.sln
 dotnet build CaptMate.sln --configuration Release --no-restore
 dotnet run --project tests/CaptMate.Core.Tests/CaptMate.Core.Tests.csproj --configuration Release
+dotnet test tests/CaptMate.Enc.Tests/CaptMate.Enc.Tests.csproj --configuration Release
 ```
 
-GitHub Actions runs the Windows build and dependency-free core checks on pushes and pull requests. The **Windows portable package** workflow produces a self-contained win-x64 ZIP.
+## Integration status and limitations
 
-## Current capabilities
+The ENC/S-57/S-63 engine and its xUnit test suite are integrated into `CaptMate.Core`. The existing desktop shell remains the Windows foundation application; full ENC chart workflow and S-63 operator UI still require integration into that shell and end-to-end validation with genuine ENC/S-63 datasets. S-63 loading requires authentic distributor-issued permits, the matching signature data, an independently obtained IHO trust anchor and OEM-provisioned credentials. This implementation is not IHO-certified and must not be used as the sole means of navigation.
 
-- Multiple TCP client / UDP listener NMEA sources with reconnect handling and saved source profiles.
-- NMEA 0183 RMC, GGA, VTG, HDT and ROT decoding with explicit data quality and checksum handling.
-- AIS VDM/VDO assembly and decoding for message types 1, 2, 3, 5 and 18; unsupported message types remain unsupported.
-- NMEA JSONL recording/replay and periodic per-source diagnostic history.
-- Online XYZ/TMS raster tiles and read-only raster MBTiles, with independent layers, cache, attribution, zoom constraints and declared-coverage checks.
-- GPX 1.1 route import/export, per-user route library, route overlay, active-leg bearing, XTE, remaining distance and freshness-qualified ETA.
-- Approximate AIS CPA/TCPA advisory and short-horizon constant-speed/ROT motion projection.
-
-## User data
-
-User settings and data are stored under:
-
-`%LocalAppData%\CaptMate`
-
-This includes chart settings/cache, NMEA source profiles, diagnostic history and the GPX route library.
-
-## Important limitations
-
-- ENC / S-57 loading and S-52 portrayal are **not implemented**. Vector MBTiles (PBF/MVT) are not rendered.
-- Weather, currents and tides provider integrations are not implemented.
-- CPA/TCPA and vessel motion projections are approximate situational-awareness aids, not collision-avoidance or manoeuvring systems.
-- Raster tile availability, licensing, accuracy and coverage depend on the configured provider. Always verify provider terms and attribution.
-- This application is not a certified ECDIS and must never be used as the sole means of navigation.
+User settings and data are stored under `%LocalAppData%\\CaptMate`.
