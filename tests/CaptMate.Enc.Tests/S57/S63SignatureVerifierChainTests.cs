@@ -48,6 +48,21 @@ public sealed class S63SignatureVerifierChainTests
             verifier.Verify(cell, signature, "GB123456"));
     }
 
+    [Fact]
+    public void Verify_RejectsOversizedSignatureFileBeforeParsing()
+    {
+        var material = Material.Value;
+        using var cell = new MemoryStream(material.CellBytes);
+        using var signature = new MemoryStream(new byte[S63SignatureVerifier.MaximumSignatureFileBytes + 1]);
+        var verifier = new S63SignatureVerifier(
+            material.IhoCertificateBytes, material.IhoCertificateSha256);
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+            verifier.Verify(cell, signature, "GB123456"));
+
+        Assert.Contains("safety limit", error.Message);
+    }
+
     private static TestMaterial CreateTestMaterial()
     {
         var random = new SecureRandom();

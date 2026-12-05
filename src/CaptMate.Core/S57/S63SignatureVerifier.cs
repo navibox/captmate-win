@@ -14,6 +14,9 @@ namespace CaptMate.Core.S57;
 /// </summary>
 public sealed class S63SignatureVerifier : IS63SignatureVerifier
 {
+    public const int MaximumSignatureFileBytes = 64 * 1024;
+    public const long MaximumEncryptedCellBytes = 256L * 1024 * 1024;
+
     private readonly byte[] _ihoCertificateBytes;
 
     /// <summary>
@@ -59,7 +62,15 @@ public sealed class S63SignatureVerifier : IS63SignatureVerifier
             throw new ArgumentException("Cell name is required.", nameof(cellName));
 
         using var signatureBuffer = new MemoryStream();
-        signatureFile.CopyTo(signatureBuffer);
+        var signatureChunk = new byte[4096];
+        while (true)
+        {
+            var read = signatureFile.Read(signatureChunk, 0, signatureChunk.Length);
+            if (read == 0) break;
+            if (signatureBuffer.Length + read > MaximumSignatureFileBytes)
+                throw new InvalidDataException($"S-63 signature file exceeds the {MaximumSignatureFileBytes} byte safety limit.");
+            signatureBuffer.Write(signatureChunk, 0, read);
+        }
         var signatureBytes = signatureBuffer.ToArray();
         var signatureText = Encoding.ASCII.GetString(signatureBytes);
         var elements = ParseElements(signatureText);
@@ -100,11 +111,11 @@ public sealed class S63SignatureVerifier : IS63SignatureVerifier
 
         if (!encryptedCell.CanSeek)
             throw new InvalidDataException("S-63 signature verification requires a seekable encrypted cell stream.");
+        if (encryptedCell.Length > MaximumEncryptedCellBytes)
+            throw new InvalidDataException($"Encrypted S-63 cell exceeds the {MaximumEncryptedCellBytes} byte safety limit.");
         encryptedCell.Position = 0;
-        using var cellBuffer = new MemoryStream();
-        encryptedCell.CopyTo(cellBuffer);
+        var cellHash = SHA1.HashData(encryptedCell);
         encryptedCell.Position = 0;
-        var cellHash = SHA1.HashData(cellBuffer.ToArray());
         if (!VerifyDsa(serverPublicKey, cellHash, firstSignature))
             throw new InvalidDataException($"S-63 signature verification failed for ENC cell '{cellName}'.");
     }
