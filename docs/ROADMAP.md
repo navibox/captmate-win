@@ -100,7 +100,8 @@
 - [x] WPF TCP/UDP source profile controls, live source lifecycle, own-ship RMC/GGA/VTG/HDT/ROT status and AIS target count.
 - [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
 - [x] AIS target list with freshness-aware approximate CPA/TCPA advisory, configurable threshold and horizon, warning state and acknowledgement lifecycle.
-- [ ] Chart target vectors, persistent alarm history and full alarm lifecycle UX.
+- [ ] Render AIS target vectors and complete the full alarm lifecycle UX.
+- [x] Persist CPA alarm transitions in append-only JSONL history, restore history on startup and report corrupt/unreadable history without silently replacing it.
 - [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
 - [ ] Full waypoint editing, route construction UI and route catalogue management.
 
