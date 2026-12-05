@@ -75,14 +75,14 @@ public sealed class ChartDataset
             {
                 var points = BuildSpatialGeometry(new SpatialObjectKey(begin.RecordName, begin.RecordId), visited);
                 if (begin.Orientation == 2) points.Reverse();
-                result.AddRange(points);
+                AppendDistinct(result, points);
             }
-            result.AddRange(spatial.Coordinates);
+            AppendDistinct(result, spatial.Coordinates);
             if (end is not null)
             {
                 var points = BuildSpatialGeometry(new SpatialObjectKey(end.RecordName, end.RecordId), visited);
                 if (end.Orientation == 2) points.Reverse();
-                result.AddRange(points);
+                AppendDistinct(result, points);
             }
         }
         else if (spatial.Identifier.Primitive == SpatialRecordType.Face)
@@ -91,13 +91,23 @@ public sealed class ChartDataset
             {
                 var points = BuildSpatialGeometry(new SpatialObjectKey(reference.RecordName, reference.RecordId), visited);
                 if (reference.Orientation == 2) points.Reverse();
-                result.AddRange(points);
+                AppendDistinct(result, points);
             }
-            result.AddRange(spatial.Coordinates);
+            AppendDistinct(result, spatial.Coordinates);
         }
-        else result.AddRange(spatial.Coordinates);
+        else AppendDistinct(result, spatial.Coordinates);
         visited.Remove(key);
         return result;
+    }
+
+    // S-57 edge geometry often repeats the endpoint coordinates already supplied
+    // by connected-node references. Collapse only adjacent duplicates: non-adjacent
+    // repeats can be meaningful for closed rings and must remain intact.
+    private static void AppendDistinct(List<GeoCoordinate> target, IEnumerable<GeoCoordinate> source)
+    {
+        foreach (var point in source)
+            if (target.Count == 0 || target[^1] != point)
+                target.Add(point);
     }
 
     public IEnumerable<FeatureObject> FindByObjectClass(ushort objectClass) =>
