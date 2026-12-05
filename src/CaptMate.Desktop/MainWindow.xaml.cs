@@ -44,6 +44,8 @@ public partial class MainWindow : Window
     private S52ColorScheme _encColorScheme = S52ColorScheme.Day;
     private S52DisplaySettings _s52DisplaySettings = S52DisplaySettings.Default;
     private readonly List<RoutePlan> _routes = new();
+    private readonly List<RouteWaypoint> _draftRouteWaypoints = new();
+    private bool _routeDrawing;
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
     private readonly NmeaDiagnosticHistoryStore _diagnosticHistoryStore;
@@ -1711,6 +1713,123 @@ public partial class MainWindow : Window
         });
     }
 
+    private void StartRouteDrawing_Click(object sender, RoutedEventArgs e)
+    {
+        if (!HasConfiguredRasterLayer() &&
+            !_layers.Any(layer => layer.Kind == ChartLayerKind.Enc && layer.IsVisible))
+        {
+            RouteDrawingStatusText.Text = "Load or enable a chart layer before drawing a route.";
+            return;
+        }
+
+        _draftRouteWaypoints.Clear();
+        _routeDrawing = true;
+        RouteDrawingStatusText.Text = "Route drawing active · click the chart to add the first waypoint.";
+        RenderRouteDraftOverlay();
+    }
+
+    private void UndoRouteWaypoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_draftRouteWaypoints.Count == 0)
+            return;
+        _draftRouteWaypoints.RemoveAt(_draftRouteWaypoints.Count - 1);
+        RouteDrawingStatusText.Text = $"{_draftRouteWaypoints.Count} waypoint(s) in draft route.";
+        RenderRouteDraftOverlay();
+    }
+
+    private async void SaveDrawnRoute_Click(object sender, RoutedEventArgs e)
+    {
+        if (_draftRouteWaypoints.Count < 2)
+        {
+            RouteDrawingStatusText.Text = "Add at least two chart waypoints before saving.";
+            return;
+        }
+        var name = NewRouteNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            RouteDrawingStatusText.Text = "Enter a route name before saving.";
+            return;
+        }
+
+        try
+        {
+            var route = new RoutePlan(Guid.NewGuid().ToString("N"), name, _draftRouteWaypoints.ToArray());
+            await _routeLibraryStore.AddAsync(route);
+            _routes.Add(route);
+            RouteListBox.ItemsSource = null;
+            RouteListBox.ItemsSource = _routes.ToArray();
+            RouteListBox.SelectedItem = route;
+            _routeDrawing = false;
+            _draftRouteWaypoints.Clear();
+            RouteDrawingStatusText.Text = $"Saved '{route.Name}' · {route.Waypoints.Count} waypoints · {route.TotalDistanceNauticalMiles:F1} NM.";
+            RenderRouteDraftOverlay();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        {
+            RouteDrawingStatusText.Text = $"Route could not be saved: {exception.Message}";
+        }
+    }
+
+    private void RenderRouteDraftOverlay()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is FrameworkElement element &&
+                Equals(element.Tag, "route-draft"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        if (_draftRouteWaypoints.Count == 0 || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        var points = _draftRouteWaypoints.Select(item => GeoToCanvasPoint(item.Position)).ToArray();
+        if (points.Length > 1)
+        {
+            var line = new System.Windows.Shapes.Polyline
+            {
+                Points = new PointCollection(points),
+                Stroke = Brushes.Cyan,
+                StrokeThickness = 2,
+                StrokeDashArray = new DoubleCollection { 6, 3 },
+                Tag = "route-draft",
+                IsHitTestVisible = false
+            };
+            Panel.SetZIndex(line, 4500);
+            ChartCanvas.Children.Add(line);
+        }
+
+        for (var index = 0; index < points.Length; index++)
+        {
+            var marker = new System.Windows.Shapes.Ellipse
+            {
+                Width = 12,
+                Height = 12,
+                Fill = Brushes.Cyan,
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                Tag = "route-draft",
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(marker, points[index].X - 6);
+            Canvas.SetTop(marker, points[index].Y - 6);
+            Panel.SetZIndex(marker, 4501);
+            ChartCanvas.Children.Add(marker);
+
+            var label = new TextBlock
+            {
+                Text = _draftRouteWaypoints[index].Name,
+                Foreground = Brushes.White,
+                Background = new SolidColorBrush(Color.FromArgb(190, 8, 28, 36)),
+                FontSize = 9,
+                Padding = new Thickness(3, 1, 3, 1),
+                Tag = "route-draft",
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(label, points[index].X + 7);
+            Canvas.SetTop(label, points[index].Y - 8);
+            Panel.SetZIndex(label, 4502);
+            ChartCanvas.Children.Add(label);
+        }
+    }
+
     private async void ImportGpxRoutes_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -2090,6 +2209,18 @@ public partial class MainWindow : Window
 
     private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (_routeDrawing)
+        {
+            var position = CanvasPointToGeo(e.GetPosition(ChartCanvas));
+            var waypoint = new RouteWaypoint(Guid.NewGuid().ToString("N"),
+                $"WP {_draftRouteWaypoints.Count + 1:00}", position);
+            _draftRouteWaypoints.Add(waypoint);
+            RouteDrawingStatusText.Text = $"{_draftRouteWaypoints.Count} waypoint(s) added · click chart to continue, Undo to remove the last point.";
+            RenderRouteDraftOverlay();
+            e.Handled = true;
+            return;
+        }
+
         if (_vrmEblPlacing)
         {
             var position = CanvasPointToGeo(e.GetPosition(ChartCanvas));
@@ -2433,6 +2564,7 @@ public partial class MainWindow : Window
             else
                 ChartMessage.Text = "ENC vector layer displayed · no visible raster source configured.";
             RenderSelectedRouteOverlay();
+            RenderRouteDraftOverlay();
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
             RenderMooringOverlay();
