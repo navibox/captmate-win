@@ -105,6 +105,21 @@ var tests = new (string Name, Action Run)[]
         AssertNear(0, NavigationMath.InitialBearingDegrees(
             new GeoPosition(0, 0), new GeoPosition(1, 0)), 1e-9);
     }),
+    ("Great-circle destination and antimeridian wrapping", () =>
+    {
+        var east = NavigationMath.Destination(new GeoPosition(0, 0), 90, 60);
+        AssertNear(0, east.LatitudeDegrees, 1e-8);
+        AssertNear(1, east.LongitudeDegrees, 0.002);
+
+        var acrossDateLine = NavigationMath.Destination(new GeoPosition(0, 179.9), 90, 20);
+        Assert(acrossDateLine.LongitudeDegrees is >= -180 and <= 180,
+            "A great-circle destination crossing the antimeridian must remain in WGS-84 longitude bounds.");
+
+        AssertThrows<ArgumentOutOfRangeException>(() =>
+            NavigationMath.Destination(new GeoPosition(0, 0), double.NaN, 1));
+        AssertThrows<ArgumentOutOfRangeException>(() =>
+            NavigationMath.Destination(new GeoPosition(0, 0), 90, double.PositiveInfinity));
+    }),
     ("Speed conversions", () =>
     {
         AssertNear(1, NavigationMath.KnotsToMetersPerSecond(1.943844492), 1e-6);
