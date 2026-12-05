@@ -100,13 +100,15 @@
 - [x] WPF TCP/UDP source profile controls, live source lifecycle, own-ship RMC/GGA/VTG/HDT/ROT status and AIS target count.
 - [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
 - [x] AIS target list with freshness-aware approximate CPA/TCPA advisory, configurable threshold and horizon, warning state and acknowledgement lifecycle.
-- [ ] Chart target vectors, persistent alarm history and full alarm lifecycle UX.
+- [x] Append-only CPA alarm transition history, duplicate-event suppression, acknowledgement/clear/data-unavailable lifecycle persistence, and recent-history display in the WPF AIS panel.
+- [ ] Chart target vectors and expanded alarm lifecycle UX.
 - [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
 - [ ] Full waypoint editing, route construction UI and route catalogue management.
 
 ## Stage 7 — DOCK and vessel motion (basic prediction overlay in progress)
 - [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements, quality note and WPF chart overlay.
-- [ ] DOCK/berth tools, lateral motion, berth clearances and operational prediction UI.
+- [x] Operator-facing mooring/DOCK workspace with saved vessel and straight-berth profiles, hull clearance, closing/along-berth speed, contact-time estimate, safety thresholds, chart overlay and durable phase workflow.
+- [ ] Extend berth geometry to curved/multi-face quays, surveyed fenders/bollards and validate the advisory against real-vessel acceptance cases.
 - [ ] Sensor integrations and unified data-quality presentation.
 
 ## Stage 8 — Weather, tides, recording and packaging (recording and portable packaging core complete)
