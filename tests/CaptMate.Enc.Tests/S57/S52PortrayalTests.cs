@@ -14,6 +14,12 @@ public sealed class S52PortrayalTests
  [InlineData(S52ColorScheme.Night)]
  public void NonDayPalettesDifferFromDayPalette(S52ColorScheme scheme)
  { Assert.NotEqual(S52Portrayal.Resolve(S52Portrayal.DepthArea,3).FillArgb,S52Portrayal.Resolve(S52Portrayal.DepthArea,3,scheme).FillArgb); }
+ [Theory]
+ [InlineData(S52ColorScheme.Day, 0xFFD5E8F0u)]
+ [InlineData(S52ColorScheme.Dusk, 0xFF243642u)]
+ [InlineData(S52ColorScheme.Night, 0xFF000B18u)]
+ public void WaterBackgroundMatchesSelectedPalette(S52ColorScheme scheme, uint expected)
+ { Assert.Equal(expected, S52Portrayal.GetBackgroundArgb(scheme)); }
  [Fact] public void UnknownClassesUsePrimitiveFallback()
  { Assert.True(S52Portrayal.Resolve(ushort.MaxValue,1).SymbolRadius>0); Assert.True(S52Portrayal.Resolve(ushort.MaxValue,2).LineWidth>0); }
 }
