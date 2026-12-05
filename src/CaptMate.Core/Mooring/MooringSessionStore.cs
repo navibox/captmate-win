@@ -127,6 +127,8 @@ public sealed class MooringSessionStore
                 throw new InvalidDataException("Stored mooring session has an unknown phase.");
             if (current != phaseEvent.From)
                 throw new InvalidOperationException("Mooring event does not continue the stored session phase.");
+            if (!MooringStateMachine.IsAllowed(current, phaseEvent.To))
+                throw new InvalidOperationException($"Transition from {current} to {phaseEvent.To} is not permitted.");
             var previousTimestamp = DateTimeOffset.Parse(
                 lastTimestamp!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
             if (phaseEvent.Timestamp < previousTimestamp)
