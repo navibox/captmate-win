@@ -22,13 +22,18 @@ jobs:
         run: |
           dotnet build CaptMate.sln --configuration Release --no-restore
           dotnet test tests/CaptMate.Enc.Tests/CaptMate.Enc.Tests.csproj --configuration Release --no-build
-      - name: Publish self-contained Windows x64 application
+      - name: Publish framework-dependent Windows x64 application
         run: >
           dotnet publish src/CaptMate.Desktop/CaptMate.Desktop.csproj
-          --configuration Release --runtime win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          --configuration Release --runtime win-x64 --self-contained false
+          -p:PublishSingleFile=true
+          -p:DebugType=None -p:DebugSymbols=false
+          -p:EnableCompressionInSingleFile=true
           --output artifacts/publish
-      - name: Create portable ZIP
+      - name: Remove debug symbols
+        shell: pwsh
+        run: Get-ChildItem artifacts/publish -Recurse -File -Filter *.pdb | Remove-Item -Force
+      - name: Create compact portable ZIP
         shell: pwsh
         run: Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/CaptMate-Windows-x64-Portable.zip -CompressionLevel Optimal
       - name: Upload portable package
