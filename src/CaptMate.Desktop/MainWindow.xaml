@@ -205,21 +205,27 @@
                 </Grid>
                 <Button Content="Save berth definition" Click="SaveBerth_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
                 <TextBlock Text="VESSEL GEOMETRY · METRES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,18,0,8"/>
+                <TextBlock Text="Saved vessel profile" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <ComboBox x:Name="MooringVesselProfileBox" DisplayMemberPath="Name" SelectedValuePath="Id"
+                          SelectionChanged="MooringVesselProfile_SelectionChanged" Padding="6" Margin="0,3,0,7"/>
+                <TextBlock Text="Profile name" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <TextBox x:Name="MooringVesselProfileNameBox" Padding="6" Margin="0,3,0,7"/>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <StackPanel Margin="0,0,4,0">
                     <TextBlock Text="Length" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
-                    <TextBox x:Name="MooringLengthBox" Text="100" Padding="6" Margin="0,3,0,6"/>
+                    <TextBox x:Name="MooringLengthBox" Padding="6" Margin="0,3,0,6"/>
                     <TextBlock Text="GNSS forward offset" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
-                    <TextBox x:Name="MooringAntennaForwardBox" Text="0" Padding="6" Margin="0,3,0,6"/>
+                    <TextBox x:Name="MooringAntennaForwardBox" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Margin="4,0,0,0">
                     <TextBlock Text="Beam" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
-                    <TextBox x:Name="MooringBeamBox" Text="20" Padding="6" Margin="0,3,0,6"/>
+                    <TextBox x:Name="MooringBeamBox" Padding="6" Margin="0,3,0,6"/>
                     <TextBlock Text="GNSS starboard offset" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
-                    <TextBox x:Name="MooringAntennaStarboardBox" Text="0" Padding="6" Margin="0,3,0,6"/>
+                    <TextBox x:Name="MooringAntennaStarboardBox" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                 </Grid>
+                <Button Content="Save vessel profile" Click="SaveMooringVesselProfile_Click" Padding="7" Margin="0,0,0,8"/>
                 <TextBlock Text="ADVISORY THRESHOLDS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,14,0,8"/>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
