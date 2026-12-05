@@ -1271,7 +1271,7 @@ public partial class MainWindow : Window
                 _mooringVesselProfiles.FirstOrDefault(item => item.Id == profile.Id);
             MooringStatusText.Text = $"Vessel profile '{profile.Name}' saved locally.";
         }
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
             MooringStatusText.Text = $"Vessel profile was not saved: {exception.Message}";
         }
