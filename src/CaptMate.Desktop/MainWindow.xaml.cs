@@ -1592,11 +1592,12 @@ public partial class MainWindow : Window
             _renderCancellation?.Cancel();
             ChartCanvas.Children.Clear();
             RenderEncLayers();
-            if (_encDatasets.Count == 0)
+            var hasVisibleEnc = _layers.Any(layer => layer.Kind == ChartLayerKind.Enc &&
+                layer.IsVisible && layer.Opacity > 0 && _encDatasets.ContainsKey(layer.Id));
+            if (!hasVisibleEnc)
                 ChartMessage.Text = "No visible raster or ENC layers have a configured source.";
             else
                 ChartMessage.Text = "ENC vector layer displayed · no visible raster source configured.";
-            RenderEncLayers();
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
             return;
