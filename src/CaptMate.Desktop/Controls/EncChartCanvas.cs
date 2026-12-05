@@ -46,6 +46,30 @@ public sealed class ChartCanvas : FrameworkElement
         set => SetValue(DisplaySettingsProperty, value);
     }
 
+    /// <summary>
+    /// Current chart-scale denominator (for example 50,000 for 1:50,000).
+    /// Set to zero when the host has not established a reliable display scale;
+    /// in that case SCAMIN filtering is intentionally disabled.
+    /// </summary>
+    public static readonly DependencyProperty DisplayScaleDenominatorProperty =
+        DependencyProperty.Register(nameof(DisplayScaleDenominator), typeof(long), typeof(ChartCanvas),
+            new FrameworkPropertyMetadata(0L, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public long DisplayScaleDenominator
+    {
+        get => (long)GetValue(DisplayScaleDenominatorProperty);
+        set
+        {
+            if (value < 0)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            SetValue(DisplayScaleDenominatorProperty, value);
+        }
+    }
+
+    private bool IsFeatureVisible(FeatureObject feature) =>
+        DisplayScaleDenominator == 0 ||
+        S52Portrayal.IsVisibleAtScale(feature, DisplayScaleDenominator);
+
     public event EventHandler<FeatureObject>? FeatureSelected;
 
     public ChartCanvas()
@@ -89,7 +113,7 @@ public sealed class ChartCanvas : FrameworkElement
         }
 
         foreach (var feature in Chart.Features.Values
-                     .Where(feature => !_hiddenLayers.Contains(feature.Frid.ObjectClass))
+                     .Where(feature => !_hiddenLayers.Contains(feature.Frid.ObjectClass) && IsFeatureVisible(feature))
                      .OrderBy(feature => S52Portrayal.Resolve(feature, ColorScheme, DisplaySettings).DisplayPriority))
         {
             var parts = Chart.BuildGeometryParts(feature)
@@ -258,7 +282,7 @@ public sealed class ChartCanvas : FrameworkElement
         var best = 18.0;
         foreach (var feature in Chart.Features.Values)
         {
-            if (_hiddenLayers.Contains(feature.Frid.ObjectClass)) continue;
+            if (_hiddenLayers.Contains(feature.Frid.ObjectClass) || !IsFeatureVisible(feature)) continue;
             var distance = DistanceToFeature(feature, click);
             if (distance < best) { best = distance; closest = feature; }
         }
