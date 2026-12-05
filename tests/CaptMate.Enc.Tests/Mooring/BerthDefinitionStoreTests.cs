@@ -99,7 +99,7 @@ public sealed class BerthDefinitionStoreTests
 
             await store.SaveAsync(loaded with { Fixtures = [fixtures[1]] });
             var updated = Assert.Single(await store.GetAllAsync());
-            Assert.Equal([fixtures[1]], updated.Fixtures);
+            Assert.Equal(new[] { fixtures[1] }, updated.Fixtures);
 
             Assert.True(await store.DeleteAsync(berth.Id));
             Assert.Empty(await store.GetAllAsync());
