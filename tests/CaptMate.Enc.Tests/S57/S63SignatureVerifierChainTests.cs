@@ -71,10 +71,10 @@ public sealed class S63SignatureVerifierChainTests
         var certificateSignature = Sign(ihoPair.Private, SHA1.HashData(publicKeyBytes));
         var cellSignature = Sign(serverPair.Private, SHA1.HashData(cellBytes));
         var signatureText = new StringBuilder()
-            .Append(Element("Signature part R", cellSignature.R))
-            .Append(Element("Signature part S", cellSignature.S))
-            .Append(Element("Signature part R", certificateSignature.R))
-            .Append(Element("Signature part S", certificateSignature.S))
+            .Append(Element("Signature part R", cellSignature.R, 20))
+            .Append(Element("Signature part S", cellSignature.S, 20))
+            .Append(Element("Signature part R", certificateSignature.R, 20))
+            .Append(Element("Signature part S", certificateSignature.S, 20))
             .Append(publicKeyText)
             .ToString();
 
