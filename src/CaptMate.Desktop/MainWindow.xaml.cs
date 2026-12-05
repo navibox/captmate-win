@@ -1777,6 +1777,45 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ExportMooringFullReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mooringSession is null)
+        {
+            MooringStatusText.Text = "Start or restore a mooring session before exporting its full report.";
+            return;
+        }
+
+        var sessionId = _mooringSession.SessionId;
+        try
+        {
+            var history = await _mooringSessionStore.GetHistoryAsync(sessionId);
+            var samples = await _mooringSensorTraceStore.GetSamplesAsync(sessionId, 100000);
+            var summary = await _mooringSensorTraceStore.GetSummaryAsync(
+                sessionId, _mooringLimits.MaximumFixAge);
+            var csv = MooringAuditCsv.ExportFullReport(sessionId, history, samples, summary);
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export complete mooring session report",
+                Filter = "CSV files (*.csv)|*.csv",
+                DefaultExt = ".csv",
+                AddExtension = true,
+                FileName = $"CaptMate-Mooring-Report-{sessionId:N}.csv"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+
+            await File.WriteAllTextAsync(dialog.FileName, csv,
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            MooringStatusText.Text =
+                $"Exported full session report · {history.Count} phase events · {samples.Count} sensor snapshots.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            MooringStatusText.Text = $"Full mooring report export failed: {exception.Message}";
+        }
+    }
+
     private void CalculateMooring_Click(object sender, RoutedEventArgs e)
     {
         if (_mooringSession is null)
