@@ -4,6 +4,70 @@ namespace CaptMate.Core.Tests.S57;
 
 public sealed class EncUpdateApplierTests
 {
+    private static FeatureObject Feature(uint id, ushort version, byte instruction) =>
+        new(new FeatureRecordIdentifier(100, id, 1, 1, 1, version, instruction));
+
+    private static SpatialObject Spatial(uint id, ushort version, byte instruction) =>
+        new(new SpatialRecordIdentifier(120, id, version, instruction, SpatialRecordType.ConnectedNode),
+            [new GeoCoordinate(id, id)], []);
+
+    [Fact]
+    public void Apply_ModifiesFeatureAndSpatialRecordsOnAnIndependentChart()
+    {
+        var baseChart = new ChartDataset();
+        baseChart.AddFeature(Feature(10, 1, 1));
+        baseChart.AddSpatialObject(Spatial(20, 1, 1));
+        var update = new ChartDataset();
+        update.AddFeature(Feature(10, 2, 3));
+        update.AddSpatialObject(Spatial(20, 2, 3));
+
+        var result = new EncUpdateApplier().Apply(baseChart, update);
+
+        Assert.Equal((ushort)1, baseChart.Features[10].Frid.RecordVersion);
+        Assert.Equal((ushort)1, baseChart.SpatialObjects[new SpatialObjectKey(120, 20)].Identifier.RecordVersion);
+        Assert.Equal((ushort)2, result.Features[10].Frid.RecordVersion);
+        Assert.Equal((byte)1, result.Features[10].Frid.UpdateInstruction);
+        var updatedSpatial = result.SpatialObjects[new SpatialObjectKey(120, 20)];
+        Assert.Equal((ushort)2, updatedSpatial.Identifier.RecordVersion);
+        Assert.Equal((byte)1, updatedSpatial.Identifier.UpdateInstruction);
+    }
+
+    [Fact]
+    public void Apply_IsAtomicWhenLaterSpatialVersionIsInvalid()
+    {
+        var baseChart = new ChartDataset();
+        baseChart.AddFeature(Feature(10, 1, 1));
+        baseChart.AddSpatialObject(Spatial(20, 1, 1));
+        var update = new ChartDataset();
+        update.AddFeature(Feature(10, 2, 3));
+        update.AddSpatialObject(Spatial(20, 3, 3));
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(baseChart, update));
+
+        Assert.Equal((ushort)1, baseChart.Features[10].Frid.RecordVersion);
+        Assert.Equal((ushort)1, baseChart.SpatialObjects[new SpatialObjectKey(120, 20)].Identifier.RecordVersion);
+    }
+
+    [Fact]
+    public void Apply_RejectsModifyWhenTargetDoesNotExist()
+    {
+        var update = new ChartDataset();
+        update.AddFeature(Feature(10, 2, 3));
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(new ChartDataset(), update));
+    }
+
+    [Fact]
+    public void Apply_RejectsInsertWhenTargetAlreadyExists()
+    {
+        var baseChart = new ChartDataset();
+        baseChart.AddFeature(Feature(10, 1, 1));
+        var update = new ChartDataset();
+        update.AddFeature(Feature(10, 1, 1));
+
+        Assert.Throws<InvalidDataException>(() => new EncUpdateApplier().Apply(baseChart, update));
+    }
+
     [Fact]
     public void ApplyFeatureUpdate_DeletesExistingFeature()
     {
