@@ -46,6 +46,52 @@ public sealed class MooringSessionStoreTests
     }
 
     [Fact]
+    public async Task ListsRecentSessionsNewestFirstAndHonoursLimit()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"captmate-mooring-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new MooringSessionStore(Path.Combine(directory, "sessions.db"));
+            await store.InitializeAsync();
+            var started = new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero);
+            var older = new MooringStateMachine(started);
+            await store.AppendEventAsync(Assert.Single(older.History));
+            var newer = new MooringStateMachine(started.AddMinutes(5));
+            await store.AppendEventAsync(Assert.Single(newer.History));
+
+            var sessions = await store.GetSessionsAsync();
+            Assert.Equal(2, sessions.Count);
+            Assert.Equal(newer.SessionId, sessions[0].SessionId);
+            Assert.Equal(older.SessionId, sessions[1].SessionId);
+            Assert.Contains(MooringPhase.Preparation.ToString(), sessions[0].DisplayName);
+            Assert.Single(await store.GetSessionsAsync(limit: 1));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task RejectsInvalidSessionListLimit()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"captmate-mooring-{Guid.NewGuid():N}");
+        try
+        {
+            var store = new MooringSessionStore(Path.Combine(directory, "sessions.db"));
+            await store.InitializeAsync();
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.GetSessionsAsync(0));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.GetSessionsAsync(1001));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RejectsDiscontinuousAndIllegalEventsWithoutPersistingThem()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"captmate-mooring-{Guid.NewGuid():N}");
