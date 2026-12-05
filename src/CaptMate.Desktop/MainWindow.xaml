@@ -273,21 +273,12 @@
                 <ListBox x:Name="BerthListBox" DisplayMemberPath="Name" SelectionChanged="BerthListBox_SelectionChanged" MinHeight="58" MaxHeight="110" Margin="0,0,0,8"/>
                 <TextBlock Text="Berth name" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                 <TextBox x:Name="BerthNameBox" Text="New berth" Padding="6" Margin="0,3,0,7"/>
-                <Grid>
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                  <StackPanel Margin="0,0,4,0">
-                    <TextBlock Text="Start latitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
-                    <TextBox x:Name="BerthStartLatBox" Text="25.0000" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="Start longitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
-                    <TextBox x:Name="BerthStartLonBox" Text="55.0000" Padding="6" Margin="0,3,0,6"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Margin="4,0,0,0">
-                    <TextBlock Text="End latitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
-                    <TextBox x:Name="BerthEndLatBox" Text="25.0010" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="End longitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
-                    <TextBox x:Name="BerthEndLonBox" Text="55.0000" Padding="6" Margin="0,3,0,6"/>
-                  </StackPanel>
-                </Grid>
+                <TextBlock Text="Berth vertices · WGS-84 (latitude, longitude per line)" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                <TextBox x:Name="BerthVerticesBox" AcceptsReturn="True" TextWrapping="NoWrap"
+                         VerticalScrollBarVisibility="Auto" MinHeight="88" MaxHeight="150"
+                         FontFamily="Consolas" FontSize="11" Padding="7" Margin="0,3,0,5"
+                         ToolTip="Enter at least two ordered vertices, one latitude,longitude pair per line."/>
+                <TextBlock Text="At least two points. The first and last points remain the legacy Start / End values; intermediate points define bends." FontSize="9" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <Button Content="Save berth definition" Click="SaveBerth_Click" Padding="8" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
                 <TextBlock Text="VESSEL GEOMETRY · METRES" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,18,0,8"/>
                 <TextBlock Text="Saved vessel profile" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
