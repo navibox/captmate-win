@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private readonly List<RoutePlan> _routes = new();
     private readonly List<RouteWaypoint> _draftRouteWaypoints = new();
     private bool _routeDrawing;
+    private bool _routeSaving;
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
     private readonly NmeaDiagnosticHistoryStore _diagnosticHistoryStore;
@@ -1715,6 +1716,7 @@ public partial class MainWindow : Window
 
     private void StartRouteDrawing_Click(object sender, RoutedEventArgs e)
     {
+        if (_routeSaving) return;
         if (!HasConfiguredRasterLayer() &&
             !_layers.Any(layer => layer.Kind == ChartLayerKind.Enc && layer.IsVisible))
         {
@@ -1723,6 +1725,7 @@ public partial class MainWindow : Window
         }
 
         _draftRouteWaypoints.Clear();
+        _vrmEblPlacing = false;
         _routeDrawing = true;
         RouteDrawingStatusText.Text = "Route drawing active · click the chart to add the first waypoint.";
         RenderRouteDraftOverlay();
@@ -1739,6 +1742,7 @@ public partial class MainWindow : Window
 
     private async void SaveDrawnRoute_Click(object sender, RoutedEventArgs e)
     {
+        if (_routeSaving) return;
         if (_draftRouteWaypoints.Count < 2)
         {
             RouteDrawingStatusText.Text = "Add at least two chart waypoints before saving.";
@@ -1751,6 +1755,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        _routeSaving = true;
+        _routeDrawing = false;
         try
         {
             var route = new RoutePlan(Guid.NewGuid().ToString("N"), name, _draftRouteWaypoints.ToArray());
@@ -1759,6 +1765,7 @@ public partial class MainWindow : Window
             RouteListBox.ItemsSource = null;
             RouteListBox.ItemsSource = _routes.ToArray();
             RouteListBox.SelectedItem = route;
+            _routeSaving = false;
             _routeDrawing = false;
             _draftRouteWaypoints.Clear();
             RouteDrawingStatusText.Text = $"Saved '{route.Name}' · {route.Waypoints.Count} waypoints · {route.TotalDistanceNauticalMiles:F1} NM.";
@@ -1766,7 +1773,9 @@ public partial class MainWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
-            RouteDrawingStatusText.Text = $"Route could not be saved: {exception.Message}";
+            _routeSaving = false;
+            _routeDrawing = true;
+            RouteDrawingStatusText.Text = $"Route could not be saved: {exception.Message} · Draft retained for retry.";
         }
     }
 
@@ -2209,6 +2218,12 @@ public partial class MainWindow : Window
 
     private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (_routeSaving)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (_routeDrawing)
         {
             var position = CanvasPointToGeo(e.GetPosition(ChartCanvas));
