@@ -18,6 +18,7 @@ public sealed class MooringCalculatorTests
             Now);
 
         Assert.InRange(result.DistanceToBerthMetres, 110, 112);
+        Assert.InRange(result.HullClearanceToBerthMetres, 104, 106);
         Assert.Equal(MooringAlertLevel.Normal, result.AlertLevel);
         Assert.Null(result.EstimatedContactSeconds);
     }
