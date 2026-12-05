@@ -166,6 +166,24 @@ public partial class MainWindow : Window
 
         try
         {
+            await _mooringSessionStore.InitializeAsync();
+            var latestSession = await _mooringSessionStore.GetLatestSessionAsync();
+            if (latestSession is not null)
+            {
+                var history = await _mooringSessionStore.GetHistoryAsync(latestSession.SessionId);
+                _mooringSession = MooringStateMachine.Restore(history);
+                MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {_mooringSession.CurrentPhase}";
+                RefreshMooringHistory(history);
+                MooringStatusText.Text = "Restored the most recent saved mooring workflow. Start a new session when appropriate.";
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
+        {
+            MooringStatusText.Text = $"Mooring session history could not be restored: {exception.Message}";
+        }
+
+        try
+        {
             var routeEntries = await _routeLibraryStore.LoadAllAsync();
             _routes.AddRange(routeEntries.Where(item => item.IsValid).Select(item => item.Route!));
             RouteListBox.ItemsSource = _routes.ToArray();
