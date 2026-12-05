@@ -618,6 +618,15 @@ static void TestCpaAlarmMonitor()
     var staleState = unavailable.Evaluate(ownShip, [staleTarget], now.AddMinutes(10)).Single();
     Assert(staleState.State == CpaAlarmState.DataUnavailable,
         "A previously active CPA warning must become explicitly data-unavailable when AIS reports go stale.");
+    var removedTargetMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
+        MinimumCpaNauticalMiles: 1,
+        WarningHorizon: TimeSpan.FromHours(4),
+        MaximumDataAge: TimeSpan.FromMinutes(2)));
+    removedTargetMonitor.Evaluate(ownShip, [target], now);
+    var expiredState = removedTargetMonitor.Evaluate(
+        ownShip, Array.Empty<AisTarget>(), now.AddSeconds(1)).Single();
+    Assert(expiredState.State == CpaAlarmState.DataUnavailable,
+        "A previously active warning must become data-unavailable when the target is removed from the live AIS store.");
 
     var ownShipLossMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
         MinimumCpaNauticalMiles: 1,
@@ -637,6 +646,16 @@ static void TestCpaAlarmMonitor()
     var cleared = monitor.Evaluate(ownShip, [clearedTarget], now.AddSeconds(3)).Single();
     Assert(cleared.State == CpaAlarmState.Cleared,
         "An advisory warning should clear when the target no longer meets the warning horizon.");
+    var reRaised = monitor.Evaluate(ownShip, [target with
+    {
+        LastReceivedAt = now.AddSeconds(4),
+        LatitudeDegrees = target.LatitudeDegrees! with { ReceivedAt = now.AddSeconds(4) },
+        LongitudeDegrees = target.LongitudeDegrees! with { ReceivedAt = now.AddSeconds(4) },
+        CourseOverGroundDegrees = target.CourseOverGroundDegrees! with { ReceivedAt = now.AddSeconds(4) },
+        SpeedOverGroundKnots = target.SpeedOverGroundKnots! with { ReceivedAt = now.AddSeconds(4) }
+    }], now.AddSeconds(4)).Single();
+    Assert(reRaised.State == CpaAlarmState.Warning && reRaised.RaisedAt == now.AddSeconds(4),
+        "A renewed risk after a cleared event must begin a new warning timestamp.");
 }
 
 static void TestCpaCalculator()

@@ -64,9 +64,11 @@ public sealed class CpaAlarmMonitor
         ArgumentNullException.ThrowIfNull(targets);
         lock (_gate)
         {
+            var seenMmsi = new HashSet<uint>();
             foreach (var target in targets)
             {
-                if (target is null || target.Mmsi == 0) continue;
+                if (target is null || target.Mmsi is 0 or > 999999999) continue;
+                seenMmsi.Add(target.Mmsi);
                 var result = CpaCalculator.Calculate(ownShip, target, now, _thresholds.MaximumDataAge);
                 _alarms.TryGetValue(target.Mmsi, out var previous);
 
@@ -92,13 +94,15 @@ public sealed class CpaAlarmMonitor
                 if (isRisk)
                 {
                     var acknowledged = previous?.State == CpaAlarmState.Acknowledged;
+                    var raisedAt = previous?.State is CpaAlarmState.Warning or CpaAlarmState.Acknowledged
+                        ? previous.RaisedAt : now;
                     _alarms[target.Mmsi] = new CpaAlarmSnapshot(
                         target.Mmsi,
                         acknowledged ? CpaAlarmState.Acknowledged : CpaAlarmState.Warning,
                         result.ClosestPointOfApproachNauticalMiles,
                         result.TimeToCpaMinutes,
                         now,
-                        previous?.RaisedAt ?? now,
+                        raisedAt,
                         acknowledged ? previous!.AcknowledgedAt : null,
                         "Approximate CPA is inside the configured advisory threshold.");
                 }
@@ -113,6 +117,19 @@ public sealed class CpaAlarmMonitor
                         Detail = "The current approximate CPA condition is outside the configured threshold."
                     };
                 }
+            }
+
+            foreach (var alarm in _alarms.Values.ToArray())
+            {
+                if (seenMmsi.Contains(alarm.Mmsi) ||
+                    alarm.State is not (CpaAlarmState.Warning or CpaAlarmState.Acknowledged))
+                    continue;
+                _alarms[alarm.Mmsi] = alarm with
+                {
+                    State = CpaAlarmState.DataUnavailable,
+                    UpdatedAt = now,
+                    Detail = "AIS target report expired from the active target store."
+                };
             }
 
             return _alarms.Values.OrderBy(item => item.Mmsi).ToArray();
