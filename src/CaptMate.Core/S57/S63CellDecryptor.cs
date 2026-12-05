@@ -39,12 +39,14 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
                 throw new InvalidDataException($"Encrypted S-63 cell exceeds the {MaximumEncryptedCellBytes} byte safety limit.");
             encryptedBuffer.Write(encryptedChunk, 0, read);
         }
-        var cipherBytes = encryptedBuffer.ToArray();
+        if (!encryptedBuffer.TryGetBuffer(out var encryptedSegment))
+            throw new InvalidOperationException("Unable to access the bounded encrypted-cell buffer.");
+        var cipherBytes = encryptedSegment.AsSpan(0, checked((int)encryptedBuffer.Length));
 
         try { return DecryptAndUnzip(cipherBytes, key1); }
         catch (Exception first) when (first is InvalidDataException or IOException or CryptographicException)
         {
-            try { return DecryptAndUnzip(cipherBytes, key2); }
+            try { return DecryptAndUnzip(cipherBytes, key2);
             catch (Exception second) when (second is InvalidDataException or IOException or CryptographicException)
             {
                 throw new InvalidDataException(
@@ -102,7 +104,7 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
                CryptographicOperations.FixedTimeEquals(expectedLittle, encryptedChecksum);
     }
 
-    private static Stream DecryptAndUnzip(byte[] encrypted, byte[] cellKey)
+    private static Stream DecryptAndUnzip(ReadOnlySpan<byte> encrypted, byte[] cellKey)
     {
         var rawBytes = BlowfishEcbCipher.DecryptBlocks(encrypted, cellKey);
         try { return Unzip(rawBytes); }
