@@ -41,4 +41,5 @@ public sealed class GeometryPartsTests
   Assert.Equal(new[]{2d,1d,1d,2d,2d,2d},points.Select(p=>p.Longitude));
   Assert.Equal(new[]{1d,0d,0d,0d,1d,1d},points.Select(p=>p.Latitude));
  }
-\n}
+
+}
