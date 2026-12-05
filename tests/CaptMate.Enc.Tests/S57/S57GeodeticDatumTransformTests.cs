@@ -1,7 +1,7 @@
 using CaptMate.Core.Enc;
 using CaptMate.Core.Geo;
 
-namespace CaptMate.Core.Tests.Enc;
+namespace CaptMate.Enc.Tests.S57;
 
 public sealed class S57GeodeticDatumTransformTests
 {
