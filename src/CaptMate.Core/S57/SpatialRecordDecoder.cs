@@ -34,9 +34,22 @@ public static class SpatialRecordDecoder
         for (var i = 0; i < result.Length; i++)
         {
             var item = data.Slice(i * 8, 8);
-            result[i] = new FeatureSpatialReference(item[0], BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4)), item[5], item[6], item[7]);
+            var recordName = item[0];
+            var recordId = BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4));
+            ValidateSpatialReference(recordName, recordId, item[5], "FSPT");
+            result[i] = new FeatureSpatialReference(recordName, recordId, item[5], item[6], item[7]);
         }
         return result;
+    }
+
+    private static void ValidateSpatialReference(byte recordName, uint recordId, byte orientation, string fieldName)
+    {
+        if (recordName is not (110 or 120 or 130 or 140))
+            throw new InvalidDataException($"{fieldName} contains unsupported spatial record name {recordName}.");
+        if (recordId == 0)
+            throw new InvalidDataException($"{fieldName} record identifier cannot be zero.");
+        if (orientation is not (1 or 2))
+            throw new InvalidDataException($"{fieldName} orientation {orientation} is invalid.");
     }
 
     public static IReadOnlyList<SpatialNodeReference> DecodeConnectedNodeReferences(ReadOnlySpan<byte> data)
@@ -48,7 +61,10 @@ public static class SpatialRecordDecoder
         for (var i = 0; i < result.Length; i++)
         {
             var item = data.Slice(i * referenceLength, referenceLength);
-            result[i] = new SpatialNodeReference(item[0], BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4)), item[5], item[6], item[7], item[8]);
+            var recordName = item[0];
+            var recordId = BinaryPrimitives.ReadUInt32BigEndian(item.Slice(1, 4));
+            ValidateSpatialReference(recordName, recordId, item[5], "VRPT");
+            result[i] = new SpatialNodeReference(recordName, recordId, item[5], item[6], item[7], item[8]);
         }
         return result;
     }

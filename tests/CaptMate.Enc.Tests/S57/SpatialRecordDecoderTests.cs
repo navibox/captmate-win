@@ -59,6 +59,34 @@ public sealed class SpatialRecordDecoderTests
         Assert.Equal((byte)1, reference.Topology);
     }
 
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(130, 0, 1)]
+    [InlineData(130, 77, 0)]
+    [InlineData(130, 77, 3)]
+    public void DecodeFspt_RejectsInvalidRecordIdentityAndOrientation(byte recordName, uint recordId, byte orientation)
+    {
+        byte[] data = new byte[8];
+        data[0] = recordName;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(1, 4), recordId);
+        data[5] = orientation;
+        Assert.Throws<InvalidDataException>(() => SpatialRecordDecoder.DecodeFeatureSpatialReferences(data));
+    }
+
+    [Theory]
+    [InlineData(0, 1, 1)]
+    [InlineData(120, 0, 1)]
+    [InlineData(120, 77, 0)]
+    [InlineData(120, 77, 3)]
+    public void DecodeVrpt_RejectsInvalidRecordIdentityAndOrientation(byte recordName, uint recordId, byte orientation)
+    {
+        byte[] data = new byte[9];
+        data[0] = recordName;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(1, 4), recordId);
+        data[5] = orientation;
+        Assert.Throws<InvalidDataException>(() => SpatialRecordDecoder.DecodeConnectedNodeReferences(data));
+    }
+
     [Fact]
     public void CoordinateTransform_RoundTrips()
     {
