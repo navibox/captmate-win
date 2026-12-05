@@ -66,7 +66,8 @@
 - [x] Densify planar three-point circular and elliptical arcs clockwise using S-57 chart-scale resolution and explicit caller-supplied projected coordinate units; preserve exact endpoints and reject invalid radii/axes or unsafe segment counts.
 - [x] Densify ellipsoidal three-point circular arcs using an explicit caller-supplied reference ellipsoid and Vincenty inverse/direct geodesics; enforce chart-scale point spacing and preserve source-datum coordinates. Integrate into feature geometry only when the caller explicitly confirms WGS 84.
 - [x] Add explicit caller-supplied seven-parameter position-vector Helmert transformation from a declared source ellipsoid to WGS 84; integrate it into point/line/area geometry output without guessing transformations from DSPM datum codes.
-- [ ] Densify ellipsoidal elliptical arcs, add a curated authoritative datum-operation registry and projection pipeline, and implement or explicitly profile spline regeneration before geometry use.
+- [x] Add an explicit ellipsoidal Transverse Mercator forward/inverse projection primitive with caller-declared central meridian, latitude of origin, scale, false origins, ellipsoid and projected-units-per-metre; never infer projection parameters from DSPM.
+- [ ] Integrate projected COUN=EN geometry reconstruction with the explicit projection pipeline, densify ellipsoidal elliptical arcs, add a curated authoritative datum-operation registry, and implement or explicitly profile spline regeneration before geometry use.
 - [x] Decode binary and ASCII FFPC/FSPC/VRPC/SGCC pointer and coordinate update controls with strict instruction/index/count validation.
 - [x] Decode ATTF/NATF update values with lexical-level-specific delete markers, preserving empty values as distinct from deletions.
 - [x] Apply FE insert/delete/modify updates transactionally with sequential RVER checks, FOID uniqueness, ATTF/NATF insert/replace/delete semantics and FSPC pointer insert/delete/modify operations.
