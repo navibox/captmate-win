@@ -5,7 +5,9 @@ Independent Windows desktop edition built with C# / .NET 8 / WPF. Android source
 ## Current capabilities
 
 - NMEA 0183 TCP/UDP sources, navigation sentence decoding, AIS message types 1/2/3/4/5/9/11/18/19/21/24, diagnostics and recording/replay.
-- GPX route import/export, route library, route navigation calculations and CPA/TCPA advisory.
+- GPX route import/export, route library, route navigation calculations and CPA/TCPA advisory with append-only alarm history and acknowledgement lifecycle.
+- Operator-facing mooring workflow with saved vessel/berth profiles, durable phase history, hull-clearance and berth-relative motion advisory.
+- AIS target chart markers and ten-minute course vectors from fresh AIS position/motion reports.
 - Online XYZ/TMS raster tiles and read-only raster MBTiles.
 - SQLite-backed chart settings and local application data.
 - ISO 8211 record and directory parsing for ENC data.
@@ -26,6 +28,6 @@ dotnet test tests/CaptMate.Enc.Tests/CaptMate.Enc.Tests.csproj --configuration R
 
 ## Integration status and limitations
 
-The ENC/S-57/S-63 engine and its xUnit test suite are integrated into `CaptMate.Core`. The existing desktop shell remains the Windows foundation application; full ENC chart workflow and S-63 operator UI still require integration into that shell and end-to-end validation with genuine ENC/S-63 datasets. S-63 loading requires authentic distributor-issued permits, the matching signature data, an independently obtained IHO trust anchor and OEM-provisioned credentials. This implementation is not IHO-certified and must not be used as the sole means of navigation.
+The ENC/S-57/S-63 engine, S-63 operator loading workflow and their xUnit test suite are integrated into the Windows desktop project. Full S-52 portrayal, broader ENC chart validation and end-to-end acceptance with genuine ENC/S-63 datasets remain release blockers. S-63 loading requires authentic distributor-issued permits, matching signature data, an independently obtained IHO trust anchor and OEM-provisioned credentials. This implementation is not IHO-certified and must not be used as the sole means of navigation.
 
 User settings and data are stored under `%LocalAppData%\\CaptMate`.
