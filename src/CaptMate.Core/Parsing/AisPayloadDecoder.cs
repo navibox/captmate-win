@@ -172,7 +172,6 @@ public static class AisPayloadDecoder
                 return Fail("Class B static data part number must be 0 or 1.", out error);
 
             default:
-                return Fail($"AIS message type {type} is not supported yet.", out error);            default:
                 return Fail($"AIS message type {type} is not supported yet.", out error);
         }
     }
