@@ -105,7 +105,7 @@ public sealed class MooringStateMachine
         return machine;
     }
 
-    private static bool IsAllowed(MooringPhase current, MooringPhase next) =>
+    internal static bool IsAllowed(MooringPhase current, MooringPhase next) =>
         (current, next) switch
         {
             (MooringPhase.Preparation, MooringPhase.Approach) => true,
