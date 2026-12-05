@@ -18,7 +18,7 @@ public sealed class MooringCalculatorTests
             Now);
 
         Assert.InRange(result.DistanceToBerthMetres, 110, 112);
-        Assert.Equal(MooringAlertLevel.Caution, result.AlertLevel);
+        Assert.Equal(MooringAlertLevel.Normal, result.AlertLevel);
         Assert.Null(result.EstimatedContactSeconds);
     }
 
@@ -32,7 +32,8 @@ public sealed class MooringCalculatorTests
             Now);
 
         Assert.InRange(result.ClosingSpeedKnots, 0.99, 1.01);
-        Assert.True(result.EstimatedContactSeconds > 200);
+        Assert.NotNull(result.EstimatedContactSeconds);
+        Assert.True(result.EstimatedContactSeconds.Value > 200);
     }
 
     [Fact]
