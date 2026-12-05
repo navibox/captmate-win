@@ -21,7 +21,7 @@ public sealed class S57GeodeticDatumTransformTests
     public void TranslationAlongEquatorialXAxis_ProducesExpectedLongitudeShift()
     {
         var transform = new S57GeodeticDatumTransform(
-            S57ReferenceEllipsoid.Wgs84, 1, 0, 0, 0, 0, 0, 0);
+            S57ReferenceEllipsoid.Wgs84, 0, 1, 0, 0, 0, 0, 0);
 
         var result = transform.TransformToWgs84(new GeoPosition(0, 0));
 
