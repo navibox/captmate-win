@@ -37,6 +37,35 @@ public sealed class MooringCalculatorTests
         Assert.True(result.EstimatedContactSeconds.Value > 200);
     }
 
+
+    [Fact]
+    public void FiniteBerthEndDoesNotExtendTheBerthFaceToInfinity()
+    {
+        var result = MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(0, 0), Now, 90, 0, 90),
+            Vessel,
+            new BerthFace("Short pier", new GeoPosition(0.001, 0.001), new GeoPosition(0.002, 0.001)),
+            Now);
+
+        // The nearest berth endpoint is north of the vessel. Clearance must
+        // include the longitudinal gap, not use the infinite-line distance.
+        Assert.True(result.HullClearanceToBerthMetres > 140,
+            $"Expected endpoint-aware clearance > 140 m, got {result.HullClearanceToBerthMetres:0.0} m.");
+    }
+
+    [Fact]
+    public void DetectsBerthSegmentIntersectingTheVesselFootprint()
+    {
+        var result = MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(0, 0), Now, 90, 0, 90),
+            Vessel,
+            new BerthFace("Pier end", new GeoPosition(0.00001, 0.00002), new GeoPosition(0.00008, 0.00002)),
+            Now);
+
+        Assert.Equal(0, result.HullClearanceToBerthMetres, precision: 6);
+        Assert.Equal(MooringAlertLevel.Critical, result.AlertLevel);
+    }
+
     [Fact]
     public void RejectsStaleGnssFix()
     {
