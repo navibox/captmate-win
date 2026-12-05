@@ -811,9 +811,11 @@ public partial class MainWindow : Window
         Panel.SetZIndex(label, 5001);
         ChartCanvas.Children.Add(label);
 
-        if (!_mooringLiveMonitoring)
+        if (!_mooringLiveMonitoring ||
+            MooringVesselProfileBox.SelectedItem is not MooringVesselProfile vesselProfile)
             return;
 
+        var vesselGeometry = vesselProfile.ToGeometry();
         var now = DateTimeOffset.UtcNow;
         var maximumAge = _mooringLimits.MaximumFixAge;
         var selectedSource = MooringNmeaSourceBox.SelectedItem as NmeaConnectionProfile;
@@ -831,12 +833,10 @@ public partial class MainWindow : Window
 
         try
         {
-            var length = ParseMooringNumber(MooringLengthBox, "vessel length");
-            var beam = ParseMooringNumber(MooringBeamBox, "vessel beam");
-            var antennaForward = ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset");
-            var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
-            if (length <= 0 || beam <= 0)
-                return;
+            var length = vesselGeometry.LengthMetres;
+            var beam = vesselGeometry.BeamMetres;
+            var antennaForward = vesselGeometry.AntennaForwardOfCentreMetres;
+            var antennaStarboard = vesselGeometry.AntennaStarboardOfCentreMetres;
 
             var heading = state.HeadingTrueDegrees!.Value * Math.PI / 180;
             var antennaEast = antennaForward * Math.Sin(heading) + antennaStarboard * Math.Cos(heading);
@@ -1376,6 +1376,11 @@ public partial class MainWindow : Window
             MooringStatusText.Text = "Select a berth before starting live advisory.";
             return;
         }
+        if (MooringVesselProfileBox.SelectedItem is not MooringVesselProfile)
+        {
+            MooringStatusText.Text = "Create or select a validated vessel profile before starting live advisory.";
+            return;
+        }
 
         _mooringLiveMonitoring = true;
         RefreshMooringAdvisory();
@@ -1390,15 +1395,17 @@ public partial class MainWindow : Window
     private void RefreshMooringAdvisory()
     {
         if (!_mooringLiveMonitoring || _mooringSession is null ||
-            BerthListBox.SelectedItem is not BerthDefinition berth)
+            BerthListBox.SelectedItem is not BerthDefinition berth ||
+            MooringVesselProfileBox.SelectedItem is not MooringVesselProfile vesselProfile)
             return;
 
         try
         {
-            var length = ParseMooringNumber(MooringLengthBox, "vessel length");
-            var beam = ParseMooringNumber(MooringBeamBox, "vessel beam");
-            var antennaForward = ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset");
-            var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
+            var vesselGeometry = vesselProfile.ToGeometry();
+            var length = vesselGeometry.LengthMetres;
+            var beam = vesselGeometry.BeamMetres;
+            var antennaForward = vesselGeometry.AntennaForwardOfCentreMetres;
+            var antennaStarboard = vesselGeometry.AntennaStarboardOfCentreMetres;
             var now = DateTimeOffset.UtcNow;
             var maximumAge = _mooringLimits.MaximumFixAge;
             var selectedSource = MooringNmeaSourceBox.SelectedItem as NmeaConnectionProfile;
