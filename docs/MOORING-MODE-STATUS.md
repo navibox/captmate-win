@@ -20,7 +20,7 @@ Live calculation requires fresh, checksum-validated GNSS position, true heading,
 - Berth geometry is currently a single straight face in WGS-84 coordinates. Curved quays, multiple faces, fenders, bollards, tide/current, wind, squat, under-keel clearance and vessel-specific hull polygons are not modelled.
 - Vessel geometry is a rectangular footprint. The local tangent-plane approximation is intended for local manoeuvring extents and requires further validation for large dimensions or high latitudes.
 - GNSS antenna offsets and vessel dimensions are operator-entered, stored as local profiles and must be independently verified.
-- Mooring phase events are persisted locally in an append-only SQLite event log and the latest session is restored on startup. Audit export, multi-session browsing and sensor-trace recording are not yet implemented.
+- Mooring phase events are persisted locally in an append-only SQLite event log and the latest session is restored on startup. The current session's phase-event history can be exported as CSV; multi-session browsing and sensor-trace recording are not yet implemented.
 - The chart overlay is a visual aid; it uses a local geographic approximation for the hull outline and does not represent a surveyed berth polygon or certified clearance envelope.
 - Caution/warning/critical clearance, maximum closing/along-berth speed and GNSS fix-age thresholds are editable in the WPF panel and persisted locally. Values are checked for finite numbers, valid ordering and non-negative limits.
 - Live integration currently uses the application's NMEA-derived own-ship state. Sensor fusion, independent heading/GNSS integrity monitoring and real-vessel acceptance testing remain outstanding.
