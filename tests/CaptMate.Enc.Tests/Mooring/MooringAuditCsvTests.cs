@@ -21,8 +21,7 @@ public sealed class MooringAuditCsvTests
         Assert.Contains("SessionId,Sequence,Timestamp,FromPhase,ToPhase,Note", csv);
         Assert.Contains("\"1\"", csv);
         Assert.Contains("\"2\"", csv);
-        Assert.Contains("\"Pilot said \"\"slow, hold\""
-            + "\nconfirm.\"", csv);
+        Assert.Contains("\"Pilot said \"\"slow, hold\"\"\nconfirm.\"", csv);
     }
 
     [Fact]
