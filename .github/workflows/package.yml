@@ -2,10 +2,6 @@ name: Windows package and release
 
 on:
   workflow_dispatch:
-  # Only workflow-file edits trigger an automatic package build; normal code pushes do not.
-  push:
-    paths:
-      - '.github/workflows/package.yml'
 
 permissions:
   contents: write
