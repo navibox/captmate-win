@@ -26,6 +26,7 @@ using MooringObservation = CaptMate.Core.Mooring.MooringObservation;
 using MooringPhase = CaptMate.Core.Mooring.MooringPhase;
 using MooringStateMachine = CaptMate.Core.Mooring.MooringStateMachine;
 using MooringSessionStore = CaptMate.Core.Mooring.MooringSessionStore;
+using MooringAuditCsv = CaptMate.Core.Mooring.MooringAuditCsv;
 using MooringLimitsStore = CaptMate.Core.Mooring.MooringLimitsStore;
 using MooringVesselProfile = CaptMate.Core.Mooring.MooringVesselProfile;
 using MooringVesselProfileStore = CaptMate.Core.Mooring.MooringVesselProfileStore;
@@ -1647,6 +1648,44 @@ public partial class MainWindow : Window
             history.TakeLast(8).Select(entry =>
                 $"{entry.Timestamp:HH:mm:ss}  {entry.From} → {entry.To}" +
                 (string.IsNullOrWhiteSpace(entry.Note) ? string.Empty : $" · {entry.Note}")));
+    }
+
+    private async void ExportMooringAudit_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mooringSession is null)
+        {
+            MooringStatusText.Text = "Start or restore a mooring session before exporting its audit.";
+            return;
+        }
+
+        var history = _mooringSession.History;
+        if (history.Count == 0)
+        {
+            MooringStatusText.Text = "The current mooring session has no events to export.";
+            return;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Export mooring session audit",
+            Filter = "CSV files (*.csv)|*.csv",
+            DefaultExt = ".csv",
+            AddExtension = true,
+            FileName = $"CaptMate-Mooring-{_mooringSession.SessionId:N}.csv"
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var csv = MooringAuditCsv.Export(_mooringSession.SessionId, history);
+            await File.WriteAllTextAsync(dialog.FileName, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            MooringStatusText.Text = $"Exported {history.Count} phase events to {dialog.FileName}. This audit contains workflow events, not sensor traces.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            MooringStatusText.Text = $"Mooring audit export failed: {exception.Message}";
+        }
     }
 
     private void CalculateMooring_Click(object sender, RoutedEventArgs e)
