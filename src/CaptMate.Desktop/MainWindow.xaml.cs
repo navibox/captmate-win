@@ -823,9 +823,9 @@ public partial class MainWindow : Window
             !_navigationProcessors.TryGetValue(selectedSource.Id, out var selectedProcessor))
             return;
         var state = selectedProcessor.Snapshot;
-        if (state.LatitudeDegrees?.IsUsable != true ||
-            state.LongitudeDegrees?.IsUsable != true ||
-            state.HeadingTrueDegrees?.IsUsable != true ||
+        if (state.LatitudeDegrees?.Quality != DataQuality.Valid ||
+            state.LongitudeDegrees?.Quality != DataQuality.Valid ||
+            state.HeadingTrueDegrees?.Quality != DataQuality.Valid ||
             !Fresh(state.LatitudeDegrees.ReceivedAt, now, maximumAge) ||
             !Fresh(state.LongitudeDegrees.ReceivedAt, now, maximumAge) ||
             !Fresh(state.HeadingTrueDegrees.ReceivedAt, now, maximumAge))
@@ -1423,18 +1423,18 @@ public partial class MainWindow : Window
                 state.LatitudeDegrees?.IsUsable != true ||
                 state.LongitudeDegrees?.IsUsable != true ||
                 state.HeadingTrueDegrees?.IsUsable != true ||
-                state.SpeedOverGroundKnots?.IsUsable != true ||
-                state.CourseOverGroundDegrees?.IsUsable != true ||
+                state.SpeedOverGroundKnots?.Quality != DataQuality.Valid ||
+                state.CourseOverGroundDegrees?.Quality != DataQuality.Valid ||
                 !Fresh(state.LatitudeDegrees.ReceivedAt, now, maximumAge) ||
                 !Fresh(state.LongitudeDegrees.ReceivedAt, now, maximumAge) ||
                 !Fresh(state.HeadingTrueDegrees.ReceivedAt, now, maximumAge) ||
                 !Fresh(state.SpeedOverGroundKnots.ReceivedAt, now, maximumAge) ||
                 !Fresh(state.CourseOverGroundDegrees.ReceivedAt, now, maximumAge))
             {
-                MooringResultText.Text = "Live advisory unavailable: waiting for fresh GNSS, true heading, SOG and COG from the selected source.";
+                MooringResultText.Text = "Live advisory unavailable: waiting for fresh, checksum-validated GNSS, true heading, SOG and COG from the selected source.";
                 MooringStatusText.Text = selectedSource is null
                     ? "Select a dedicated NMEA source for mooring."
-                    : $"No complete, fresh own-ship navigation solution from '{selectedSource.Name}'.";
+                    : $"No complete, fresh, checksum-validated own-ship solution from '{selectedSource.Name}'.";
                 return;
             }
 
