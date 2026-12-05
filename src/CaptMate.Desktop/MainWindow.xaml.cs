@@ -1976,6 +1976,7 @@ public partial class MainWindow : Window
         IReadOnlyList<RouteWaypoint> waypoints,
         int selectedIndex)
     {
+        if (_routeSaving) return;
         if (_selectedRoute is null ||
             !_routeFilePaths.TryGetValue(_selectedRoute.Id, out var filePath))
         {
@@ -1983,6 +1984,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        _routeSaving = true;
         try
         {
             var updated = new RoutePlan(_selectedRoute.Id, _selectedRoute.Name, waypoints);
@@ -2019,6 +2021,10 @@ public partial class MainWindow : Window
                 RefreshRouteNavigation();
             }
             RouteDrawingStatusText.Text = $"Waypoint changes could not be saved: {exception.Message}";
+        }
+        finally
+        {
+            _routeSaving = false;
         }
     }
 
