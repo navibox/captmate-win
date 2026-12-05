@@ -1414,9 +1414,9 @@ public partial class MainWindow : Window
                     ? selectedProcessor.Snapshot : null;
 
             if (state is null ||
-                state.LatitudeDegrees?.IsUsable != true ||
-                state.LongitudeDegrees?.IsUsable != true ||
-                state.HeadingTrueDegrees?.IsUsable != true ||
+                state.LatitudeDegrees?.Quality != DataQuality.Valid ||
+                state.LongitudeDegrees?.Quality != DataQuality.Valid ||
+                state.HeadingTrueDegrees?.Quality != DataQuality.Valid ||
                 state.SpeedOverGroundKnots?.Quality != DataQuality.Valid ||
                 state.CourseOverGroundDegrees?.Quality != DataQuality.Valid ||
                 !Fresh(state.LatitudeDegrees.ReceivedAt, now, maximumAge) ||
