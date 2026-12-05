@@ -40,19 +40,25 @@ public sealed class BerthDefinitionStoreTests
     [Fact]
     public async Task RejectsInvalidCoordinatesAndDegenerateBerthFace()
     {
-        var databasePath = Path.Combine(Path.GetTempPath(), $"captmate-berths-{Guid.NewGuid():N}.db");
-        var store = new BerthDefinitionStore(databasePath);
-        await store.InitializeAsync();
+        var databasePath = Path.Combine(Path.GetTempPath(),
+            $"captmate-berths-{Guid.NewGuid():N}", "berths.db");
+        try
+        {
+            var store = new BerthDefinitionStore(databasePath);
+            await store.InitializeAsync();
 
-        var invalid = new BerthDefinition("bad", "Bad",
-            new GeoPosition(91, 0), new GeoPosition(92, 0));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.SaveAsync(invalid));
+            var invalid = new BerthDefinition("bad", "Bad",
+                new GeoPosition(91, 0), new GeoPosition(92, 0));
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.SaveAsync(invalid));
 
-        var degenerate = new BerthDefinition("short", "Short",
-            new GeoPosition(25, 55), new GeoPosition(25, 55));
-        await Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(degenerate));
-
-        SqliteCleanup(databasePath);
+            var degenerate = new BerthDefinition("short", "Short",
+                new GeoPosition(25, 55), new GeoPosition(25, 55));
+            await Assert.ThrowsAsync<ArgumentException>(() => store.SaveAsync(degenerate));
+        }
+        finally
+        {
+            SqliteCleanup(databasePath);
+        }
     }
 
     private static void SqliteCleanup(string path)
