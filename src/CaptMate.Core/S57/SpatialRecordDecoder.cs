@@ -21,6 +21,8 @@ public static class SpatialRecordDecoder
         var primitive = (SpatialRecordType)name;
         if (id == 0)
             throw new InvalidDataException("VRID record identifier cannot be zero.");
+        if (version is < 1 or > 999)
+            throw new InvalidDataException("VRID record version must be within 1..999.");
         if (update is < 1 or > 3)
             throw new InvalidDataException($"VRID update instruction {update} is invalid.");
         return new SpatialRecordIdentifier(name, id, version, update, primitive);
