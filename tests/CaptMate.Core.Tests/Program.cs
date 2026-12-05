@@ -3533,11 +3533,12 @@ static void TestAisPayloadDecoding()
         (79, 6, (ulong)AisTextCode('O')),
         (85, 6, (ulong)AisTextCode('U')),
         (91, 6, (ulong)AisTextCode('S')),
+        (97, 6, (ulong)AisTextCode('E')),
         (163, 1, 1UL), (164, 28, 6000000UL), (192, 27, 12000000UL));
     var aid = new AisAssembledMessage("VDM", aidPayload, 4, "ais-aton", "A", time);
     Assert(AisPayloadDecoder.TryDecode(aid, out var decodedAid, out var aidError),
         aidError ?? "AIS aid-to-navigation report should decode.");
-    Assert(decodedAid!.MessageType == 21 && decodedAid.Name == "LIGHTHOUS" &&
+    Assert(decodedAid!.MessageType == 21 && decodedAid.Name == "LIGHTHOUSE" &&
         decodedAid.PositionAccuracy == true);
     AssertNear(10, decodedAid.LongitudeDegrees!.Value, 1e-9);
     AssertNear(20, decodedAid.LatitudeDegrees!.Value, 1e-9);
