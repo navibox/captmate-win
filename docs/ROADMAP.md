@@ -103,7 +103,8 @@
 - [ ] Render AIS target vectors and complete the full alarm lifecycle UX.
 - [x] Persist CPA alarm transitions in append-only JSONL history, restore history on startup and report corrupt/unreadable history without silently replacing it.
 - [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
-- [ ] Full waypoint editing, route construction UI and route catalogue management.
+- [x] Basic chart-click route construction with draft polyline, waypoint undo, route naming and persistent route-library save.
+- [ ] Full waypoint editing, waypoint insertion/reordering, route catalogue management and route safety validation.
 
 ## Stage 7 — DOCK, mooring and vessel motion (operator advisory workflow in progress)
 - [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements, quality note and WPF chart overlay.

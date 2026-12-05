@@ -5,7 +5,7 @@ Independent Windows desktop edition built with C# / .NET 8 / WPF. Android source
 ## Current capabilities
 
 - NMEA 0183 TCP/UDP sources, navigation sentence decoding, AIS message types 1/2/3/4/5/9/11/18/19/21/24, diagnostics and recording/replay.
-- GPX route import/export, route library, route navigation calculations and CPA/TCPA advisory with append-only alarm history and acknowledgement lifecycle.
+- GPX route import/export, chart-click route construction, route library, route navigation calculations and CPA/TCPA advisory with append-only alarm history and acknowledgement lifecycle.
 - Operator-facing mooring workflow with saved vessel/berth profiles, durable phase history, hull-clearance and berth-relative motion advisory.
 - AIS target chart markers and ten-minute course vectors from fresh AIS position/motion reports.
 - Online XYZ/TMS raster tiles and read-only raster MBTiles.
