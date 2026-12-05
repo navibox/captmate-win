@@ -18,8 +18,15 @@ using CaptMate.Core.Networking;
 using CaptMate.Core.Parsing;
 using CaptMate.Core.Diagnostics;
 using CaptMate.Core.S57;
-using CaptMate.Core.Mooring;
+using BerthDefinition = CaptMate.Core.Mooring.BerthDefinition;
+using BerthDefinitionStore = CaptMate.Core.Mooring.BerthDefinitionStore;
+using MooringCalculator = CaptMate.Core.Mooring.MooringCalculator;
+using MooringLimits = CaptMate.Core.Mooring.MooringLimits;
+using MooringObservation = CaptMate.Core.Mooring.MooringObservation;
+using MooringPhase = CaptMate.Core.Mooring.MooringPhase;
+using MooringStateMachine = CaptMate.Core.Mooring.MooringStateMachine;
 using MooringGeoPosition = CaptMate.Core.Mooring.GeoPosition;
+using VesselGeometry = CaptMate.Core.Mooring.VesselGeometry;
 
 namespace CaptMate.Desktop;
 
