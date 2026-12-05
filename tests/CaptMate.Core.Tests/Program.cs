@@ -3522,6 +3522,26 @@ static void TestAisPayloadDecoding()
     AssertNear(10, decodedSar.LatitudeDegrees!.Value, 1e-9);
     AssertNear(180, decodedSar.CourseOverGroundDegrees!.Value, 1e-9);
 
+    var aidPayload = BuildAisPayload(272,
+        (0, 6, 21UL), (8, 30, 999888777UL), (38, 5, 5UL),
+        (43, 6, (ulong)AisTextCode('L')),
+        (49, 6, (ulong)AisTextCode('I')),
+        (55, 6, (ulong)AisTextCode('G')),
+        (61, 6, (ulong)AisTextCode('H')),
+        (67, 6, (ulong)AisTextCode('T')),
+        (73, 6, (ulong)AisTextCode('H')),
+        (79, 6, (ulong)AisTextCode('O')),
+        (85, 6, (ulong)AisTextCode('U')),
+        (91, 6, (ulong)AisTextCode('S')),
+        (163, 1, 1UL), (164, 28, 6000000UL), (192, 27, 12000000UL));
+    var aid = new AisAssembledMessage("VDM", aidPayload, 4, "ais-aton", "A", time);
+    Assert(AisPayloadDecoder.TryDecode(aid, out var decodedAid, out var aidError),
+        aidError ?? "AIS aid-to-navigation report should decode.");
+    Assert(decodedAid!.MessageType == 21 && decodedAid.Name == "LIGHTHOUS" &&
+        decodedAid.PositionAccuracy == true);
+    AssertNear(10, decodedAid.LongitudeDegrees!.Value, 1e-9);
+    AssertNear(20, decodedAid.LatitudeDegrees!.Value, 1e-9);
+
     var extendedClassBPayload = BuildAisPayload(312,
         (0, 6, 19UL), (8, 30, 333444555UL), (46, 10, 65UL),
         (56, 1, 1UL), (57, 28, 6000000UL), (85, 27, 12000000UL),
