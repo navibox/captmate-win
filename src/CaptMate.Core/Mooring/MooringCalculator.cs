@@ -7,8 +7,19 @@ public readonly record struct GeoPosition(double Latitude, double Longitude);
 public sealed record VesselGeometry(double LengthMetres, double BeamMetres,
     double AntennaForwardOfCentreMetres, double AntennaStarboardOfCentreMetres);
 
-/// <summary>A straight berth face, directed from its start point to its end point.</summary>
-public sealed record BerthFace(string Name, GeoPosition Start, GeoPosition End);
+/// <summary>A finite berth polyline. Start/End remain the compatibility endpoints for legacy callers.</summary>
+public sealed record BerthFace(string Name, GeoPosition Start, GeoPosition End)
+{
+    /// <summary>Ordered WGS-84 vertices; when omitted the legacy Start/End segment is used.</summary>
+    public IReadOnlyList<GeoPosition> Points { get; init; } = new[] { Start, End };
+
+    public static BerthFace FromPoints(string name, IReadOnlyList<GeoPosition> points)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        if (points.Count < 2) throw new ArgumentException("A berth polyline requires at least two points.", nameof(points));
+        return new BerthFace(name, points[0], points[^1]) { Points = points.ToArray() };
+    }
+}
 
 public sealed record MooringObservation(
     GeoPosition GnssPosition,
@@ -94,18 +105,21 @@ public static class MooringCalculator
 
         var originLat = observation.GnssPosition.Latitude;
         var originLon = observation.GnssPosition.Longitude;
-        var berthStart = ToLocal(berth.Start, originLat, originLon);
-        var berthEnd = ToLocal(berth.End, originLat, originLon);
-        var dx = berthEnd.East - berthStart.East;
-        var dy = berthEnd.North - berthStart.North;
-        var length = Math.Sqrt(dx * dx + dy * dy);
-        if (length < 1) throw new ArgumentException("Berth face must be at least one metre long.", nameof(berth));
-
-        var ux = dx / length;
-        var uy = dy / length;
-        // Left-hand normal of the directed berth face.
-        var nx = -uy;
-        var ny = ux;
+        var vertices = berth.Points?.ToArray() ?? new[] { berth.Start, berth.End };
+        if (vertices.Length < 2)
+            throw new ArgumentException("A berth polyline requires at least two points.", nameof(berth));
+        var localBerth = vertices.Select(point => ToLocal(point, originLat, originLon)).ToArray();
+        var segmentLengths = new double[localBerth.Length - 1];
+        var totalLength = 0d;
+        for (var i = 0; i < segmentLengths.Length; i++)
+        {
+            var dx = localBerth[i + 1].East - localBerth[i].East;
+            var dy = localBerth[i + 1].North - localBerth[i].North;
+            segmentLengths[i] = Math.Sqrt(dx * dx + dy * dy);
+            if (!double.IsFinite(segmentLengths[i]) || segmentLengths[i] < 0.01)
+                throw new ArgumentException("Berth polyline contains a zero-length or near-duplicate segment.", nameof(berth));
+            totalLength += segmentLengths[i];
+        }
 
         var headingRad = DegreesToRadians(NormalizeDegrees(heading));
         var antennaEast = vessel.AntennaForwardOfCentreMetres * Math.Sin(headingRad)
@@ -119,19 +133,52 @@ public static class MooringCalculator
         var velocityEast = speed * Math.Sin(cogRad);
         var velocityNorth = speed * Math.Cos(cogRad);
 
-        var relativeEast = -antennaEast - berthStart.East;
-        var relativeNorth = -antennaNorth - berthStart.North;
+        // Select the nearest finite segment to the vessel centre. Its local tangent
+        // defines along-berth motion; cumulative segment lengths define chainage.
+        var bestDistanceSquared = double.PositiveInfinity;
+        var along = 0d;
+        var ux = 0d;
+        var uy = 0d;
+        var nearestPoint = default(LocalPoint);
+        var nearestSegmentStart = default(LocalPoint);
+        for (var i = 0; i < segmentLengths.Length; i++)
+        {
+            var a = localBerth[i];
+            var b = localBerth[i + 1];
+            var dx = b.East - a.East;
+            var dy = b.North - a.North;
+            var length = segmentLengths[i];
+            var t = Math.Clamp(((centre.East - a.East) * dx + (centre.North - a.North) * dy) / (length * length), 0, 1);
+            var projected = new LocalPoint(a.East + t * dx, a.North + t * dy);
+            var ex = centre.East - projected.East;
+            var ey = centre.North - projected.North;
+            var distanceSquared = ex * ex + ey * ey;
+            if (distanceSquared < bestDistanceSquared)
+            {
+                bestDistanceSquared = distanceSquared;
+                nearestPoint = projected;
+                nearestSegmentStart = a;
+                ux = dx / length;
+                uy = dy / length;
+                along = segmentLengths.Take(i).Sum() + t * length;
+            }
+        }
+
+        // Left-hand normal of the nearest directed segment.
+        var nx = -uy;
+        var ny = ux;
+        var relativeEast = centre.East - nearestPoint.East;
+        var relativeNorth = centre.North - nearestPoint.North;
         var signedDistance = relativeEast * nx + relativeNorth * ny;
-        var along = relativeEast * ux + relativeNorth * uy;
-        var distance = Math.Abs(signedDistance);
-        // Exact 2D separation between the finite berth segment and the oriented
-        // rectangular hull footprint. Unlike an infinite-line projection this
-        // also accounts for berth ends and corner-to-endpoint clearance.
-        var hullClearance = DistanceBetweenBerthAndHull(
-            centre, headingRad, vessel.LengthMetres, vessel.BeamMetres,
-            berthStart, berthEnd);
+        var distance = Math.Sqrt(bestDistanceSquared);
+        // Hull clearance is the minimum finite-segment distance over every
+        // berth segment, including segment endpoints and hull corners.
+        var hullClearance = localBerth.Zip(localBerth.Skip(1),
+            (start, end) => DistanceBetweenBerthAndHull(
+                centre, headingRad, vessel.LengthMetres, vessel.BeamMetres, start, end))
+            .Min();
         var normalVelocity = velocityEast * nx + velocityNorth * ny;
-        // Positive closing speed means motion toward the berth face from the vessel's current side.
+        // Positive closing speed means motion toward the nearest local berth face.
         var closing = -Math.Sign(signedDistance) * normalVelocity;
         var lateral = velocityEast * ux + velocityNorth * uy;
         var contact = closing > 0.01 ? Math.Max(0, hullClearance) / closing : (double?)null;
@@ -262,6 +309,10 @@ public static class MooringCalculator
         ValidatePosition(o.GnssPosition, nameof(o.GnssPosition));
         ValidatePosition(b.Start, nameof(b.Start));
         ValidatePosition(b.End, nameof(b.End));
+        var points = b.Points?.ToArray() ?? new[] { b.Start, b.End };
+        if (points.Length < 2)
+            throw new ArgumentException("Berth polyline requires at least two points.", nameof(b));
+        foreach (var point in points) ValidatePosition(point, nameof(b.Points));
         if (!double.IsFinite(v.LengthMetres) || v.LengthMetres <= 0 ||
             !double.IsFinite(v.BeamMetres) || v.BeamMetres <= 0 ||
             !double.IsFinite(v.AntennaForwardOfCentreMetres) ||
