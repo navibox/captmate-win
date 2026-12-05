@@ -26,10 +26,10 @@ public sealed class AisTargetStore
     public bool Apply(AisDecodedMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        if (message.Mmsi == 0) return false;
+        if (message.Mmsi is 0 or > 999999999) return false;
 
-        var isDynamic = message.MessageType is 1 or 2 or 3 or 18;
-        var isStatic = message.MessageType == 5;
+        var isDynamic = message.MessageType is 1 or 2 or 3 or 4 or 9 or 11 or 18 or 19 or 21;
+        var isStatic = message.MessageType is 5 or 19 or 21 or 24;
         if (!isDynamic && !isStatic) return false;
 
         lock (_gate)
@@ -47,11 +47,10 @@ public sealed class AisTargetStore
                 _targets.Add(message.Mmsi, entry);
             }
 
-            if (isDynamic)
+            var applied = false;
+            if (isDynamic &&
+                (entry.LastDynamicAt is null || message.ReceivedAt >= entry.LastDynamicAt.Value))
             {
-                if (entry.LastDynamicAt is { } last && message.ReceivedAt < last)
-                    return false;
-
                 var target = entry.Target;
                 entry.Target = target with
                 {
@@ -64,12 +63,12 @@ public sealed class AisTargetStore
                     LastReceivedAt = Max(target.LastReceivedAt, message.ReceivedAt)
                 };
                 entry.LastDynamicAt = message.ReceivedAt;
+                applied = true;
             }
-            else
-            {
-                if (entry.LastStaticAt is { } last && message.ReceivedAt < last)
-                    return false;
 
+            if (isStatic &&
+                (entry.LastStaticAt is null || message.ReceivedAt >= entry.LastStaticAt.Value))
+            {
                 var target = entry.Target;
                 entry.Target = target with
                 {
@@ -79,9 +78,10 @@ public sealed class AisTargetStore
                     LastReceivedAt = Max(target.LastReceivedAt, message.ReceivedAt)
                 };
                 entry.LastStaticAt = message.ReceivedAt;
+                applied = true;
             }
 
-            return true;
+            return applied;
         }
     }
 

@@ -3645,6 +3645,8 @@ static void TestAisTargetStore()
 {
     var store = new AisTargetStore();
     var t0 = DateTimeOffset.Parse("2026-12-04T00:00:00Z");
+    Assert(!store.Apply(new AisDecodedMessage(1, 1_000_000_000, "VDM", "invalid", t0)),
+        "Out-of-range non-nine-digit MMSIs must be rejected.");
 
     var staticReport = new AisDecodedMessage(
         5, 123456789, "VDM", "ais-static", t0,
@@ -3706,6 +3708,47 @@ static void TestAisTargetStore()
     Assert(store.RemoveStale(t0.AddMinutes(2), TimeSpan.FromMinutes(1)) == 2,
         "Targets older than the configured age should be removed.");
     Assert(store.GetSnapshot().Count == 0, "Expired targets should no longer appear in snapshots.");
+
+    var baseStation = new AisDecodedMessage(4, 234567890, "VDM", "ais-base", t0.AddMinutes(3),
+        LatitudeDegrees: 25.2, LongitudeDegrees: 55.3, PositionAccuracy: true);
+    Assert(store.Apply(baseStation), "AIS base-station position reports must enter the target store.");
+    Assert(store.TryGet(234567890, out var baseTarget) && baseTarget!.HasUsablePosition,
+        "Base-station position data must be available to chart overlays.");
+
+    var sar = new AisDecodedMessage(9, 345678901, "VDM", "ais-sar", t0.AddMinutes(3),
+        LatitudeDegrees: 25.3, LongitudeDegrees: 55.4, SpeedOverGroundKnots: 8.5,
+        CourseOverGroundDegrees: 180);
+    Assert(store.Apply(sar), "AIS SAR aircraft position reports must enter the target store.");
+    Assert(store.TryGet(345678901, out var sarTarget) &&
+        sarTarget!.SpeedOverGroundKnots!.Value == 8.5 &&
+        sarTarget.CourseOverGroundDegrees!.Value == 180,
+        "SAR aircraft position and motion fields must be retained.");
+
+    var extendedClassB = new AisDecodedMessage(19, 456789012, "VDM", "ais-class-b", t0.AddMinutes(3),
+        LatitudeDegrees: 25.4, LongitudeDegrees: 55.5, SpeedOverGroundKnots: 6.5,
+        CourseOverGroundDegrees: 90, Name: "EXTENDED B", ShipType: 70);
+    Assert(store.Apply(extendedClassB), "AIS extended Class B reports must update dynamic and static fields together.");
+    Assert(store.TryGet(456789012, out var extendedTarget) &&
+        extendedTarget!.Name == "EXTENDED B" && extendedTarget.ShipType == 70 &&
+        extendedTarget.HasUsablePosition && extendedTarget.SpeedOverGroundKnots!.Value == 6.5,
+        "Extended Class B static particulars must merge with its position and motion.");
+
+    var aid = new AisDecodedMessage(21, 567890123, "VDM", "ais-aton", t0.AddMinutes(3),
+        LatitudeDegrees: 25.5, LongitudeDegrees: 55.6, Name: "LIGHTHOUSE");
+    Assert(store.Apply(aid), "AIS aid-to-navigation reports must enter the target store.");
+    Assert(store.TryGet(567890123, out var aidTarget) &&
+        aidTarget!.Name == "LIGHTHOUSE" && aidTarget.HasUsablePosition,
+        "Aid-to-navigation name and position must be retained.");
+
+    var partA = new AisDecodedMessage(24, 678901234, "VDM", "ais-class-b", t0.AddMinutes(3),
+        Name: "CLASS B VESSEL");
+    var partB = partA with { ReceivedAt = t0.AddMinutes(3).AddSeconds(1), CallSign = "CBSIGN1", ShipType = 70 };
+    Assert(store.Apply(partA) && store.Apply(partB),
+        "AIS Class B static data parts A and B must both update the same target.");
+    Assert(store.TryGet(678901234, out var classBTarget) &&
+        classBTarget!.Name == "CLASS B VESSEL" && classBTarget.CallSign == "CBSIGN1" &&
+        classBTarget.ShipType == 70,
+        "Class B static data parts must merge without erasing one another.");
 }
 
 static string BuildAisPayload(
