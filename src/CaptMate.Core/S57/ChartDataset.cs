@@ -39,6 +39,29 @@ public sealed class ChartDataset
         }
     }
 
+    internal ChartDataset CloneForUpdate()
+    {
+        var clone = new ChartDataset
+        {
+            DatasetName = DatasetName,
+            Edition = Edition,
+            UpdateNumber = UpdateNumber,
+            DisplayParameters = DisplayParameters
+        };
+        foreach (var feature in _features.Values)
+        {
+            var copy = new FeatureObject(feature.Frid, feature.Foid);
+            copy.AddAttributes(feature.Attributes);
+            copy.AddSpatialReferences(feature.SpatialReferences);
+            clone.AddFeature(copy);
+        }
+        foreach (var spatial in _spatialObjects.Values)
+            clone.AddSpatialObject(spatial);
+        foreach (var warning in _securityWarnings)
+            clone.AddSecurityWarning(warning);
+        return clone;
+    }
+
     /// <summary>Builds independent coordinate sequences for each FSPT reference.
     /// Keeping parts separate avoids drawing artificial straight connectors between
     /// disconnected rings/edges and allows compound areas to use an even-odd fill.</summary>
