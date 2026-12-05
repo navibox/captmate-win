@@ -26,6 +26,9 @@ using MooringObservation = CaptMate.Core.Mooring.MooringObservation;
 using MooringPhase = CaptMate.Core.Mooring.MooringPhase;
 using MooringStateMachine = CaptMate.Core.Mooring.MooringStateMachine;
 using MooringSessionStore = CaptMate.Core.Mooring.MooringSessionStore;
+using MooringSensorTraceStore = CaptMate.Core.Mooring.MooringSensorTraceStore;
+using MooringSensorTraceSample = CaptMate.Core.Mooring.MooringSensorTraceSample;
+using MooringSensorTraceCsv = CaptMate.Core.Mooring.MooringSensorTraceCsv;
 using MooringAuditCsv = CaptMate.Core.Mooring.MooringAuditCsv;
 using MooringLimitsStore = CaptMate.Core.Mooring.MooringLimitsStore;
 using MooringVesselProfile = CaptMate.Core.Mooring.MooringVesselProfile;
@@ -59,6 +62,8 @@ public partial class MainWindow : Window
     private readonly RouteLibraryStore _routeLibraryStore;
     private readonly BerthDefinitionStore _berthDefinitionStore;
     private readonly MooringSessionStore _mooringSessionStore;
+    private readonly MooringSensorTraceStore _mooringSensorTraceStore;
+    private DateTimeOffset? _lastMooringTraceRecordedAt;
     private readonly MooringLimitsStore _mooringLimitsStore;
     private readonly MooringVesselProfileStore _mooringVesselProfileStore;
     private readonly List<MooringVesselProfile> _mooringVesselProfiles = new();
@@ -130,9 +135,11 @@ public partial class MainWindow : Window
         _berthDefinitionStore = new BerthDefinitionStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Mooring", "berths.db"));
-        _mooringSessionStore = new MooringSessionStore(Path.Combine(
+        var mooringDatabasePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CaptMate", "Mooring", "sessions.db"));
+            "CaptMate", "Mooring", "sessions.db");
+        _mooringSessionStore = new MooringSessionStore(mooringDatabasePath);
+        _mooringSensorTraceStore = new MooringSensorTraceStore(mooringDatabasePath);
         _mooringLimitsStore = new MooringLimitsStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Mooring", "limits.json"));
@@ -302,6 +309,7 @@ public partial class MainWindow : Window
         try
         {
             await _mooringSessionStore.InitializeAsync();
+            await _mooringSensorTraceStore.InitializeAsync();
             await RefreshMooringSessionsAsync();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
@@ -1612,6 +1620,8 @@ public partial class MainWindow : Window
 
         _mooringSession = new MooringStateMachine(DateTimeOffset.UtcNow);
         _mooringLiveMonitoring = false;
+        _lastMooringTraceRecordedAt = null;
+        MooringSensorTraceText.Text = "Sensor trace: no samples recorded in this session.";
         try
         {
             await _mooringSessionStore.AppendEventAsync(_mooringSession.History[0]);
@@ -1694,6 +1704,10 @@ public partial class MainWindow : Window
         var restored = MooringStateMachine.Restore(history);
         _mooringLiveMonitoring = false;
         _mooringSession = restored;
+        _lastMooringTraceRecordedAt = null;
+        var traceSummary = await _mooringSensorTraceStore.GetSummaryAsync(
+            summary.SessionId, _mooringLimits.MaximumFixAge);
+        MooringSensorTraceText.Text = FormatMooringSensorTraceSummary(traceSummary);
         MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {_mooringSession.CurrentPhase}";
         RefreshMooringHistory(history);
         MooringStatusText.Text = $"Loaded saved session · {summary.StartedAt.ToLocalTime():g} · {history.Count} durable phase events. Live advisory is stopped.";
@@ -1812,6 +1826,18 @@ public partial class MainWindow : Window
                 _navigationProcessors.TryGetValue(selectedSource.Id, out var selectedProcessor)
                     ? selectedProcessor.Snapshot : null;
 
+            // Record a bounded-rate snapshot even when required inputs are missing;
+            // the trace must expose gaps rather than only recording successful fixes.
+            if (selectedSource is not null &&
+                (_lastMooringTraceRecordedAt is null ||
+                 now - _lastMooringTraceRecordedAt.Value >= TimeSpan.FromSeconds(1)))
+            {
+                var traceSample = MooringSensorTraceSample.FromVesselState(
+                    _mooringSession.SessionId, now, selectedSource.Id, state ?? new VesselState());
+                _lastMooringTraceRecordedAt = now;
+                _ = AppendMooringSensorTraceAsync(traceSample);
+            }
+
             if (state is null ||
                 state.LatitudeDegrees?.Quality != DataQuality.Valid ||
                 state.LongitudeDegrees?.Quality != DataQuality.Valid ||
@@ -1865,6 +1891,80 @@ public partial class MainWindow : Window
         {
             MooringResultText.Text = "Live advisory unavailable.";
             MooringStatusText.Text = $"Mooring calculation rejected: {exception.Message}";
+        }
+    }
+
+    private async Task AppendMooringSensorTraceAsync(MooringSensorTraceSample sample)
+    {
+        try
+        {
+            await _mooringSensorTraceStore.AppendAsync(sample);
+            var summary = await _mooringSensorTraceStore.GetSummaryAsync(
+                sample.SessionId, _mooringLimits.MaximumFixAge);
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (_mooringSession?.SessionId != sample.SessionId) return;
+                MooringSensorTraceText.Text = FormatMooringSensorTraceSummary(summary);
+            });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (_mooringSession?.SessionId == sample.SessionId)
+                    MooringSensorTraceText.Text = $"Sensor trace write failed: {exception.Message}";
+            });
+        }
+    }
+
+    private static string FormatMooringSensorTraceSummary(
+        CaptMate.Core.Mooring.MooringSensorTraceSummary summary)
+    {
+        var missing = string.Join(", ", summary.MissingBySensor
+            .Where(item => item.Value > 0)
+            .Select(item => $"{item.Key}:{item.Value}"));
+        return $"Sensor trace · {summary.SampleCount} samples · complete {summary.CompleteRequiredSamples} · " +
+            $"incomplete {summary.IncompleteRequiredSamples} · estimated {summary.EstimatedRequiredSamples} · " +
+            $"invalid {summary.InvalidRequiredSamples} · stale {summary.StaleRequiredSamples} · " +
+            $"mixed sources {summary.MixedSourceSamples}" +
+            (missing.Length == 0 ? string.Empty : $" · missing {missing}");
+    }
+
+    private async void ExportMooringSensorTrace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mooringSession is null)
+        {
+            MooringStatusText.Text = "Start or restore a mooring session before exporting its sensor trace.";
+            return;
+        }
+
+        try
+        {
+            var samples = await _mooringSensorTraceStore.GetSamplesAsync(_mooringSession.SessionId);
+            if (samples.Count == 0)
+            {
+                MooringSensorTraceText.Text = "No sensor samples are available to export.";
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Filter = "CSV files (*.csv)|*.csv",
+                DefaultExt = ".csv",
+                AddExtension = true,
+                FileName = $"CaptMate-Mooring-Sensors-{_mooringSession.SessionId:N}.csv"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            var csv = MooringSensorTraceCsv.Export(samples);
+            await File.WriteAllTextAsync(dialog.FileName, csv,
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            MooringSensorTraceText.Text = $"Exported {samples.Count} sensor snapshots to {dialog.FileName}.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException or InvalidDataException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            MooringSensorTraceText.Text = $"Sensor trace export failed: {exception.Message}";
         }
     }
 

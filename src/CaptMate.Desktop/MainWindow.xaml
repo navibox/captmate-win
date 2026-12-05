@@ -346,9 +346,11 @@
                          ToolTip="Select a saved session to inspect its phase history. Selecting a session stops live mooring advisory."/>
                 <TextBlock x:Name="MooringPhaseText" Text="No active mooring session." FontSize="11" FontWeight="SemiBold" Margin="0,5,0,8"/>
                 <TextBlock x:Name="MooringHistoryText" Text="No saved mooring events." TextWrapping="Wrap" FontSize="9" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,8"/>
-                <Button Content="Export session audit · CSV" Click="ExportMooringAudit_Click" Padding="7" Margin="0,0,0,8"/>
+                <Button Content="Export session audit · CSV" Click="ExportMooringAudit_Click" Padding="7" Margin="0,0,0,5"/>
+                <Button Content="Export sensor trace · CSV" Click="ExportMooringSensorTrace_Click" Padding="7" Margin="0,0,0,8"/>
                 <Button Content="Start live mooring advisory" Click="CalculateMooring_Click" Padding="8" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
                 <Button Content="Stop live advisory" Click="StopMooringMonitoring_Click" Padding="7" Margin="0,6,0,0"/>
+                <TextBlock x:Name="MooringSensorTraceText" Text="Sensor trace: no samples recorded in this session." TextWrapping="Wrap" FontSize="9" Foreground="{DynamicResource SecondaryText}" Margin="0,8,0,0"/>
                 <TextBlock x:Name="MooringResultText" Text="Awaiting berth selection and valid live navigation data." TextWrapping="Wrap" FontSize="11" Margin="0,10,0,8"/>
                 <TextBlock x:Name="MooringStatusText" Text="Mooring advisory is inactive." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                 <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,14,0,0">
