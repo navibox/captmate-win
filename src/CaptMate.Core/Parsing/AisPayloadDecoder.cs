@@ -150,7 +150,29 @@ public static class AisPayloadDecoder
                     ShipType: (int)ReadUnsigned(bits, 232, 8));
                 return true;
 
+            case 24:
+                if (bits.Count < 168)
+                    return Fail("Class B static data report must contain at least 168 bits.", out error);
+                var partNumber = (int)ReadUnsigned(bits, 38, 2);
+                if (partNumber == 0)
+                {
+                    decoded = new AisDecodedMessage(
+                        type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                        Name: DecodeText(bits, 40, 120));
+                    return true;
+                }
+                if (partNumber == 1)
+                {
+                    decoded = new AisDecodedMessage(
+                        type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                        CallSign: DecodeText(bits, 90, 42),
+                        ShipType: (int)ReadUnsigned(bits, 40, 8));
+                    return true;
+                }
+                return Fail("Class B static data part number must be 0 or 1.", out error);
+
             default:
+                return Fail($"AIS message type {type} is not supported yet.", out error);            default:
                 return Fail($"AIS message type {type} is not supported yet.", out error);
         }
     }
