@@ -472,7 +472,7 @@ public partial class MainWindow : Window
                     .Where(part => part.Length > 0).ToArray();
                 if (parts.Length == 0) continue;
 
-                var style = S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme);
+                var style = S52Portrayal.Resolve(feature, _encColorScheme);
                 static Color ToColor(uint argb) => Color.FromArgb(
                     (byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
