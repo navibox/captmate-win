@@ -130,7 +130,7 @@ public sealed class MooringSessionStore
             if (!MooringStateMachine.IsAllowed(current, phaseEvent.To))
                 throw new InvalidOperationException($"Transition from {current} to {phaseEvent.To} is not permitted.");
             var previousTimestamp = DateTimeOffset.Parse(
-                lastTimestamp!, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+                lastTimestamp!, CultureInfo.InvariantCulture, DateTimeStyles.None);
             if (phaseEvent.Timestamp < previousTimestamp)
                 throw new ArgumentOutOfRangeException(nameof(phaseEvent), "Mooring event timestamps must be monotonic.");
 
