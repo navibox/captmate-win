@@ -38,6 +38,38 @@ public sealed class BerthDefinitionStoreTests
     }
 
     [Fact]
+    public async Task SavesAndRestoresOrderedPolylineVertices()
+    {
+        var databasePath = Path.Combine(Path.GetTempPath(),
+            $"captmate-berth-polyline-{Guid.NewGuid():N}", "berths.db");
+        try
+        {
+            var store = new BerthDefinitionStore(databasePath);
+            await store.InitializeAsync();
+            var points = new[]
+            {
+                new GeoPosition(25.1, 55.2),
+                new GeoPosition(25.101, 55.2),
+                new GeoPosition(25.101, 55.202)
+            };
+            var berth = new BerthDefinition("polyline", "L Pier", points[0], points[^1])
+            {
+                Points = points
+            };
+
+            await store.SaveAsync(berth);
+            var loaded = Assert.Single(await store.GetAllAsync());
+
+            Assert.Equal(points, loaded.Points);
+            Assert.Equal(points, loaded.ToBerthFace().Points);
+        }
+        finally
+        {
+            SqliteCleanup(databasePath);
+        }
+    }
+
+    [Fact]
     public async Task RejectsInvalidCoordinatesAndDegenerateBerthFace()
     {
         var databasePath = Path.Combine(Path.GetTempPath(),

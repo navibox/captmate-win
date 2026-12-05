@@ -104,6 +104,70 @@ public sealed class MooringCalculatorTests
     }
 
     [Fact]
+    public void ProjectsOntoNearestPolylineSegmentAndUsesCumulativeChainage()
+    {
+        var berth = BerthFace.FromPoints("L-shaped berth", new[]
+        {
+            new GeoPosition(0.001, 0.001),
+            new GeoPosition(0, 0.001),
+            new GeoPosition(0, 0.002)
+        });
+
+        var result = MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(-0.0005, 0.0015), Now, 90, 0, 90),
+            Vessel, berth, Now);
+
+        Assert.InRange(result.DistanceToBerthMetres, 54, 57);
+        Assert.InRange(result.AlongBerthPositionMetres, 165, 168);
+        Assert.InRange(result.HullClearanceToBerthMetres, 53, 55);
+    }
+
+    [Fact]
+    public void PolylineClearanceChecksEveryFiniteSegmentAndHullCorner()
+    {
+        var berth = BerthFace.FromPoints("Corner berth", new[]
+        {
+            new GeoPosition(0.0002, 0.0002),
+            new GeoPosition(0, 0.0002),
+            new GeoPosition(0, 0.0004)
+        });
+
+        var result = MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(0, 0), Now, 90, 0, 90),
+            Vessel, berth, Now);
+
+        Assert.True(result.HullClearanceToBerthMetres >= 0);
+        Assert.True(double.IsFinite(result.HullClearanceToBerthMetres));
+    }
+
+    [Fact]
+    public void RejectsDuplicateAdjacentPolylineVertices()
+    {
+        var berth = BerthFace.FromPoints("Invalid berth", new[]
+        {
+            new GeoPosition(0, 0.001),
+            new GeoPosition(0, 0.001),
+            new GeoPosition(0.001, 0.001)
+        });
+
+        Assert.Throws<ArgumentException>(() => MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(0, 0), Now, 90, 0, 90),
+            Vessel, berth, Now));
+    }
+
+    [Fact]
+    public void LegacyStraightBerthConstructorRemainsSupported()
+    {
+        var legacy = new BerthFace("Legacy", new GeoPosition(-0.001, 0.001), new GeoPosition(0.001, 0.001));
+        var result = MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(0, 0), Now, 90, 0, 90),
+            Vessel, legacy, Now);
+
+        Assert.InRange(result.DistanceToBerthMetres, 110, 112);
+        Assert.InRange(result.HullClearanceToBerthMetres, 104, 106);
+    }
+
+    [Fact]
     public void RejectsStaleGnssFix()
     {
         var ex = Assert.Throws<InvalidOperationException>(() => MooringCalculator.Calculate(

@@ -900,26 +900,50 @@ public partial class MainWindow : Window
             BerthListBox.SelectedItem is not BerthDefinition berth)
             return;
 
-        var start = GeoToCanvasPoint(new GeoPosition(berth.Start.Latitude, berth.Start.Longitude));
-        var end = GeoToCanvasPoint(new GeoPosition(berth.End.Latitude, berth.End.Longitude));
-        var berthLine = new System.Windows.Shapes.Line
+        var berthVertices = (berth.Points?.Count >= 2
+            ? berth.Points
+            : new[] { berth.Start, berth.End })
+            .Select(position => GeoToCanvasPoint(new CaptMate.Core.Geo.GeoPosition(position.Latitude, position.Longitude))).ToArray();
+        for (var i = 0; i < berthVertices.Length - 1; i++)
         {
-            X1 = start.X,
-            Y1 = start.Y,
-            X2 = end.X,
-            Y2 = end.Y,
-            Stroke = Brushes.Orange,
-            StrokeThickness = 3,
-            StrokeDashArray = new DoubleCollection { 8, 3 },
-            Tag = "mooring-overlay",
-            IsHitTestVisible = false
-        };
-        Panel.SetZIndex(berthLine, 5000);
-        ChartCanvas.Children.Add(berthLine);
+            var segment = new System.Windows.Shapes.Line
+            {
+                X1 = berthVertices[i].X,
+                Y1 = berthVertices[i].Y,
+                X2 = berthVertices[i + 1].X,
+                Y2 = berthVertices[i + 1].Y,
+                Stroke = Brushes.Orange,
+                StrokeThickness = 3,
+                StrokeDashArray = new DoubleCollection { 8, 3 },
+                Tag = "mooring-overlay",
+                IsHitTestVisible = false
+            };
+            Panel.SetZIndex(segment, 5000);
+            ChartCanvas.Children.Add(segment);
+        }
 
+        for (var i = 0; i < berthVertices.Length; i++)
+        {
+            var vertex = new System.Windows.Shapes.Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                Fill = Brushes.Orange,
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                Tag = "mooring-overlay",
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(vertex, berthVertices[i].X - 3.5);
+            Canvas.SetTop(vertex, berthVertices[i].Y - 3.5);
+            Panel.SetZIndex(vertex, 5001);
+            ChartCanvas.Children.Add(vertex);
+        }
+
+        var labelAnchor = berthVertices[berthVertices.Length / 2];
         var label = new TextBlock
         {
-            Text = $"BERTH · {berth.Name}",
+            Text = $"BERTH · {berth.Name} · {berthVertices.Length} PTS",
             Foreground = Brushes.Orange,
             Background = new SolidColorBrush(Color.FromArgb(190, 12, 24, 32)),
             FontSize = 10,
@@ -928,9 +952,9 @@ public partial class MainWindow : Window
             Tag = "mooring-overlay",
             IsHitTestVisible = false
         };
-        Canvas.SetLeft(label, (start.X + end.X) / 2 + 5);
-        Canvas.SetTop(label, (start.Y + end.Y) / 2 + 5);
-        Panel.SetZIndex(label, 5001);
+        Canvas.SetLeft(label, labelAnchor.X + 5);
+        Canvas.SetTop(label, labelAnchor.Y + 5);
+        Panel.SetZIndex(label, 5002);
         ChartCanvas.Children.Add(label);
 
         if (!_mooringLiveMonitoring ||

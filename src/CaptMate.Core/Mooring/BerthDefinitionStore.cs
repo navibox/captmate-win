@@ -2,14 +2,18 @@ using Microsoft.Data.Sqlite;
 
 namespace CaptMate.Core.Mooring;
 
-/// <summary>A named, persistable straight berth face in WGS-84 coordinates.</summary>
+/// <summary>A named, persistable berth polyline in WGS-84 coordinates.</summary>
 public sealed record BerthDefinition(
     string Id,
     string Name,
     GeoPosition Start,
     GeoPosition End)
 {
-    public BerthFace ToBerthFace() => new(Name, Start, End);
+    /// <summary>Ordered vertices; omitted values preserve the legacy Start/End segment.</summary>
+    public IReadOnlyList<GeoPosition> Points { get; init; } = new[] { Start, End };
+
+    public BerthFace ToBerthFace() =>
+        new BerthFace(Name, Start, End) { Points = Points?.ToArray() ?? new[] { Start, End } };
 }
 
 /// <summary>
@@ -35,7 +39,8 @@ public sealed class BerthDefinitionStore
             DataSource = fullPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Shared,
-            Pooling = false
+            Pooling = false,
+            ForeignKeys = true
         }.ToString();
     }
 
@@ -54,6 +59,14 @@ public sealed class BerthDefinitionStore
                 EndLongitude REAL NOT NULL
             );
             CREATE INDEX IF NOT EXISTS IX_Berths_Name ON Berths(Name);
+            CREATE TABLE IF NOT EXISTS BerthVertices (
+                BerthId TEXT NOT NULL,
+                Sequence INTEGER NOT NULL,
+                Latitude REAL NOT NULL,
+                Longitude REAL NOT NULL,
+                PRIMARY KEY (BerthId, Sequence),
+                FOREIGN KEY (BerthId) REFERENCES Berths(Id) ON DELETE CASCADE
+            );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -63,7 +76,9 @@ public sealed class BerthDefinitionStore
         Validate(berth);
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = connection.BeginTransaction();
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO Berths (Id, Name, StartLatitude, StartLongitude, EndLatitude, EndLongitude)
             VALUES ($id, $name, $startLat, $startLon, $endLat, $endLon)
@@ -81,6 +96,29 @@ public sealed class BerthDefinitionStore
         command.Parameters.AddWithValue("$endLat", berth.End.Latitude);
         command.Parameters.AddWithValue("$endLon", berth.End.Longitude);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+        await using var verticesCommand = connection.CreateCommand();
+        verticesCommand.Transaction = transaction;
+        verticesCommand.CommandText = "DELETE FROM BerthVertices WHERE BerthId = $id;";
+        verticesCommand.Parameters.AddWithValue("$id", berth.Id);
+        await verticesCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+        var points = berth.Points?.ToArray() ?? new[] { berth.Start, berth.End };
+        for (var i = 0; i < points.Length; i++)
+        {
+            await using var insertVertex = connection.CreateCommand();
+            insertVertex.Transaction = transaction;
+            insertVertex.CommandText = """
+                INSERT INTO BerthVertices (BerthId, Sequence, Latitude, Longitude)
+                VALUES ($id, $sequence, $latitude, $longitude);
+                """;
+            insertVertex.Parameters.AddWithValue("$id", berth.Id);
+            insertVertex.Parameters.AddWithValue("$sequence", i);
+            insertVertex.Parameters.AddWithValue("$latitude", points[i].Latitude);
+            insertVertex.Parameters.AddWithValue("$longitude", points[i].Longitude);
+            await insertVertex.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+        transaction.Commit();
     }
 
     public async Task<IReadOnlyList<BerthDefinition>> GetAllAsync(
@@ -94,15 +132,35 @@ public sealed class BerthDefinitionStore
             FROM Berths ORDER BY Name COLLATE NOCASE, Id;
             """;
 
-        var berths = new List<BerthDefinition>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        var rows = new List<(string Id, string Name, GeoPosition Start, GeoPosition End)>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
-            berths.Add(new BerthDefinition(
-                reader.GetString(0),
-                reader.GetString(1),
-                new GeoPosition(reader.GetDouble(2), reader.GetDouble(3)),
-                new GeoPosition(reader.GetDouble(4), reader.GetDouble(5))));
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                rows.Add((reader.GetString(0), reader.GetString(1),
+                    new GeoPosition(reader.GetDouble(2), reader.GetDouble(3)),
+                    new GeoPosition(reader.GetDouble(4), reader.GetDouble(5))));
+            }
+        }
+
+        var berths = new List<BerthDefinition>(rows.Count);
+        foreach (var row in rows)
+        {
+            var points = new List<GeoPosition>();
+            await using var verticesCommand = connection.CreateCommand();
+            verticesCommand.CommandText = """
+                SELECT Latitude, Longitude FROM BerthVertices
+                WHERE BerthId = $id ORDER BY Sequence;
+                """;
+            verticesCommand.Parameters.AddWithValue("$id", row.Id);
+            await using (var verticesReader = await verticesCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (await verticesReader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    points.Add(new GeoPosition(verticesReader.GetDouble(0), verticesReader.GetDouble(1)));
+            }
+            // Existing databases have no BerthVertices rows; preserve their original segment.
+            if (points.Count < 2) points = new List<GeoPosition> { row.Start, row.End };
+            berths.Add(new BerthDefinition(row.Id, row.Name, row.Start, row.End) { Points = points.AsReadOnly() });
         }
         return berths.AsReadOnly();
     }
@@ -130,14 +188,24 @@ public sealed class BerthDefinitionStore
 
         ValidatePosition(berth.Start, nameof(berth.Start));
         ValidatePosition(berth.End, nameof(berth.End));
+        var points = berth.Points?.ToArray() ?? new[] { berth.Start, berth.End };
+        if (points.Length < 2)
+            throw new ArgumentException("Berth polyline requires at least two points.", nameof(berth));
+        if (points[0] != berth.Start || points[^1] != berth.End)
+            throw new ArgumentException("Berth Start and End must match the first and last polyline vertices.", nameof(berth));
 
         const double earthRadius = 6371008.8;
-        var meanLatitude = (berth.Start.Latitude + berth.End.Latitude) * Math.PI / 360;
-        var east = (berth.End.Longitude - berth.Start.Longitude) * Math.PI / 180
-                   * earthRadius * Math.Cos(meanLatitude);
-        var north = (berth.End.Latitude - berth.Start.Latitude) * Math.PI / 180 * earthRadius;
-        if (Math.Sqrt(east * east + north * north) < 1)
-            throw new ArgumentException("Berth face endpoints must be at least one metre apart.", nameof(berth));
+        for (var i = 0; i < points.Length; i++)
+        {
+            ValidatePosition(points[i], nameof(berth.Points));
+            if (i == 0) continue;
+            var meanLatitude = (points[i - 1].Latitude + points[i].Latitude) * Math.PI / 360;
+            var longitudeDelta = (points[i].Longitude - points[i - 1].Longitude + 540) % 360 - 180;
+            var east = longitudeDelta * Math.PI / 180 * earthRadius * Math.Cos(meanLatitude);
+            var north = (points[i].Latitude - points[i - 1].Latitude) * Math.PI / 180 * earthRadius;
+            if (Math.Sqrt(east * east + north * north) < 0.01)
+                throw new ArgumentException("Berth polyline contains a zero-length or near-duplicate segment.", nameof(berth));
+        }
     }
 
     private static void ValidatePosition(GeoPosition position, string parameterName)
