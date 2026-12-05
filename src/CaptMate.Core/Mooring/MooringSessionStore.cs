@@ -216,6 +216,40 @@ public sealed class MooringSessionStore
         return history.AsReadOnly();
     }
 
+    public async Task<IReadOnlyList<MooringSessionSummary>> GetSessionsAsync(
+        int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 1000)
+            throw new ArgumentOutOfRangeException(nameof(limit), "Session query limit must be between 1 and 1000.");
+
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT SessionId, StartedAt, LastUpdatedAt, CurrentPhase
+            FROM MooringSessions
+            ORDER BY LastUpdatedAt DESC, SessionId
+            LIMIT $limit;
+            """;
+        command.Parameters.AddWithValue("$limit", limit);
+
+        var sessions = new List<MooringSessionSummary>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!Guid.TryParse(reader.GetString(0), out var sessionId) ||
+                !Enum.TryParse<MooringPhase>(reader.GetString(3), out var phase))
+                throw new InvalidDataException("Stored mooring session metadata is invalid.");
+            sessions.Add(new MooringSessionSummary(
+                sessionId,
+                DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                phase));
+        }
+        return sessions.AsReadOnly();
+    }
+
     public async Task<MooringSessionSummary?> GetLatestSessionAsync(
         CancellationToken cancellationToken = default)
     {
