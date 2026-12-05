@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private S52ColorScheme _encColorScheme = S52ColorScheme.Day;
     private S52DisplaySettings _s52DisplaySettings = S52DisplaySettings.Default;
     private readonly List<RoutePlan> _routes = new();
+    private readonly Dictionary<string, string> _routeFilePaths = new(StringComparer.Ordinal);
     private readonly List<RouteWaypoint> _draftRouteWaypoints = new();
     private bool _routeDrawing;
     private bool _routeSaving;
@@ -245,7 +246,13 @@ public partial class MainWindow : Window
         try
         {
             var routeEntries = await _routeLibraryStore.LoadAllAsync();
-            _routes.AddRange(routeEntries.Where(item => item.IsValid).Select(item => item.Route!));
+            foreach (var entry in routeEntries.Where(item => item.IsValid))
+            {
+                var sourceRoute = entry.Route!;
+                var route = new RoutePlan(Guid.NewGuid().ToString("N"), sourceRoute.Name, sourceRoute.Waypoints);
+                _routes.Add(route);
+                _routeFilePaths[route.Id] = entry.FilePath;
+            }
             RouteListBox.ItemsSource = _routes.ToArray();
             var invalidRouteFiles = routeEntries.Count(item => !item.IsValid);
             if (invalidRouteFiles > 0)
@@ -1762,7 +1769,8 @@ public partial class MainWindow : Window
         try
         {
             var route = new RoutePlan(Guid.NewGuid().ToString("N"), name, _draftRouteWaypoints.ToArray());
-            await _routeLibraryStore.AddAsync(route);
+            var savedPath = await _routeLibraryStore.AddAsync(route);
+            _routeFilePaths[route.Id] = savedPath;
             _routes.Add(route);
             RouteListBox.ItemsSource = null;
             RouteListBox.ItemsSource = _routes.ToArray();
@@ -1858,9 +1866,14 @@ public partial class MainWindow : Window
             foreach (var path in dialog.FileNames)
                 imported.AddRange(await GpxRouteStore.ReadRoutesAsync(path));
 
-            foreach (var route in imported)
-                await _routeLibraryStore.AddAsync(route);
-            _routes.AddRange(imported);
+            foreach (var importedRoute in imported)
+            {
+                var route = new RoutePlan(Guid.NewGuid().ToString("N"),
+                    importedRoute.Name, importedRoute.Waypoints);
+                var savedPath = await _routeLibraryStore.AddAsync(route);
+                _routes.Add(route);
+                _routeFilePaths[route.Id] = savedPath;
+            }
             RouteListBox.ItemsSource = null;
             RouteListBox.ItemsSource = _routes.ToArray();
             if (imported.Count > 0)
@@ -1880,11 +1893,16 @@ public partial class MainWindow : Window
         {
             RouteSummaryText.Text = "No route selected.";
             RouteLegBox.ItemsSource = null;
+            RouteWaypointListBox.ItemsSource = null;
+            RouteWaypointNameBox.Text = string.Empty;
             _activeRouteLegIndex = 0;
         }
         else
         {
             RouteSummaryText.Text = $"{_selectedRoute.Waypoints.Count} waypoints · {_selectedRoute.TotalDistanceNauticalMiles:F1} NM planned distance";
+            RouteWaypointListBox.ItemsSource = _selectedRoute.Waypoints;
+            RouteWaypointListBox.SelectedIndex = 0;
+            RouteWaypointNameBox.Text = _selectedRoute.Waypoints[0].Name;
             RouteLegBox.ItemsSource = Enumerable.Range(0, _selectedRoute.LegCount).Select(index =>
                 $"Leg {index + 1}: {_selectedRoute.Waypoints[index].Name} → {_selectedRoute.Waypoints[index + 1].Name}").ToArray();
             RouteLegBox.SelectedIndex = 0;
@@ -1892,6 +1910,91 @@ public partial class MainWindow : Window
         }
         RenderSelectedRouteOverlay();
         RefreshRouteNavigation();
+    }
+
+    private async void RenameRouteWaypoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedRoute is null || RouteWaypointListBox.SelectedIndex < 0)
+            return;
+        var name = RouteWaypointNameBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            RouteDrawingStatusText.Text = "Waypoint name cannot be empty.";
+            return;
+        }
+
+        var index = RouteWaypointListBox.SelectedIndex;
+        var waypoints = _selectedRoute.Waypoints.ToArray();
+        waypoints[index] = waypoints[index] with { Name = name };
+        await SaveRouteWaypointChangesAsync(waypoints, index);
+    }
+
+    private async void MoveRouteWaypointUp_Click(object sender, RoutedEventArgs e) =>
+        await MoveRouteWaypointAsync(-1);
+
+    private async void MoveRouteWaypointDown_Click(object sender, RoutedEventArgs e) =>
+        await MoveRouteWaypointAsync(1);
+
+    private async Task MoveRouteWaypointAsync(int offset)
+    {
+        if (_selectedRoute is null || RouteWaypointListBox.SelectedIndex < 0)
+            return;
+        var index = RouteWaypointListBox.SelectedIndex;
+        var destination = index + offset;
+        if (destination < 0 || destination >= _selectedRoute.Waypoints.Count)
+            return;
+        var waypoints = _selectedRoute.Waypoints.ToArray();
+        (waypoints[index], waypoints[destination]) = (waypoints[destination], waypoints[index]);
+        await SaveRouteWaypointChangesAsync(waypoints, destination);
+    }
+
+    private async void RemoveRouteWaypoint_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedRoute is null || RouteWaypointListBox.SelectedIndex < 0)
+            return;
+        if (_selectedRoute.Waypoints.Count <= 2)
+        {
+            RouteDrawingStatusText.Text = "A route must retain at least two waypoints.";
+            return;
+        }
+        var index = RouteWaypointListBox.SelectedIndex;
+        var waypoints = _selectedRoute.Waypoints.Where((_, itemIndex) => itemIndex != index).ToArray();
+        await SaveRouteWaypointChangesAsync(waypoints, Math.Min(index, waypoints.Length - 1));
+    }
+
+    private async Task SaveRouteWaypointChangesAsync(
+        IReadOnlyList<RouteWaypoint> waypoints,
+        int selectedIndex)
+    {
+        if (_selectedRoute is null ||
+            !_routeFilePaths.TryGetValue(_selectedRoute.Id, out var filePath))
+        {
+            RouteDrawingStatusText.Text = "The selected route is not linked to a saved library file.";
+            return;
+        }
+
+        try
+        {
+            var updated = new RoutePlan(_selectedRoute.Id, _selectedRoute.Name, waypoints);
+            await _routeLibraryStore.UpdateAsync(filePath, updated);
+            var routeIndex = _routes.FindIndex(item => item.Id == updated.Id);
+            if (routeIndex >= 0)
+                _routes[routeIndex] = updated;
+            _selectedRoute = updated;
+            RouteListBox.ItemsSource = null;
+            RouteListBox.ItemsSource = _routes.ToArray();
+            RouteListBox.SelectedItem = updated;
+            RouteWaypointListBox.ItemsSource = updated.Waypoints;
+            RouteWaypointListBox.SelectedIndex = Math.Clamp(selectedIndex, 0, updated.Waypoints.Count - 1);
+            RouteWaypointNameBox.Text = updated.Waypoints[RouteWaypointListBox.SelectedIndex].Name;
+            RouteDrawingStatusText.Text = $"Saved waypoint changes · {updated.Waypoints.Count} waypoints · {updated.TotalDistanceNauticalMiles:F1} NM.";
+            RenderSelectedRouteOverlay();
+            RefreshRouteNavigation();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
+        {
+            RouteDrawingStatusText.Text = $"Waypoint changes could not be saved: {exception.Message}";
+        }
     }
 
     private async void ExportSelectedRoute_Click(object sender, RoutedEventArgs e)
