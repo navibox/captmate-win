@@ -1372,6 +1372,7 @@ public partial class MainWindow : Window
             RefreshAisPanel();
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             RefreshRouteNavigation();
             RefreshMooringAdvisory();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
@@ -1781,6 +1782,7 @@ public partial class MainWindow : Window
                 UpdateVrmEblSummary();
             }
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             e.Handled = true;
             return;
         }
@@ -1809,6 +1811,7 @@ public partial class MainWindow : Window
         {
             _vrmEblTarget = CanvasPointToGeo(e.GetPosition(ChartCanvas));
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             return;
         }
 
@@ -2108,6 +2111,7 @@ public partial class MainWindow : Window
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             return;
         }
 
@@ -2269,6 +2273,7 @@ public partial class MainWindow : Window
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             ChartMessage.Text = failed == 0
                 ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
@@ -2317,6 +2322,7 @@ public partial class MainWindow : Window
         _vrmEblOrigin = null;
         _vrmEblTarget = null;
         RenderMarinersOverlay();
+        RenderMooringOverlay();
         ChartMessage.Text = "VRM / EBL: click the chart to place the origin, then click again to set the range and bearing.";
         WorkspaceTabs.SelectedIndex = 3;
     }
@@ -2327,6 +2333,7 @@ public partial class MainWindow : Window
         _vrmEblOrigin = null;
         _vrmEblTarget = null;
         RenderMarinersOverlay();
+        RenderMooringOverlay();
         ChartMessage.Text = "VRM / EBL measurement cleared.";
     }
 
