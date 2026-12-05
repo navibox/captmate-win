@@ -33,7 +33,6 @@ jobs:
           --configuration Release --runtime win-x64 --self-contained false
           -p:PublishSingleFile=true
           -p:DebugType=None -p:DebugSymbols=false
-          -p:EnableCompressionInSingleFile=true
           --output artifacts/publish
       - name: Remove debug symbols
         shell: pwsh
