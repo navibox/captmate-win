@@ -72,6 +72,7 @@ public sealed class MooringSensorTraceStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly string _connectionString;
+    private readonly SemaphoreSlim _appendGate = new(1, 1);
 
     public MooringSensorTraceStore(string databasePath)
     {
@@ -114,6 +115,9 @@ public sealed class MooringSensorTraceStore
         MooringSensorTraceSample sample,
         CancellationToken cancellationToken = default)
     {
+        await _appendGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
         Validate(sample);
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -159,6 +163,11 @@ public sealed class MooringSensorTraceStore
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _appendGate.Release();
+        }
     }
 
     public async Task<IReadOnlyList<MooringSensorTraceSample>> GetSamplesAsync(
