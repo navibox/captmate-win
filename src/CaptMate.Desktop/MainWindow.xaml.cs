@@ -491,7 +491,7 @@ public partial class MainWindow : Window
             var chart = _encDatasets[layer.Id];
             foreach (var feature in chart.Features.Values
                          .OrderBy(feature => S52Portrayal.Resolve(
-                             feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme).DisplayPriority))
+                             feature, _encColorScheme, _s52DisplaySettings).DisplayPriority))
             {
                 var parts = chart.BuildGeometryParts(feature)
                     .Select(part => part.Select(ToCanvasPoint).ToArray())
