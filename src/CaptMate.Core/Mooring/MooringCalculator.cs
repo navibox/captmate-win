@@ -36,6 +36,7 @@ public sealed record MooringSolution(
     GeoPosition AntennaPosition,
     GeoPosition VesselCentrePosition,
     double DistanceToBerthMetres,
+    double HullClearanceToBerthMetres,
     double AlongBerthPositionMetres,
     double ClosingSpeedKnots,
     double LateralSpeedKnots,
@@ -106,18 +107,24 @@ public static class MooringCalculator
         var signedDistance = relativeEast * nx + relativeNorth * ny;
         var along = relativeEast * ux + relativeNorth * uy;
         var distance = Math.Abs(signedDistance);
+        // Support radius of the rectangular vessel footprint projected onto the berth normal.
+        var starboardEast = Math.Cos(headingRad);
+        var starboardNorth = -Math.Sin(headingRad);
+        var halfFootprint = (vessel.LengthMetres / 2) * Math.Abs(Math.Sin(headingRad) * nx + Math.Cos(headingRad) * ny)
+                          + (vessel.BeamMetres / 2) * Math.Abs(starboardEast * nx + starboardNorth * ny);
+        var hullClearance = distance - halfFootprint;
         var normalVelocity = velocityEast * nx + velocityNorth * ny;
         // Positive closing speed means motion toward the berth face from the vessel's current side.
         var closing = -Math.Sign(signedDistance) * normalVelocity;
         var lateral = velocityEast * ux + velocityNorth * uy;
-        var contact = closing > 0.01 ? distance / closing : (double?)null;
+        var contact = closing > 0.01 ? Math.Max(0, hullClearance) / closing : (double?)null;
 
         var centrePosition = FromLocal(centre, originLat, originLon);
         var antennaPosition = observation.GnssPosition;
         var alerts = new List<string>();
-        if (distance <= limits.CriticalDistanceMetres) alerts.Add("Critical: vessel reference point is very close to the berth face.");
-        else if (distance <= limits.WarningDistanceMetres) alerts.Add("Warning: vessel is close to the berth face.");
-        else if (distance <= limits.CautionDistanceMetres) alerts.Add("Caution: vessel is approaching the berth face.");
+        if (hullClearance <= limits.CriticalDistanceMetres) alerts.Add("Critical: vessel hull clearance is at or below the critical limit.");
+        else if (hullClearance <= limits.WarningDistanceMetres) alerts.Add("Warning: vessel hull clearance is low.");
+        else if (hullClearance <= limits.CautionDistanceMetres) alerts.Add("Caution: vessel hull is approaching the berth face.");
 
         if (closing > limits.MaximumClosingSpeedKnots * KnotsToMetresPerSecond)
             alerts.Add("Closing speed exceeds the configured limit.");
@@ -128,7 +135,7 @@ public static class MooringCalculator
             : alerts.Any(a => a.StartsWith("Warning", StringComparison.Ordinal)) ? MooringAlertLevel.Warning
             : alerts.Count > 0 ? MooringAlertLevel.Caution : MooringAlertLevel.Normal;
 
-        return new MooringSolution(antennaPosition, centrePosition, distance, along,
+        return new MooringSolution(antennaPosition, centrePosition, distance, hullClearance, along,
             closing / KnotsToMetresPerSecond, lateral / KnotsToMetresPerSecond,
             contact, level, alerts);
     }
