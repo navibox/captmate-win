@@ -19,6 +19,7 @@ public sealed class EncUpdateApplier
     {
         ArgumentNullException.ThrowIfNull(baseChart);
         ArgumentNullException.ThrowIfNull(update);
+        ValidateCellSequence(baseChart, update);
 
         var candidate = baseChart.CloneForUpdate();
         foreach (var feature in update.Features.Values.OrderBy(item => item.Frid.RecordId))
@@ -32,6 +33,23 @@ public sealed class EncUpdateApplier
         if (update.Edition is not null) candidate.Edition = update.Edition;
         if (update.UpdateNumber is not null) candidate.UpdateNumber = update.UpdateNumber;
         return candidate;
+    }
+
+    private static void ValidateCellSequence(ChartDataset baseChart, ChartDataset update)
+    {
+        if (baseChart.Edition is not null && update.Edition is not null &&
+            baseChart.Edition != update.Edition)
+            throw new InvalidDataException("ENC update edition does not match the installed base cell edition.");
+
+        if (update.UpdateNumber == 0)
+            throw new InvalidDataException("ENC update number must be greater than zero.");
+
+        if (baseChart.UpdateNumber is not null && update.UpdateNumber is not null)
+        {
+            if (baseChart.UpdateNumber == ushort.MaxValue ||
+                update.UpdateNumber != baseChart.UpdateNumber.Value + 1)
+                throw new InvalidDataException("ENC update number is not the next sequential update for the base cell.");
+        }
     }
 
     private static void ApplyFeature(ChartDataset chart, FeatureObject update)
