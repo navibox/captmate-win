@@ -182,6 +182,9 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
               <StackPanel>
                 <TextBlock Text="BERTH MANAGEMENT" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,8"/>
+                <TextBlock Text="Navigation source for mooring" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <ComboBox x:Name="MooringNmeaSourceBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="MooringNmeaSource_SelectionChanged" Padding="6" Margin="0,3,0,8"
+                          ToolTip="Use one explicitly selected NMEA source for all mooring calculations"/>
                 <ListBox x:Name="BerthListBox" DisplayMemberPath="Name" SelectionChanged="BerthListBox_SelectionChanged" MinHeight="58" MaxHeight="110" Margin="0,0,0,8"/>
                 <TextBlock Text="Berth name" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
                 <TextBox x:Name="BerthNameBox" Text="New berth" Padding="6" Margin="0,3,0,7"/>
