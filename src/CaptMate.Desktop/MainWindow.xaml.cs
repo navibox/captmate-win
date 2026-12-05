@@ -55,6 +55,9 @@ public partial class MainWindow : Window
     private TileSourceDefinition? _source;
     private GeoPosition _center = new(0, 0);
     private int _zoom = 3;
+    private bool _vrmEblPlacing;
+    private GeoPosition? _vrmEblOrigin;
+    private GeoPosition? _vrmEblTarget;
     private Point? _dragOrigin;
     private GeoPosition _dragCenter;
     private bool _closing;
@@ -965,6 +968,7 @@ public partial class MainWindow : Window
             }
             RefreshAisPanel();
             RenderOwnShipMotionOverlay();
+            RenderMarinersOverlay();
             RefreshRouteNavigation();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
         });
@@ -1357,7 +1361,28 @@ public partial class MainWindow : Window
 
     private void ChartCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (!HasConfiguredRasterLayer()) return;
+        if (_vrmEblPlacing)
+        {
+            var position = CanvasPointToGeo(e.GetPosition(ChartCanvas));
+            if (_vrmEblOrigin is null)
+            {
+                _vrmEblOrigin = position;
+                _vrmEblTarget = position;
+                ChartMessage.Text = "VRM / EBL: origin set · move the pointer and click to set range and bearing.";
+            }
+            else
+            {
+                _vrmEblTarget = position;
+                _vrmEblPlacing = false;
+                UpdateVrmEblSummary();
+            }
+            RenderMarinersOverlay();
+            e.Handled = true;
+            return;
+        }
+
+        if (!HasConfiguredRasterLayer() && !_layers.Any(layer => layer.Kind == ChartLayerKind.Enc && layer.IsVisible))
+            return;
         _dragOrigin = e.GetPosition(ChartCanvas);
         _dragCenter = _center;
         ChartCanvas.CaptureMouse();
@@ -1376,6 +1401,13 @@ public partial class MainWindow : Window
 
     private void ChartCanvas_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_vrmEblPlacing && _vrmEblOrigin is not null)
+        {
+            _vrmEblTarget = CanvasPointToGeo(e.GetPosition(ChartCanvas));
+            RenderMarinersOverlay();
+            return;
+        }
+
         if (_dragOrigin is not Point origin || e.LeftButton != MouseButtonState.Pressed) return;
         var delta = e.GetPosition(ChartCanvas) - origin;
         var centerPixel = WebMercatorProjection.Project(_dragCenter, _zoom);
@@ -1670,6 +1702,7 @@ public partial class MainWindow : Window
                 ChartMessage.Text = "ENC vector layer displayed · no visible raster source configured.";
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
+            RenderMarinersOverlay();
             return;
         }
 
@@ -1830,6 +1863,7 @@ public partial class MainWindow : Window
             if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
+            RenderMarinersOverlay();
             ChartMessage.Text = failed == 0
                 ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
@@ -1872,4 +1906,152 @@ public partial class MainWindow : Window
         LatitudeBox.Text = _center.LatitudeDegrees.ToString("F6", CultureInfo.InvariantCulture);
         LongitudeBox.Text = _center.LongitudeDegrees.ToString("F6", CultureInfo.InvariantCulture);
     }
+    private void StartVrmEbl_Click(object sender, RoutedEventArgs e)
+    {
+        _vrmEblPlacing = true;
+        _vrmEblOrigin = null;
+        _vrmEblTarget = null;
+        RenderMarinersOverlay();
+        ChartMessage.Text = "VRM / EBL: click the chart to place the origin, then click again to set the range and bearing.";
+        WorkspaceTabs.SelectedIndex = 3;
+    }
+
+    private void ClearVrmEbl_Click(object sender, RoutedEventArgs e)
+    {
+        _vrmEblPlacing = false;
+        _vrmEblOrigin = null;
+        _vrmEblTarget = null;
+        RenderMarinersOverlay();
+        ChartMessage.Text = "VRM / EBL measurement cleared.";
+    }
+
+    private GeoPosition CanvasPointToGeo(Point point)
+    {
+        var centerPixel = WebMercatorProjection.Project(_center, _zoom);
+        var worldPixel = new MapPoint(
+            centerPixel.X + point.X - ChartCanvas.ActualWidth / 2,
+            centerPixel.Y + point.Y - ChartCanvas.ActualHeight / 2);
+        return WebMercatorProjection.Unproject(worldPixel, _zoom);
+    }
+
+    private Point GeoToCanvasPoint(GeoPosition position)
+    {
+        var centerPixel = WebMercatorProjection.Project(_center, _zoom);
+        var worldPixel = WebMercatorProjection.Project(position, _zoom);
+        var worldSize = 256 * Math.Pow(2, _zoom);
+        var wrappedX = worldPixel.X + Math.Round((centerPixel.X - worldPixel.X) / worldSize) * worldSize;
+        return new Point(
+            wrappedX - centerPixel.X + ChartCanvas.ActualWidth / 2,
+            worldPixel.Y - centerPixel.Y + ChartCanvas.ActualHeight / 2);
+    }
+
+    private void RenderMarinersOverlay()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is FrameworkElement element &&
+                Equals(element.Tag, "mariners-tool"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        if (_vrmEblOrigin is not GeoPosition origin ||
+            ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        var originPoint = GeoToCanvasPoint(origin);
+        var originMarker = new System.Windows.Shapes.Ellipse
+        {
+            Width = 12,
+            Height = 12,
+            Fill = System.Windows.Media.Brushes.Transparent,
+            Stroke = System.Windows.Media.Brushes.Cyan,
+            StrokeThickness = 2,
+            Tag = "mariners-tool",
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(originMarker, originPoint.X - 6);
+        Canvas.SetTop(originMarker, originPoint.Y - 6);
+        Panel.SetZIndex(originMarker, 4000);
+        ChartCanvas.Children.Add(originMarker);
+
+        if (_vrmEblTarget is not GeoPosition target)
+            return;
+
+        var targetPoint = GeoToCanvasPoint(target);
+        var dx = targetPoint.X - originPoint.X;
+        var dy = targetPoint.Y - originPoint.Y;
+        var radius = Math.Sqrt(dx * dx + dy * dy);
+        var vrm = new System.Windows.Shapes.Ellipse
+        {
+            Width = Math.Max(2, radius * 2),
+            Height = Math.Max(2, radius * 2),
+            Stroke = System.Windows.Media.Brushes.Cyan,
+            StrokeThickness = 1.2,
+            StrokeDashArray = new DoubleCollection { 4, 3 },
+            Fill = System.Windows.Media.Brushes.Transparent,
+            Tag = "mariners-tool",
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(vrm, originPoint.X - radius);
+        Canvas.SetTop(vrm, originPoint.Y - radius);
+        Panel.SetZIndex(vrm, 3998);
+        ChartCanvas.Children.Add(vrm);
+
+        var ebl = new System.Windows.Shapes.Line
+        {
+            X1 = originPoint.X,
+            Y1 = originPoint.Y,
+            X2 = targetPoint.X,
+            Y2 = targetPoint.Y,
+            Stroke = System.Windows.Media.Brushes.Cyan,
+            StrokeThickness = 1.6,
+            StrokeDashArray = new DoubleCollection { 7, 3 },
+            Tag = "mariners-tool",
+            IsHitTestVisible = false
+        };
+        Panel.SetZIndex(ebl, 3999);
+        ChartCanvas.Children.Add(ebl);
+
+        var targetMarker = new System.Windows.Shapes.Ellipse
+        {
+            Width = 8,
+            Height = 8,
+            Fill = System.Windows.Media.Brushes.Cyan,
+            Stroke = System.Windows.Media.Brushes.Black,
+            StrokeThickness = 1,
+            Tag = "mariners-tool",
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(targetMarker, targetPoint.X - 4);
+        Canvas.SetTop(targetMarker, targetPoint.Y - 4);
+        Panel.SetZIndex(targetMarker, 4001);
+        ChartCanvas.Children.Add(targetMarker);
+
+        var range = NavigationMath.DistanceNauticalMiles(origin, target);
+        var bearing = NavigationMath.InitialBearingDegrees(origin, target);
+        var label = new TextBlock
+        {
+            Text = $"VRM {range:F2} NM   EBL {bearing:F1}°T",
+            Foreground = System.Windows.Media.Brushes.White,
+            Background = new SolidColorBrush(Color.FromArgb(220, 10, 35, 45)),
+            Padding = new Thickness(7, 4, 7, 4),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            Tag = "mariners-tool",
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(label, Math.Clamp(targetPoint.X + 12, 4, Math.Max(4, ChartCanvas.ActualWidth - 190)));
+        Canvas.SetTop(label, Math.Clamp(targetPoint.Y + 10, 4, Math.Max(4, ChartCanvas.ActualHeight - 32)));
+        Panel.SetZIndex(label, 4002);
+        ChartCanvas.Children.Add(label);
+    }
+
+    private void UpdateVrmEblSummary()
+    {
+        if (_vrmEblOrigin is not GeoPosition origin || _vrmEblTarget is not GeoPosition target)
+            return;
+
+        var range = NavigationMath.DistanceNauticalMiles(origin, target);
+        var bearing = NavigationMath.InitialBearingDegrees(origin, target);
+        ChartMessage.Text = $"VRM / EBL set · Range {range:F2} NM · True bearing {bearing:F1}°";
+    }
+
 }
