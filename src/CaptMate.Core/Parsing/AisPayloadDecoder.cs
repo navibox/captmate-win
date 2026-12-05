@@ -86,6 +86,31 @@ public static class AisPayloadDecoder
                     HeadingDegrees: DecodeHeading(ReadUnsigned(bits, 124, 9)));
                 return true;
 
+            case 4:
+            case 11:
+                if (bits.Count < 168)
+                    return Fail("Base station position report must contain at least 168 bits.", out error);
+
+                decoded = new AisDecodedMessage(
+                    type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                    PositionAccuracy: ReadUnsigned(bits, 78, 1) == 1,
+                    LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 79, 28)),
+                    LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 107, 27)));
+                return true;
+
+            case 9:
+                if (bits.Count < 168)
+                    return Fail("SAR aircraft position report must contain at least 168 bits.", out error);
+
+                decoded = new AisDecodedMessage(
+                    type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                    SpeedOverGroundKnots: DecodeSpeed(ReadUnsigned(bits, 50, 10)),
+                    PositionAccuracy: ReadUnsigned(bits, 60, 1) == 1,
+                    LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 61, 28)),
+                    LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 89, 27)),
+                    CourseOverGroundDegrees: DecodeCourse(ReadUnsigned(bits, 116, 12)));
+                return true;
+
             case 5:
                 if (bits.Count < 424)
                     return Fail("AIS static and voyage data message must contain at least 424 bits.", out error);
