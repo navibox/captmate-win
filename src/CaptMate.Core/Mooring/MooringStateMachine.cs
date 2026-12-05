@@ -79,6 +79,32 @@ public sealed class MooringStateMachine
         }
     }
 
+    public static MooringStateMachine Restore(IReadOnlyList<MooringPhaseEvent> history)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        if (history.Count == 0)
+            throw new ArgumentException("A mooring session history cannot be empty.", nameof(history));
+
+        var first = history[0];
+        if (first.SessionId == Guid.Empty ||
+            first.From != MooringPhase.Preparation ||
+            first.To != MooringPhase.Preparation)
+            throw new InvalidDataException("Mooring session history must begin with a valid preparation event.");
+
+        var machine = new MooringStateMachine(first.Timestamp, first.SessionId);
+        for (var index = 1; index < history.Count; index++)
+        {
+            var entry = history[index];
+            if (entry.SessionId != first.SessionId)
+                throw new InvalidDataException("Mooring session history contains mixed session IDs.");
+            if (entry.From != machine.CurrentPhase)
+                throw new InvalidDataException("Mooring session history contains a discontinuous phase transition.");
+
+            machine.TransitionTo(entry.To, entry.Timestamp, entry.Note);
+        }
+        return machine;
+    }
+
     private static bool IsAllowed(MooringPhase current, MooringPhase next) =>
         (current, next) switch
         {
