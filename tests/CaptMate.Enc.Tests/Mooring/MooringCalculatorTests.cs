@@ -86,6 +86,24 @@ public sealed class MooringCalculatorTests
     }
 
     [Fact]
+    public void CalculatesBerthClearanceAcrossTheAntimeridian()
+    {
+        // The vessel is just west of 180°E; the berth is just east of 180°W.
+        // The shortest longitude delta is about 222 m, not nearly a full globe.
+        var result = MooringCalculator.Calculate(
+            new MooringObservation(new GeoPosition(0, 179.999), Now, 90, 0, 90),
+            Vessel,
+            new BerthFace("Dateline berth",
+                new GeoPosition(-0.001, -179.999),
+                new GeoPosition(0.001, -179.999)),
+            Now);
+
+        Assert.InRange(result.DistanceToBerthMetres, 220, 224);
+        Assert.InRange(result.HullClearanceToBerthMetres, 214, 218);
+        Assert.InRange(result.VesselCentrePosition.Longitude, 179.998, 180);
+    }
+
+    [Fact]
     public void RejectsStaleGnssFix()
     {
         var ex = Assert.Throws<InvalidOperationException>(() => MooringCalculator.Calculate(
