@@ -5,9 +5,9 @@ namespace CaptMate.Enc.Tests.S57;
 
 public sealed class S57TransverseMercatorProjectionTests
 {
-    private static S57TransverseMercatorProjection CreateProjection() =>
+    private static S57TransverseMercatorProjection CreateProjection(double centralMeridian = 3) =>
         new(S57ReferenceEllipsoid.Wgs84,
-            centralMeridianDegrees: 3,
+            centralMeridianDegrees: centralMeridian,
             latitudeOfOriginDegrees: 0,
             scaleFactor: 0.9996,
             falseEasting: 500_000,
@@ -24,13 +24,13 @@ public sealed class S57TransverseMercatorProjectionTests
 
     [Theory]
     [InlineData(0, 3)]
-    [InlineData(25.2, 55.3)]
-    [InlineData(-33.9, 18.4)]
-    [InlineData(60, -2)]
+    [InlineData(25.2, 55.3, 54)]
+    [InlineData(-33.9, 18.4, 18)]
+    [InlineData(60, -2, -1)]
     public void ProjectThenUnproject_RoundTripsGeographicCoordinates(
-        double latitude, double longitude)
+        double latitude, double longitude, double centralMeridian)
     {
-        var projection = CreateProjection();
+        var projection = CreateProjection(centralMeridian);
         var original = new GeoPosition(latitude, longitude);
 
         var restored = projection.Unproject(projection.Project(original));
@@ -62,7 +62,7 @@ public sealed class S57TransverseMercatorProjectionTests
     public void Project_RejectsCoordinatesOutsideTransverseMercatorDomain()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            CreateProjection().Project(new GeoPosition(0, 94)));
+            CreateProjection().Project(new GeoPosition(0, 10)));
     }
 
     [Fact]
