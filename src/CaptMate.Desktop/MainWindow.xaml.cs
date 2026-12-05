@@ -968,6 +968,36 @@ public partial class MainWindow : Window
         Panel.SetZIndex(label, 5002);
         ChartCanvas.Children.Add(label);
 
+        foreach (var fixture in berth.Fixtures)
+        {
+            var position = GeoToCanvasPoint(new GeoPosition(
+                fixture.Position.Latitude, fixture.Position.Longitude));
+            System.Windows.Shapes.Shape marker = fixture.Type switch
+            {
+                BerthFixtureType.Fender => new System.Windows.Shapes.Ellipse
+                {
+                    Width = 10, Height = 10, Fill = Brushes.DeepSkyBlue,
+                    Stroke = Brushes.White, StrokeThickness = 1
+                },
+                BerthFixtureType.Bollard => new System.Windows.Shapes.Rectangle
+                {
+                    Width = 10, Height = 10, Fill = Brushes.Gold,
+                    Stroke = Brushes.Black, StrokeThickness = 1
+                },
+                _ => new System.Windows.Shapes.Ellipse
+                {
+                    Width = 8, Height = 8, Fill = Brushes.Gray
+                }
+            };
+            marker.ToolTip = fixture.DisplayLabel;
+            marker.Tag = "mooring-overlay";
+            marker.IsHitTestVisible = true;
+            Canvas.SetLeft(marker, position.X - marker.Width / 2);
+            Canvas.SetTop(marker, position.Y - marker.Height / 2);
+            Panel.SetZIndex(marker, 5003);
+            ChartCanvas.Children.Add(marker);
+        }
+
         if (!_mooringLiveMonitoring ||
             MooringVesselProfileBox.SelectedItem is not MooringVesselProfile vesselProfile)
             return;
@@ -1496,6 +1526,7 @@ public partial class MainWindow : Window
         _berthFixtures.Clear();
         _berthFixtures.AddRange(berth.Fixtures);
         RefreshBerthFixturesList();
+        RenderMooringOverlay();
         MooringStatusText.Text = $"Selected berth: {berth.Name} · {berth.Fixtures.Count} fixtures";
     }
 
