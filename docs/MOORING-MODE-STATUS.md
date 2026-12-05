@@ -12,7 +12,7 @@ The Windows pilot workspace now includes an operator-facing mooring panel backed
 - Display hull-to-berth clearance, antenna-to-berth distance, along-berth position, closing speed, along-berth speed, estimated hull-contact time, and threshold alerts.
 - Draw the selected straight berth face on the chart and, while live monitoring has fresh position/heading, draw an approximate rectangular vessel footprint with GNSS antenna-offset compensation.
 
-Live calculation requires fresh, usable GNSS position, true heading, SOG and COG from the selected source. Missing, stale, invalid or inconsistent inputs are rejected rather than filled with assumed values.
+Live calculation requires fresh, checksum-validated GNSS position, true heading, SOG and COG from the selected source. Sentences with missing checksums are treated as estimated and are not accepted for mooring calculations. Missing, stale, invalid or inconsistent inputs are rejected rather than filled with assumed values.
 
 ## Deliberate limitations
 
