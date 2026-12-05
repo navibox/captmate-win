@@ -726,6 +726,123 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RenderMooringOverlay()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is FrameworkElement element &&
+                Equals(element.Tag, "mooring-overlay"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        if (ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1 ||
+            BerthListBox.SelectedItem is not BerthDefinition berth)
+            return;
+
+        var start = GeoToCanvasPoint(new GeoPosition(berth.Start.Latitude, berth.Start.Longitude));
+        var end = GeoToCanvasPoint(new GeoPosition(berth.End.Latitude, berth.End.Longitude));
+        var berthLine = new System.Windows.Shapes.Line
+        {
+            X1 = start.X,
+            Y1 = start.Y,
+            X2 = end.X,
+            Y2 = end.Y,
+            Stroke = Brushes.Orange,
+            StrokeThickness = 3,
+            StrokeDashArray = new DoubleCollection { 8, 3 },
+            Tag = "mooring-overlay",
+            IsHitTestVisible = false
+        };
+        Panel.SetZIndex(berthLine, 5000);
+        ChartCanvas.Children.Add(berthLine);
+
+        var label = new TextBlock
+        {
+            Text = $"BERTH · {berth.Name}",
+            Foreground = Brushes.Orange,
+            Background = new SolidColorBrush(Color.FromArgb(190, 12, 24, 32)),
+            FontSize = 10,
+            FontWeight = FontWeights.Bold,
+            Padding = new Thickness(4, 2, 4, 2),
+            Tag = "mooring-overlay",
+            IsHitTestVisible = false
+        };
+        Canvas.SetLeft(label, (start.X + end.X) / 2 + 5);
+        Canvas.SetTop(label, (start.Y + end.Y) / 2 + 5);
+        Panel.SetZIndex(label, 5001);
+        ChartCanvas.Children.Add(label);
+
+        if (!_mooringLiveMonitoring)
+            return;
+
+        var now = DateTimeOffset.UtcNow;
+        var maximumAge = MooringLimits.Default.MaximumFixAge;
+        var state = _navigationProcessors.Values.Select(processor => processor.Snapshot)
+            .FirstOrDefault(item =>
+                item.LatitudeDegrees?.IsUsable == true &&
+                item.LongitudeDegrees?.IsUsable == true &&
+                item.HeadingTrueDegrees?.IsUsable == true &&
+                Fresh(item.LatitudeDegrees.ReceivedAt, now, maximumAge) &&
+                Fresh(item.LongitudeDegrees.ReceivedAt, now, maximumAge) &&
+                Fresh(item.HeadingTrueDegrees.ReceivedAt, now, maximumAge));
+        if (state is null)
+            return;
+
+        try
+        {
+            var length = ParseMooringNumber(MooringLengthBox, "vessel length");
+            var beam = ParseMooringNumber(MooringBeamBox, "vessel beam");
+            var antennaForward = ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset");
+            var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
+            if (length <= 0 || beam <= 0)
+                return;
+
+            var heading = state.HeadingTrueDegrees!.Value * Math.PI / 180;
+            var antennaEast = antennaForward * Math.Sin(heading) + antennaStarboard * Math.Cos(heading);
+            var antennaNorth = antennaForward * Math.Cos(heading) - antennaStarboard * Math.Sin(heading);
+            var centreEast = -antennaEast;
+            var centreNorth = -antennaNorth;
+            var forward = new Point(Math.Sin(heading), Math.Cos(heading));
+            var starboard = new Point(Math.Cos(heading), -Math.Sin(heading));
+            var halfLength = length / 2;
+            var halfBeam = beam / 2;
+            var corners = new[]
+            {
+                (-halfLength, -halfBeam),
+                ( halfLength, -halfBeam),
+                ( halfLength,  halfBeam),
+                (-halfLength,  halfBeam)
+            };
+            var hullPoints = new PointCollection();
+            foreach (var corner in corners)
+            {
+                var east = centreEast + corner.Item1 * forward.X + corner.Item2 * starboard.X;
+                var north = centreNorth + corner.Item1 * forward.Y + corner.Item2 * starboard.Y;
+                var latitude = state.LatitudeDegrees.Value + north / 6_371_008.8 * 180 / Math.PI;
+                var cosine = Math.Cos(state.LatitudeDegrees.Value * Math.PI / 180);
+                if (Math.Abs(cosine) < 1e-8)
+                    return;
+                var longitude = state.LongitudeDegrees.Value + east /
+                    (6_371_008.8 * cosine) * 180 / Math.PI;
+                hullPoints.Add(GeoToCanvasPoint(new GeoPosition(latitude, longitude)));
+            }
+
+            var hull = new System.Windows.Shapes.Polygon
+            {
+                Points = hullPoints,
+                Stroke = Brushes.Gold,
+                StrokeThickness = 2,
+                Fill = new SolidColorBrush(Color.FromArgb(35, 255, 215, 0)),
+                Tag = "mooring-overlay",
+                IsHitTestVisible = false
+            };
+            Panel.SetZIndex(hull, 5002);
+            ChartCanvas.Children.Add(hull);
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            MooringStatusText.Text = $"Mooring overlay unavailable: {exception.Message}";
+        }
+    }
+
     private sealed record AisTargetDisplayRow(uint Mmsi, string Label);
 
     private void RefreshAisPanel()
@@ -1255,6 +1372,7 @@ public partial class MainWindow : Window
             RefreshAisPanel();
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             RefreshRouteNavigation();
             RefreshMooringAdvisory();
             NmeaStatusText.Text = $"Last data: {line.SourceId} · {line.ReceivedAt:HH:mm:ss} · {_nmeaDiagnostics.GetSnapshot(line.ReceivedAt, TimeSpan.FromSeconds(10)).Sum(item => item.TotalLines)} lines";
@@ -1664,6 +1782,7 @@ public partial class MainWindow : Window
                 UpdateVrmEblSummary();
             }
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             e.Handled = true;
             return;
         }
@@ -1692,6 +1811,7 @@ public partial class MainWindow : Window
         {
             _vrmEblTarget = CanvasPointToGeo(e.GetPosition(ChartCanvas));
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             return;
         }
 
@@ -1991,6 +2111,7 @@ public partial class MainWindow : Window
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             return;
         }
 
@@ -2152,6 +2273,7 @@ public partial class MainWindow : Window
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
+            RenderMooringOverlay();
             ChartMessage.Text = failed == 0
                 ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
@@ -2200,6 +2322,7 @@ public partial class MainWindow : Window
         _vrmEblOrigin = null;
         _vrmEblTarget = null;
         RenderMarinersOverlay();
+        RenderMooringOverlay();
         ChartMessage.Text = "VRM / EBL: click the chart to place the origin, then click again to set the range and bearing.";
         WorkspaceTabs.SelectedIndex = 3;
     }
@@ -2210,6 +2333,7 @@ public partial class MainWindow : Window
         _vrmEblOrigin = null;
         _vrmEblTarget = null;
         RenderMarinersOverlay();
+        RenderMooringOverlay();
         ChartMessage.Text = "VRM / EBL measurement cleared.";
     }
 
