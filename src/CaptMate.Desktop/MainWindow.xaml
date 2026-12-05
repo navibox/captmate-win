@@ -31,7 +31,7 @@
     </Border>
     <Border Grid.Row="1" Background="#172630" BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,0,1">
       <Grid Margin="16,0">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="1.7*"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Ellipse x:Name="ConnectionIndicator" Width="8" Height="8" Fill="#D19A45" Margin="0,0,8,0"/>
           <TextBlock x:Name="ConnectionStatus" Text="NO CHART SOURCE" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
@@ -45,9 +45,10 @@
           <TextBlock x:Name="MotionPredictionText" Text="Unavailable" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
         <TextBlock Grid.Column="3" x:Name="NmeaStatusText" Text="NMEA: no sources configured" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0"/>
-        <Border Grid.Column="4" Background="#273B43" CornerRadius="4" Padding="9,5" VerticalAlignment="Center">
-          <TextBlock Text="NAV STATUS" FontSize="9" Foreground="#B8D7D2" FontWeight="Bold"/>
-        </Border>
+        <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="12,0,0,0">
+          <TextBlock Text="CPA / TCPA ADVISORY" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          <TextBlock x:Name="CpaAlarmStatusText" Text="Awaiting valid navigation data" FontSize="10" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
       </Grid>
     </Border>
     <Grid Grid.Row="2">
@@ -151,7 +152,6 @@
                             <TextBox x:Name="CpaHorizonBox" Text="20" Padding="5" Width="70"/>
                             <Button Content="Apply" Click="ApplyCpaThresholds_Click" Padding="6" Margin="6,0,0,0"/>
                         </DockPanel>
-                        <TextBlock x:Name="CpaAlarmStatusText" Text="CPA advisory: awaiting valid navigation data." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                         <Button Content="Acknowledge selected target warning" Click="AcknowledgeCpaAlarm_Click" Padding="7" Margin="0,0,0,8"/>
                         <TextBlock Text="CPA/TCPA are approximate situational-awareness estimates, not collision-avoidance alarms." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,6">
