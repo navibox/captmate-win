@@ -132,6 +132,15 @@
                         </DockPanel>
                         <TextBlock x:Name="RouteDrawingStatusText" Text="Load a chart, then start drawing a route." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <ListBox x:Name="RouteListBox" DisplayMemberPath="Name" SelectionChanged="RouteListBox_SelectionChanged" MinHeight="72" MaxHeight="150" Margin="0,8,0,6"/>
+                        <TextBlock Text="Waypoints" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,6,0,4"/>
+                        <ListBox x:Name="RouteWaypointListBox" DisplayMemberPath="Name" MinHeight="64" MaxHeight="120" SelectionChanged="RouteWaypointListBox_SelectionChanged" Margin="0,0,0,6"/>
+                        <TextBox x:Name="RouteWaypointNameBox" Padding="6" Margin="0,0,0,6"/>
+                        <DockPanel Margin="0,0,0,6">
+                            <Button Content="Rename" Click="RenameRouteWaypoint_Click" Padding="6" Margin="0,0,4,0"/>
+                            <Button Content="↑" Click="MoveRouteWaypointUp_Click" Padding="6" Margin="0,0,4,0"/>
+                            <Button Content="↓" Click="MoveRouteWaypointDown_Click" Padding="6" Margin="0,0,4,0"/>
+                            <Button Content="Remove" Click="RemoveRouteWaypoint_Click" Padding="6"/>
+                        </DockPanel>
                         <TextBlock x:Name="RouteSummaryText" Text="No route selected." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <TextBlock Text="Active route leg" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
                         <ComboBox x:Name="RouteLegBox" SelectionChanged="RouteLegBox_SelectionChanged" Padding="6" Margin="0,0,0,6"/>

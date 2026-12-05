@@ -490,6 +490,18 @@ static async Task TestRouteLibraryStoreAsync()
         Assert(loaded.Count == 1 && loaded[0].IsValid &&
             loaded[0].Route!.Name == "Saved approach",
             "The route library should restore a persisted GPX route.");
+        var editedRoute = new RoutePlan("route-1", "Saved approach",
+        [
+            new RouteWaypoint("wp-2", "Berth", new GeoPosition(25.1, 55.1)),
+            new RouteWaypoint("wp-1", "Start renamed", new GeoPosition(25, 55))
+        ]);
+        await store.UpdateAsync(savedPath, editedRoute);
+        var edited = await store.LoadAllAsync();
+        Assert(edited.Count == 1 && edited[0].Route!.Waypoints[0].Name == "Berth" &&
+            edited[0].Route.Waypoints[1].Name == "Start renamed",
+            "Updating a saved route should atomically persist waypoint order and names.");
+        await AssertThrowsAsync<ArgumentException>(() =>
+            store.UpdateAsync(Path.Combine(directory, "..", "outside.gpx"), editedRoute));
 
         await File.WriteAllTextAsync(Path.Combine(directory, "damaged.gpx"), "not XML");
         var withDamage = await store.LoadAllAsync();
