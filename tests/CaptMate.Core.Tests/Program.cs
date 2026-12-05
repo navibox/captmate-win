@@ -3567,6 +3567,36 @@ static void TestAisPayloadDecoding()
     AssertNear(10, decodedExtended.LongitudeDegrees!.Value, 1e-9);
     AssertNear(20, decodedExtended.LatitudeDegrees!.Value, 1e-9);
 
+    var classBStaticPartA = BuildAisPayload(168,
+        (0, 6, 24UL), (8, 30, 555666777UL), (38, 2, 0UL),
+        (40, 6, (ulong)AisTextCode('C')),
+        (46, 6, (ulong)AisTextCode('L')),
+        (52, 6, (ulong)AisTextCode('A')),
+        (58, 6, (ulong)AisTextCode('S')),
+        (64, 6, (ulong)AisTextCode('S')),
+        (70, 6, (ulong)AisTextCode(' ')),
+        (76, 6, (ulong)AisTextCode('B')));
+    var classBPartA = new AisAssembledMessage("VDM", classBStaticPartA, 0, "ais-class-b", "A", time);
+    Assert(AisPayloadDecoder.TryDecode(classBPartA, out var decodedPartA, out var partAError),
+        partAError ?? "AIS Class B static part A should decode.");
+    Assert(decodedPartA!.MessageType == 24 && decodedPartA.Name == "CLASS B");
+
+    var classBStaticPartB = BuildAisPayload(168,
+        (0, 6, 24UL), (8, 30, 555666777UL), (38, 2, 1UL),
+        (40, 8, 70UL),
+        (90, 6, (ulong)AisTextCode('C')),
+        (96, 6, (ulong)AisTextCode('B')),
+        (102, 6, (ulong)AisTextCode('S')),
+        (108, 6, (ulong)AisTextCode('I')),
+        (114, 6, (ulong)AisTextCode('G')),
+        (120, 6, (ulong)AisTextCode('N')),
+        (126, 6, (ulong)AisTextCode('1')));
+    var classBPartB = new AisAssembledMessage("VDM", classBStaticPartB, 0, "ais-class-b", "A", time);
+    Assert(AisPayloadDecoder.TryDecode(classBPartB, out var decodedPartB, out var partBError),
+        partBError ?? "AIS Class B static part B should decode.");
+    Assert(decodedPartB!.MessageType == 24 && decodedPartB.ShipType == 70 &&
+        decodedPartB.CallSign == "CBSIGN1");
+
     var invalidFill = messageA with { FillBits = 6 };
     Assert(!AisPayloadDecoder.TryDecode(invalidFill, out _, out var fillError) &&
         fillError!.Contains("fill-bit", StringComparison.OrdinalIgnoreCase),
