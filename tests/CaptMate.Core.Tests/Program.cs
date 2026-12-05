@@ -604,6 +604,15 @@ static void TestCpaAlarmMonitor()
     Assert(staleState.State == CpaAlarmState.DataUnavailable,
         "A previously active CPA warning must become explicitly data-unavailable when AIS reports go stale.");
 
+    var ownShipLossMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
+        MinimumCpaNauticalMiles: 1,
+        WarningHorizon: TimeSpan.FromHours(4),
+        MaximumDataAge: TimeSpan.FromMinutes(2)));
+    Assert.Equal(CpaAlarmState.Warning,
+        ownShipLossMonitor.Evaluate(ownShip, [target], now).Single().State);
+    var ownShipLost = ownShipLossMonitor.Evaluate(new VesselState(), [target], now.AddSeconds(1)).Single();
+    Assert.Equal(CpaAlarmState.DataUnavailable, ownShipLost.State);
+
     var clearedTarget = target with
     {
         SpeedOverGroundKnots = new DataValue<double>(0, now.AddSeconds(3), "ais"),
