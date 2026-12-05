@@ -2,7 +2,13 @@ namespace CaptMate.Core.S57;
 
 /// <summary>Baseline S-52-oriented portrayal rules; not the official S-52 Presentation Library.</summary>
 public enum S52ColorScheme { Day, Dusk, Night }
-public sealed record S52FeatureStyle(uint FillArgb, uint LineArgb, double LineWidth, uint SymbolArgb, double SymbolRadius, int DisplayPriority);
+public enum S52SymbolShape { None, Circle, Star, Cross, Diamond }
+
+public sealed record S52FeatureStyle(uint FillArgb, uint LineArgb, double LineWidth, uint SymbolArgb, double SymbolRadius, int DisplayPriority)
+{
+    /// <summary>Suggested marker geometry for point features. Renderers may scale it to the display density.</summary>
+    public S52SymbolShape SymbolShape { get; init; } = SymbolRadius > 0 ? S52SymbolShape.Circle : S52SymbolShape.None;
+}
 
 public static class S52Portrayal
 {
@@ -30,8 +36,8 @@ public static class S52Portrayal
             Coastline => new(0, p.Coast, 1.5, p.Coast, 0, 50),
             DepthContour => new(0, p.Contour, 1, p.Contour, 0, 45),
             Sounding => new(0, p.Text, .8, p.Text, 2.2, 80),
-            Lights => new(0, p.Danger, 1, p.Danger, 4, 90),
-            Wrecks => new(0, p.Danger, 1.2, p.Danger, 3.2, 85),
+            Lights => new S52FeatureStyle(0, p.Danger, 1, p.Danger, 4, 90) { SymbolShape = S52SymbolShape.Star },
+            Wrecks => new S52FeatureStyle(0, p.Danger, 1.2, p.Danger, 3.2, 85) { SymbolShape = S52SymbolShape.Cross },
             _ => primitive switch
             {
                 1 => new(0, p.Text, .8, p.Text, 2.5, 60),
