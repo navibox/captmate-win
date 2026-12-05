@@ -50,7 +50,10 @@ public sealed record S57GeodeticDatumTransform
     public double RotationZArcSeconds { get; }
     public double ScalePartsPerMillion { get; }
 
-    public GeoPosition TransformToWgs84(GeoPosition source)
+    public GeoPosition TransformToWgs84(GeoPosition source) =>
+        TransformToWgs84(new S57GeodeticPosition(source, 0d)).Position;
+
+    public S57GeodeticPosition TransformToWgs84(S57GeodeticPosition source)
     {
         var (x, y, z) = ToCartesian(source, SourceEllipsoid);
         var rx = RotationXArcSeconds * ArcSecondsToRadians;
@@ -70,7 +73,10 @@ public sealed record S57GeodeticDatumTransform
     /// position-vector Helmert matrix, converting WGS 84 coordinates back to
     /// the declared source ellipsoid.
     /// </summary>
-    public GeoPosition TransformFromWgs84(GeoPosition target)
+    public GeoPosition TransformFromWgs84(GeoPosition target) =>
+        TransformFromWgs84(new S57GeodeticPosition(target, 0d)).Position;
+
+    public S57GeodeticPosition TransformFromWgs84(S57GeodeticPosition target)
     {
         var (targetX, targetY, targetZ) = ToCartesian(
             target, S57ReferenceEllipsoid.Wgs84);
@@ -115,22 +121,23 @@ public sealed record S57GeodeticDatumTransform
     }
 
     private static (double X, double Y, double Z) ToCartesian(
-        GeoPosition position, S57ReferenceEllipsoid ellipsoid)
+        S57GeodeticPosition position, S57ReferenceEllipsoid ellipsoid)
     {
         var a = ellipsoid.SemiMajorAxisMeters;
         var flattening = 1d / ellipsoid.InverseFlattening;
         var eccentricitySquared = flattening * (2d - flattening);
-        var latitude = DegreesToRadians(position.LatitudeDegrees);
-        var longitude = DegreesToRadians(position.LongitudeDegrees);
+        var latitude = DegreesToRadians(position.Position.LatitudeDegrees);
+        var longitude = DegreesToRadians(position.Position.LongitudeDegrees);
         var sinLatitude = Math.Sin(latitude);
         var cosLatitude = Math.Cos(latitude);
         var primeVertical = a / Math.Sqrt(1d - eccentricitySquared * sinLatitude * sinLatitude);
-        return (primeVertical * cosLatitude * Math.Cos(longitude),
-            primeVertical * cosLatitude * Math.Sin(longitude),
-            primeVertical * (1d - eccentricitySquared) * sinLatitude);
+        var height = position.EllipsoidalHeightMeters;
+        return ((primeVertical + height) * cosLatitude * Math.Cos(longitude),
+            (primeVertical + height) * cosLatitude * Math.Sin(longitude),
+            (primeVertical * (1d - eccentricitySquared) + height) * sinLatitude);
     }
 
-    private static GeoPosition FromCartesian(
+    private static S57GeodeticPosition FromCartesian(
         double x, double y, double z, S57ReferenceEllipsoid ellipsoid)
     {
         if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(z))
@@ -144,18 +151,23 @@ public sealed record S57GeodeticDatumTransform
         {
             if (Math.Abs(z) < 1e-9)
                 throw new Iso8211Exception("Datum transformation produced the geocentric origin.");
-            return new GeoPosition(Math.CopySign(90d, z), 0d);
+            var flatteningAtPole = 1d / ellipsoid.InverseFlattening;
+            var polarRadius = a * (1d - flatteningAtPole);
+            return new S57GeodeticPosition(
+                new GeoPosition(Math.CopySign(90d, z), 0d),
+                Math.Abs(z) - polarRadius);
         }
 
         var latitude = Math.Atan2(z, horizontalRadius * (1d - eccentricitySquared));
         var converged = false;
+        var ellipsoidalHeight = 0d;
         for (var iteration = 0; iteration < 20; iteration++)
         {
             var sinLatitude = Math.Sin(latitude);
             var primeVertical = a / Math.Sqrt(1d - eccentricitySquared * sinLatitude * sinLatitude);
-            var height = horizontalRadius / Math.Cos(latitude) - primeVertical;
+            ellipsoidalHeight = horizontalRadius / Math.Cos(latitude) - primeVertical;
             var denominator = horizontalRadius *
-                (1d - eccentricitySquared * primeVertical / (primeVertical + height));
+                (1d - eccentricitySquared * primeVertical / (primeVertical + ellipsoidalHeight));
             var next = Math.Atan2(z, denominator);
             if (!double.IsFinite(next))
                 break;
@@ -173,9 +185,35 @@ public sealed record S57GeodeticDatumTransform
         var latitudeDegrees = RadiansToDegrees(latitude);
         var longitudeDegrees = RadiansToDegrees(longitude);
         longitudeDegrees = (longitudeDegrees + 540d) % 360d - 180d;
-        return new GeoPosition(latitudeDegrees, longitudeDegrees);
+        var sinFinalLatitude = Math.Sin(latitude);
+        var finalPrimeVertical = a /
+            Math.Sqrt(1d - eccentricitySquared * sinFinalLatitude * sinFinalLatitude);
+        ellipsoidalHeight = horizontalRadius / Math.Cos(latitude) - finalPrimeVertical;
+        if (!double.IsFinite(ellipsoidalHeight))
+            throw new Iso8211Exception("Geocentric-to-geodetic conversion produced a non-finite ellipsoidal height.");
+        return new S57GeodeticPosition(
+            new GeoPosition(latitudeDegrees, longitudeDegrees), ellipsoidalHeight);
     }
 
     private static double DegreesToRadians(double value) => value * Math.PI / 180d;
     private static double RadiansToDegrees(double value) => value * 180d / Math.PI;
+}
+
+
+/// <summary>
+/// Geodetic coordinate with ellipsoidal height in metres. Height is retained
+/// so forward/inverse datum transformations remain reversible in 3D.
+/// </summary>
+public readonly record struct S57GeodeticPosition
+{
+    public S57GeodeticPosition(GeoPosition position, double ellipsoidalHeightMeters)
+    {
+        if (!double.IsFinite(ellipsoidalHeightMeters))
+            throw new ArgumentOutOfRangeException(nameof(ellipsoidalHeightMeters));
+        Position = position;
+        EllipsoidalHeightMeters = ellipsoidalHeightMeters;
+    }
+
+    public GeoPosition Position { get; }
+    public double EllipsoidalHeightMeters { get; }
 }
