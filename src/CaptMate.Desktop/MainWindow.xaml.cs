@@ -65,6 +65,7 @@ public partial class MainWindow : Window
     private MooringLimits _mooringLimits = MooringLimits.Default;
     private readonly List<BerthDefinition> _berthDefinitions = new();
     private MooringStateMachine? _mooringSession;
+    private bool _loadingMooringSessions;
     private bool _mooringLiveMonitoring;
     private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
     private readonly HashSet<string> _runningNmeaSourceIds = new(StringComparer.Ordinal);
@@ -301,15 +302,7 @@ public partial class MainWindow : Window
         try
         {
             await _mooringSessionStore.InitializeAsync();
-            var latestSession = await _mooringSessionStore.GetLatestSessionAsync();
-            if (latestSession is not null)
-            {
-                var history = await _mooringSessionStore.GetHistoryAsync(latestSession.SessionId);
-                _mooringSession = MooringStateMachine.Restore(history);
-                MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {_mooringSession.CurrentPhase}";
-                RefreshMooringHistory(history);
-                MooringStatusText.Text = "Restored the most recent saved mooring workflow. Start a new session when appropriate.";
-            }
+            await RefreshMooringSessionsAsync();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
         {
@@ -1602,6 +1595,7 @@ public partial class MainWindow : Window
             RefreshMooringHistory(_mooringSession.History);
             MooringResultText.Text = "Session started and saved. Start live advisory when valid own-ship data is available.";
             MooringStatusText.Text = "Operator-controlled mooring session created. Physical line status is not inferred.";
+            await RefreshMooringSessionsAsync(_mooringSession.SessionId);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -1629,6 +1623,7 @@ public partial class MainWindow : Window
             MooringStatusText.Text = $"Phase changed: {entry.From} → {entry.To} · {_mooringSession.History.Count} durable events in this session.";
             if (phase == MooringPhase.Completed)
                 StopMooringMonitoring_Click(this, new RoutedEventArgs());
+            await RefreshMooringSessionsAsync(_mooringSession.SessionId);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException or IOException or UnauthorizedAccessException)
         {
@@ -1639,6 +1634,62 @@ public partial class MainWindow : Window
             MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {_mooringSession.CurrentPhase}";
             RefreshMooringHistory(persistedHistory);
             MooringStatusText.Text = $"Phase change was not saved; workflow returned to {_mooringSession.CurrentPhase}. Live advisory stopped: {exception.Message}";
+        }
+    }
+
+    private async Task RefreshMooringSessionsAsync(Guid? selectSessionId = null)
+    {
+        var sessions = await _mooringSessionStore.GetSessionsAsync();
+        _loadingMooringSessions = true;
+        try
+        {
+            MooringSessionsListBox.ItemsSource = sessions;
+            var selected = selectSessionId is Guid id
+                ? sessions.FirstOrDefault(session => session.SessionId == id)
+                : sessions.FirstOrDefault();
+            MooringSessionsListBox.SelectedItem = selected;
+        }
+        finally
+        {
+            _loadingMooringSessions = false;
+        }
+
+        if (MooringSessionsListBox.SelectedItem is CaptMate.Core.Mooring.MooringSessionSummary summary)
+            await LoadMooringSessionAsync(summary);
+        else
+        {
+            _mooringSession = null;
+            MooringPhaseText.Text = "No saved mooring sessions.";
+            MooringHistoryText.Text = "No saved mooring events.";
+        }
+    }
+
+    private async Task LoadMooringSessionAsync(CaptMate.Core.Mooring.MooringSessionSummary summary)
+    {
+        var history = await _mooringSessionStore.GetHistoryAsync(summary.SessionId);
+        var restored = MooringStateMachine.Restore(history);
+        _mooringLiveMonitoring = false;
+        _mooringSession = restored;
+        MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {_mooringSession.CurrentPhase}";
+        RefreshMooringHistory(history);
+        MooringStatusText.Text = $"Loaded saved session · {summary.StartedAt.ToLocalTime():g} · {history.Count} durable phase events. Live advisory is stopped.";
+    }
+
+    private async void MooringSessionsListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingMooringSessions ||
+            MooringSessionsListBox.SelectedItem is not CaptMate.Core.Mooring.MooringSessionSummary summary)
+            return;
+
+        try
+        {
+            await LoadMooringSessionAsync(summary);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
+        {
+            _mooringSession = null;
+            _mooringLiveMonitoring = false;
+            MooringStatusText.Text = $"Selected mooring session could not be loaded: {exception.Message}";
         }
     }
 
