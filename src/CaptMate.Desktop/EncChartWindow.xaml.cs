@@ -153,15 +153,18 @@ public partial class EncChartWindow : Window
             yBytes.CopyTo(paddedY, yLength - yBytes.Length);
             var publicKeyY = Convert.ToHexString(paddedY);
             var thumbprint = Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(ihoCertificateBytes));
-            var certificateDetails = $"Subject: {ihoCertificate.SubjectDN}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nDSA public key Y: {publicKeyY}\nSHA-1 thumbprint: {thumbprint}\n\nCompare DSA public key Y with the independently published IHO Scheme Administrator Public Key before continuing.";
+            var sha256Fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(ihoCertificateBytes));
+            var certificateDetails = $"Subject: {ihoCertificate.SubjectDN}\nValid: {ihoCertificate.NotBefore:u} to {ihoCertificate.NotAfter:u}\nDSA public key Y: {publicKeyY}\nSHA-1 thumbprint: {thumbprint}\nSHA-256 fingerprint: {sha256Fingerprint}\n\nCompare both DSA public key Y and SHA-256 fingerprint with independently published IHO Scheme Administrator references before continuing.";
             if (MessageBox.Show(this, certificateDetails, "Verify IHO.CRT trust anchor",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
+            var expectedFingerprint = PromptForIhoSha256Fingerprint();
+            if (expectedFingerprint is null) return;
             var hardwareId = new WindowsS63HardwareIdProvider().GetHardwareId();
 
             var loader = new S63ChartLoader(
                 new S63CellDecryptor(),
-                new S63SignatureVerifier(File.ReadAllBytes(certificateDialog.FileName)));
+                new S63SignatureVerifier(ihoCertificateBytes, expectedFingerprint));
             _chart = null;
             if (!catalogCells.TryGetValue(Path.GetFileName(selectedCells[0]), out var baseCatalogInfo))
                 throw new InvalidDataException($"CATALOG.031 does not contain the base cell {Path.GetFileName(selectedCells[0])}.");
@@ -248,6 +251,55 @@ public partial class EncChartWindow : Window
             MessageBox.Show(this, ex.Message, "Unable to load S-63 ENC", MessageBoxButton.OK, MessageBoxImage.Error);
             StatusText.Text = "S-63 chart load failed";
         }
+    }
+
+
+    private string? PromptForIhoSha256Fingerprint()
+    {
+        var dialog = new Window
+        {
+            Title = "Independently verify IHO certificate",
+            Owner = this,
+            Width = 560,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize
+        };
+        var input = new TextBox
+        {
+            MinWidth = 500,
+            Margin = new Thickness(0, 10, 0, 14),
+            MaxLength = 95
+        };
+        var content = new StackPanel { Margin = new Thickness(18) };
+        content.Children.Add(new TextBlock
+        {
+            Text = "Paste the SHA-256 fingerprint obtained independently from the IHO Scheme Administrator. Do not copy the fingerprint displayed in the certificate details above.",
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 500
+        });
+        content.Children.Add(input);
+        var buttons = new WrapPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var cancel = new Button { Content = "Cancel", MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+        var confirm = new Button { Content = "Verify fingerprint", MinWidth = 130, IsDefault = true };
+        confirm.Click += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(input.Text))
+            {
+                MessageBox.Show(dialog, "An independently sourced SHA-256 fingerprint is required.",
+                    "IHO trust anchor", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            dialog.DialogResult = true;
+        };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(confirm);
+        content.Children.Add(buttons);
+        dialog.Content = content;
+        return dialog.ShowDialog() == true ? input.Text.Trim() : null;
     }
 
     private void DisplayChart(ChartDataset chart, string displayName, int updateCount)
