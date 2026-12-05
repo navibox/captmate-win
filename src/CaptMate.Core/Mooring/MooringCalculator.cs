@@ -107,12 +107,12 @@ public static class MooringCalculator
         var signedDistance = relativeEast * nx + relativeNorth * ny;
         var along = relativeEast * ux + relativeNorth * uy;
         var distance = Math.Abs(signedDistance);
-        // Support radius of the rectangular vessel footprint projected onto the berth normal.
-        var starboardEast = Math.Cos(headingRad);
-        var starboardNorth = -Math.Sin(headingRad);
-        var halfFootprint = (vessel.LengthMetres / 2) * Math.Abs(Math.Sin(headingRad) * nx + Math.Cos(headingRad) * ny)
-                          + (vessel.BeamMetres / 2) * Math.Abs(starboardEast * nx + starboardNorth * ny);
-        var hullClearance = distance - halfFootprint;
+        // Exact 2D separation between the finite berth segment and the oriented
+        // rectangular hull footprint. Unlike an infinite-line projection this
+        // also accounts for berth ends and corner-to-endpoint clearance.
+        var hullClearance = DistanceBetweenBerthAndHull(
+            centre, headingRad, vessel.LengthMetres, vessel.BeamMetres,
+            berthStart, berthEnd);
         var normalVelocity = velocityEast * nx + velocityNorth * ny;
         // Positive closing speed means motion toward the berth face from the vessel's current side.
         var closing = -Math.Sign(signedDistance) * normalVelocity;
@@ -138,6 +138,106 @@ public static class MooringCalculator
         return new MooringSolution(antennaPosition, centrePosition, distance, hullClearance, along,
             closing / KnotsToMetresPerSecond, lateral / KnotsToMetresPerSecond,
             contact, level, alerts);
+    }
+
+    
+    private static double DistanceBetweenBerthAndHull(
+        LocalPoint centre, double headingRadians, double length, double beam,
+        LocalPoint berthStart, LocalPoint berthEnd)
+    {
+        var forward = new LocalPoint(Math.Sin(headingRadians), Math.Cos(headingRadians));
+        var starboard = new LocalPoint(Math.Cos(headingRadians), -Math.Sin(headingRadians));
+        var halfLength = length / 2;
+        var halfBeam = beam / 2;
+
+        LocalPoint Corner(double along, double across) => new(
+            centre.East + along * forward.East + across * starboard.East,
+            centre.North + along * forward.North + across * starboard.North);
+
+        var hull = new[]
+        {
+            Corner(-halfLength, -halfBeam),
+            Corner( halfLength, -halfBeam),
+            Corner( halfLength,  halfBeam),
+            Corner(-halfLength,  halfBeam)
+        };
+
+        if (PointInConvexRectangle(berthStart, hull) ||
+            PointInConvexRectangle(berthEnd, hull))
+            return 0;
+
+        var minimum = double.PositiveInfinity;
+        for (var i = 0; i < hull.Length; i++)
+        {
+            var a = hull[i];
+            var b = hull[(i + 1) % hull.Length];
+            if (SegmentsIntersect(berthStart, berthEnd, a, b))
+                return 0;
+
+            minimum = Math.Min(minimum, SegmentDistance(berthStart, berthEnd, a, b));
+        }
+        return minimum;
+    }
+
+    private static bool PointInConvexRectangle(LocalPoint point, IReadOnlyList<LocalPoint> polygon)
+    {
+        var hasPositive = false;
+        var hasNegative = false;
+        for (var i = 0; i < polygon.Count; i++)
+        {
+            var a = polygon[i];
+            var b = polygon[(i + 1) % polygon.Count];
+            var cross = (b.East - a.East) * (point.North - a.North)
+                      - (b.North - a.North) * (point.East - a.East);
+            hasPositive |= cross > 1e-8;
+            hasNegative |= cross < -1e-8;
+            if (hasPositive && hasNegative) return false;
+        }
+        return true;
+    }
+
+    private static double SegmentDistance(LocalPoint a, LocalPoint b, LocalPoint c, LocalPoint d)
+    {
+        if (SegmentsIntersect(a, b, c, d)) return 0;
+        return Math.Min(
+            Math.Min(PointSegmentDistance(a, c, d), PointSegmentDistance(b, c, d)),
+            Math.Min(PointSegmentDistance(c, a, b), PointSegmentDistance(d, a, b)));
+    }
+
+    private static double PointSegmentDistance(LocalPoint p, LocalPoint a, LocalPoint b)
+    {
+        var dx = b.East - a.East;
+        var dy = b.North - a.North;
+        var denominator = dx * dx + dy * dy;
+        if (denominator <= 1e-12)
+            return Math.Sqrt((p.East - a.East) * (p.East - a.East) +
+                             (p.North - a.North) * (p.North - a.North));
+        var t = Math.Clamp(((p.East - a.East) * dx + (p.North - a.North) * dy) / denominator, 0, 1);
+        var ex = p.East - (a.East + t * dx);
+        var ey = p.North - (a.North + t * dy);
+        return Math.Sqrt(ex * ex + ey * ey);
+    }
+
+    private static bool SegmentsIntersect(LocalPoint a, LocalPoint b, LocalPoint c, LocalPoint d)
+    {
+        static double Cross(LocalPoint p, LocalPoint q, LocalPoint r) =>
+            (q.East - p.East) * (r.North - p.North) -
+            (q.North - p.North) * (r.East - p.East);
+
+        var abC = Cross(a, b, c);
+        var abD = Cross(a, b, d);
+        var cdA = Cross(c, d, a);
+        var cdB = Cross(c, d, b);
+        const double epsilon = 1e-8;
+
+        if (((abC > epsilon && abD < -epsilon) || (abC < -epsilon && abD > epsilon)) &&
+            ((cdA > epsilon && cdB < -epsilon) || (cdA < -epsilon && cdB > epsilon)))
+            return true;
+
+        return Math.Abs(abC) <= epsilon && PointSegmentDistance(c, a, b) <= epsilon ||
+               Math.Abs(abD) <= epsilon && PointSegmentDistance(d, a, b) <= epsilon ||
+               Math.Abs(cdA) <= epsilon && PointSegmentDistance(a, c, d) <= epsilon ||
+               Math.Abs(cdB) <= epsilon && PointSegmentDistance(b, c, d) <= epsilon;
     }
 
     private static void Validate(MooringObservation o, VesselGeometry v, BerthFace b, MooringLimits l)
