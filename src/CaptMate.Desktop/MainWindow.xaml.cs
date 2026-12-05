@@ -303,8 +303,6 @@ public partial class MainWindow : Window
         _closing = true;
         _diagnosticHistoryTimer?.Stop();
         _renderCancellation?.Cancel();
-        await _cpaAlarmHistoryGate.WaitAsync();
-        _cpaAlarmHistoryGate.Release();
         try
         {
             try { await _nmeaSources.DisposeAsync(); }
@@ -316,6 +314,8 @@ public partial class MainWindow : Window
                 catch (Exception exception) { RecordingStatusText.Text = $"Recording shutdown warning: {exception.Message}"; }
                 _recordingWriter = null;
             }
+            await _cpaAlarmHistoryGate.WaitAsync();
+            _cpaAlarmHistoryGate.Release();
         }
         finally
         {
