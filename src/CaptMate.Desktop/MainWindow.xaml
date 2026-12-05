@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="CaptMate" Height="920" Width="1600" MinHeight="680" MinWidth="1050"
-        WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource AppBackground}"
         Loaded="Window_Loaded" Closing="Window_Closing">
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition Height="58"/><RowDefinition Height="*"/><RowDefinition Height="28"/></Grid.RowDefinitions>
@@ -32,7 +32,7 @@
           <ComboBox x:Name="EncColorSchemeBox" Width="84" Height="30" SelectedIndex="0" SelectionChanged="EncColorScheme_SelectionChanged" ToolTip="ENC chart palette">
             <ComboBoxItem Content="Day" Tag="Day"/><ComboBoxItem Content="Dusk" Tag="Dusk"/><ComboBoxItem Content="Night" Tag="Night"/>
           </ComboBox>
-          <TextBlock Text="SAFETY DEPTH m" FontSize="9" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="12,0,5,0"/>
+          <TextBlock Text="SAFETY DEPTH m" FontSize="9" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Margin="12,0,5,0"/>
           <TextBox x:Name="EncSafetyDepthBox" Text="5.0" Width="48" Height="30" VerticalContentAlignment="Center" Margin="0,0,5,0"/>
           <Button Content="Apply" Click="ApplyEncDepthSettings_Click" Padding="8,6"
                   ToolTip="Simplified depth-area highlighting; not official S-52 portrayal"/>
@@ -43,20 +43,20 @@
       <Grid Margin="16,0">
         <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1.8*"/><ColumnDefinition Width="1.7*"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <Ellipse x:Name="ConnectionIndicator" Width="8" Height="8" Fill="#D19A45" Margin="0,0,8,0"/>
-          <TextBlock x:Name="ConnectionStatus" Text="NO CHART SOURCE" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+          <Ellipse x:Name="ConnectionIndicator" Width="8" Height="8" Fill="{DynamicResource StatusAmber}" Margin="0,0,8,0"/>
+          <TextBlock x:Name="ConnectionStatus" Text="NO CHART SOURCE" FontSize="10" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
         </StackPanel>
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-          <TextBlock Text="OWN SHIP" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          <TextBlock Text="OWN SHIP" FontSize="9" Foreground="{DynamicResource SecondaryText}"/>
           <TextBlock x:Name="OwnShipDataText" Text="No valid position" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-          <TextBlock Text="MOTION / PREDICTION" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          <TextBlock Text="MOTION / PREDICTION" FontSize="9" Foreground="{DynamicResource SecondaryText}"/>
           <TextBlock x:Name="MotionPredictionText" Text="Unavailable" FontSize="11" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
-        <TextBlock Grid.Column="3" x:Name="NmeaStatusText" Text="NMEA: no sources configured" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0"/>
+        <TextBlock Grid.Column="3" x:Name="NmeaStatusText" Text="NMEA: no sources configured" FontSize="10" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="12,0"/>
         <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="12,0,0,0">
-          <TextBlock Text="CPA / TCPA ADVISORY" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
+          <TextBlock Text="CPA / TCPA ADVISORY" FontSize="9" Foreground="{DynamicResource SecondaryText}"/>
           <TextBlock x:Name="CpaAlarmStatusText" Text="Awaiting valid navigation data" FontSize="10" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         </StackPanel>
       </Grid>
@@ -68,21 +68,21 @@
         <Border Grid.Row="0" Background="{DynamicResource SurfaceToolbar}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,0,0,1">
           <DockPanel Margin="12,0">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock Text="CHART" FontSize="10" FontWeight="Bold" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+              <TextBlock Text="CHART" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Margin="0,0,14,0"/>
               <Button Content="−" Width="30" Height="27" Click="ZoomOut_Click" Margin="0,0,5,0"/>
               <Button Content="+" Width="30" Height="27" Click="ZoomIn_Click" Margin="0,0,12,0"/>
-              <TextBlock x:Name="ZoomLabel" Text="ZOOM —" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+              <TextBlock x:Name="ZoomLabel" Text="ZOOM —" FontSize="10" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
             </StackPanel>
-            <TextBlock DockPanel.Dock="Right" Text="Drag to pan · Scroll to zoom" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+            <TextBlock DockPanel.Dock="Right" Text="Drag to pan · Scroll to zoom" FontSize="10" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
           </DockPanel>
         </Border>
         <Border Grid.Row="1" ClipToBounds="True" Background="{DynamicResource ChartBackground}">
           <Grid>
             <Canvas x:Name="ChartCanvas" Background="{DynamicResource ChartBackground}" ClipToBounds="True" SizeChanged="ChartCanvas_SizeChanged" MouseLeftButtonDown="ChartCanvas_MouseLeftButtonDown" MouseLeftButtonUp="ChartCanvas_MouseLeftButtonUp" MouseMove="ChartCanvas_MouseMove" MouseWheel="ChartCanvas_MouseWheel"/>
             <StackPanel x:Name="EmptyState" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-              <TextBlock Text="CAPTMATE NAVIGATION WORKSPACE" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Accent}" HorizontalAlignment="Center"/>
+              <TextBlock Text="CAPTMATE NAVIGATION WORKSPACE" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
               <TextBlock Text="Load charts to begin" FontSize="24" FontWeight="SemiBold" Margin="0,12,0,8" HorizontalAlignment="Center"/>
-              <TextBlock Text="Open an authorized ENC/S-57 dataset or configure a raster tile source. Navigation overlays and data panels remain available alongside the chart." Foreground="{StaticResource SecondaryText}" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" LineHeight="21"/>
+              <TextBlock Text="Open an authorized ENC/S-57 dataset or configure a raster tile source. Navigation overlays and data panels remain available alongside the chart." Foreground="{DynamicResource SecondaryText}" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" LineHeight="21"/>
               <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource ChartBorder}" BorderThickness="1" CornerRadius="7" Padding="12,9" Margin="0,22,0,0" HorizontalAlignment="Center">
                 <TextBlock Text="CHART SOURCE REQUIRED · VERIFY DATA BEFORE USE" FontSize="10" Foreground="{DynamicResource WarningText}"/>
               </Border>
@@ -91,14 +91,14 @@
         </Border>
         <Border Grid.Row="2" Background="{DynamicResource SurfaceDeep}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0" Padding="10,0">
           <DockPanel>
-            <TextBlock x:Name="ChartMessage" Text="Waiting for chart source configuration." FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
-            <TextBlock x:Name="AttributionText" DockPanel.Dock="Right" Text="" FontSize="10" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ChartMessage" Text="Waiting for chart source configuration." FontSize="10" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
+            <TextBlock x:Name="AttributionText" DockPanel.Dock="Right" Text="" FontSize="10" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center"/>
           </DockPanel>
         </Border>
       </Grid>
       <Border Grid.Column="1" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1,0,0,0">
         <TabControl x:Name="WorkspaceTabs" Background="{DynamicResource PanelBackground}" BorderThickness="0" Padding="7" SelectedIndex="0">
-          <TabItem Header="Charts"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="CHART SOURCE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,12"/>
+          <TabItem Header="Charts"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="CHART SOURCE" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,4,0,12"/>
                         <TextBlock Text="Provider name" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="SourceNameBox" Text="My chart provider" Margin="0,0,0,10" Padding="7"/>
                         <TextBlock Text="Tile matrix Y origin" FontSize="11" Margin="0,0,0,5"/>
@@ -109,36 +109,36 @@
                         <TextBlock Text="XYZ / TMS tile URL template" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="UrlTemplateBox" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="54" Padding="7" Margin="0,0,0,5"
                                  ToolTip="Example format: https://provider.example/tiles/{z}/{x}/{y}.png"/>
-                        <TextBlock Text="Must contain {z}, {x}, {y}; HTTP(S) only." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                        <TextBlock Text="Must contain {z}, {x}, {y}; HTTP(S) only." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                         <TextBlock Text="Required attribution" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="AttributionBox" TextWrapping="Wrap" MinHeight="48" Padding="7" Margin="0,0,0,12"/>
-                        <Button Content="Apply source to base layer" Click="ApplySource_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#081719" FontWeight="SemiBold" BorderThickness="0"/>
+                        <Button Content="Apply source to base layer" Click="ApplySource_Click" Padding="8" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold" BorderThickness="0"/>
                         <Button Content="Add online raster overlay" Click="AddOnlineLayer_Click" Padding="8" Margin="0,8,0,0"/>
                         <Button Content="Open offline MBTiles…" Click="OpenMbTiles_Click" Padding="8" Margin="0,8,0,0"/>
                         <Button Content="Add offline MBTiles overlay…" Click="AddOfflineLayer_Click" Padding="8" Margin="0,8,0,0"/>
-                        <TextBlock Text="Offline MBTiles files are opened read-only. Their metadata and attribution are shown; missing tiles remain blank." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                        <TextBlock Text="CHART LAYERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
-                        <TextBlock Text="Manage raster and ENC vector layers together, including visibility, opacity and draw order." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                        <TextBlock Text="Selected layer" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,4"/>
+                        <TextBlock Text="Offline MBTiles files are opened read-only. Their metadata and attribution are shown; missing tiles remain blank." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                        <TextBlock Text="CHART LAYERS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Manage raster and ENC vector layers together, including visibility, opacity and draw order." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Selected layer" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,4,0,4"/>
                         <ComboBox x:Name="LayerSourceTargetBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="LayerSourceTarget_SelectionChanged" Padding="6" Margin="0,0,0,8"/>
-                        <TextBlock Text="Layer display name" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Layer display name" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
                         <TextBox x:Name="LayerNameBox" Padding="7" Margin="0,0,0,8"/>
                         <Button Content="Update selected layer · online source" Click="UpdateSelectedOnlineLayer_Click" Padding="8"/>
                         <Button Content="Update selected layer · offline MBTiles…" Click="UpdateSelectedOfflineLayer_Click" Padding="8" Margin="0,6,0,8"/>
                         <StackPanel x:Name="LayerPanel"/></StackPanel></ScrollViewer></TabItem>
-          <TabItem Header="Routes"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="ROUTES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
-                        <TextBlock Text="Imported GPX routes are planning overlays only; they are not checked for navigational safety." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+          <TabItem Header="Routes"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="ROUTES" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Imported GPX routes are planning overlays only; they are not checked for navigational safety." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <Button Content="Import GPX routes…" Click="ImportGpxRoutes_Click" Padding="8"/>
-                        <TextBlock Text="Draw a new route" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,10,0,4"/>
+                        <TextBlock Text="Draw a new route" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,10,0,4"/>
                         <TextBox x:Name="NewRouteNameBox" Text="New route" Padding="6" Margin="0,0,0,6"/>
                         <DockPanel Margin="0,0,0,6">
                             <Button Content="Start drawing" Click="StartRouteDrawing_Click" Padding="7" Margin="0,0,5,0"/>
                             <Button Content="Undo point" Click="UndoRouteWaypoint_Click" Padding="7" Margin="0,0,5,0"/>
                             <Button Content="Save route" Click="SaveDrawnRoute_Click" Padding="7"/>
                         </DockPanel>
-                        <TextBlock x:Name="RouteDrawingStatusText" Text="Load a chart, then start drawing a route." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="RouteDrawingStatusText" Text="Load a chart, then start drawing a route." FontSize="9" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <ListBox x:Name="RouteListBox" DisplayMemberPath="Name" SelectionChanged="RouteListBox_SelectionChanged" MinHeight="72" MaxHeight="150" Margin="0,8,0,6"/>
-                        <TextBlock Text="Waypoints" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,6,0,4"/>
+                        <TextBlock Text="Waypoints" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,6,0,4"/>
                         <ListBox x:Name="RouteWaypointListBox" DisplayMemberPath="Name" MinHeight="64" MaxHeight="120" SelectionChanged="RouteWaypointListBox_SelectionChanged" Margin="0,0,0,6"/>
                         <TextBox x:Name="RouteWaypointNameBox" Padding="6" Margin="0,0,0,6"/>
                         <DockPanel Margin="0,0,0,6">
@@ -147,26 +147,26 @@
                             <Button Content="↓" Click="MoveRouteWaypointDown_Click" Padding="6" Margin="0,0,4,0"/>
                             <Button Content="Remove" Click="RemoveRouteWaypoint_Click" Padding="6"/>
                         </DockPanel>
-                        <TextBlock x:Name="RouteSummaryText" Text="No route selected." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                        <TextBlock Text="Active route leg" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="RouteSummaryText" Text="No route selected." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Active route leg" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
                         <ComboBox x:Name="RouteLegBox" SelectionChanged="RouteLegBox_SelectionChanged" Padding="6" Margin="0,0,0,6"/>
-                        <TextBlock x:Name="RouteProgressText" Text="Route monitoring unavailable." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="RouteProgressText" Text="Route monitoring unavailable." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <DockPanel>
                             <Button Content="Export selected route…" Click="ExportSelectedRoute_Click" Padding="8" Margin="0,0,5,0"/>
                             <Button Content="Delete route" Click="DeleteSelectedRoute_Click" Padding="8"/>
                         </DockPanel></StackPanel></ScrollViewer></TabItem>
-          <TabItem Header="AIS / NMEA"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="NMEA / AIS DATA" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
-                        <TextBlock Text="Transport" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+          <TabItem Header="AIS / NMEA"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="NMEA / AIS DATA" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,22,0,8"/>
+                        <TextBlock Text="Transport" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
                         <ComboBox x:Name="NmeaTransportBox" SelectedIndex="0" Padding="6" Margin="0,0,0,8">
                             <ComboBoxItem Content="TCP client" Tag="TcpClient"/>
                             <ComboBoxItem Content="UDP listener" Tag="UdpListener"/>
                         </ComboBox>
-                        <TextBlock Text="Source ID / display name" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Source ID / display name" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
                         <TextBox x:Name="NmeaSourceIdBox" Text="nmea-1" Padding="6" Margin="0,0,0,6"/>
                         <TextBox x:Name="NmeaSourceNameBox" Text="NMEA source 1" Padding="6" Margin="0,0,0,8"/>
-                        <TextBlock Text="TCP host (UDP listens on all interfaces)" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBlock Text="TCP host (UDP listens on all interfaces)" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
                         <TextBox x:Name="NmeaHostBox" Text="127.0.0.1" Padding="6" Margin="0,0,0,6"/>
-                        <TextBlock Text="Port" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBlock Text="Port" FontSize="10" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
                         <TextBox x:Name="NmeaPortBox" Text="10110" Padding="6" Margin="0,0,0,8"/>
                         <Button Content="Add source profile" Click="AddNmeaProfile_Click" Padding="7"/>
                         <ListBox x:Name="NmeaProfileListBox" DisplayMemberPath="Name" SelectionChanged="NmeaProfileListBox_SelectionChanged" MinHeight="60" MaxHeight="110" Margin="0,8,0,6"/>
@@ -174,33 +174,33 @@
                             <Button Content="Start selected" Click="StartNmeaSource_Click" Padding="7" Margin="0,0,6,0"/>
                             <Button Content="Stop selected" Click="StopNmeaSource_Click" Padding="7"/>
                         </DockPanel>
-                        <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="AisDataText" Text="AIS targets: 0" FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                         <ListBox x:Name="AisTargetListBox" MinHeight="50" MaxHeight="150" Margin="0,0,0,8"/>
-                        <TextBlock Text="CPA threshold (NM) / TCPA window (minutes)" FontSize="9" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
+                        <TextBlock Text="CPA threshold (NM) / TCPA window (minutes)" FontSize="9" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,4"/>
                         <DockPanel Margin="0,0,0,6">
                             <TextBox x:Name="CpaThresholdBox" Text="1.0" Padding="5" Width="70" Margin="0,0,6,0"/>
                             <TextBox x:Name="CpaHorizonBox" Text="20" Padding="5" Width="70"/>
                             <Button Content="Apply" Click="ApplyCpaThresholds_Click" Padding="6" Margin="6,0,0,0"/>
                         </DockPanel>
                         <Button Content="Acknowledge selected target warning" Click="AcknowledgeCpaAlarm_Click" Padding="7" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="CpaAlarmHistoryText" Text="No saved CPA alarm transitions." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" MaxHeight="88" Margin="0,0,0,8"/>
-                        <TextBlock Text="CPA/TCPA are approximate situational-awareness estimates, not collision-avoidance alarms." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="CpaAlarmHistoryText" Text="No saved CPA alarm transitions." FontSize="9" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" MaxHeight="88" Margin="0,0,0,8"/>
+                        <TextBlock Text="CPA/TCPA are approximate situational-awareness estimates, not collision-avoidance alarms." FontSize="9" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,6">
                             <Button Content="Record NMEA…" Click="StartRecording_Click" Padding="7" Margin="0,0,6,0"/>
                             <Button Content="Stop recording" Click="StopRecording_Click" Padding="7"/>
                         </DockPanel>
                         <Button Content="Replay NMEA log…" Click="ReplayRecording_Click" Padding="7" Margin="0,0,0,8"/>
-                        <TextBlock x:Name="RecordingStatusText" Text="Recording stopped." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/></StackPanel></ScrollViewer></TabItem>
+                        <TextBlock x:Name="RecordingStatusText" Text="Recording stopped." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/></StackPanel></ScrollViewer></TabItem>
           <TabItem Header="Tools">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
               <StackPanel>
-                <TextBlock Text="MARINERS TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,12"/>
+                <TextBlock Text="MARINERS TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,4,0,12"/>
                 <TextBlock Text="Variable Range Marker (VRM) and Electronic Bearing Line (EBL)" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <TextBlock Text="Place a reference point and a second point on the chart. CaptMate displays the range in nautical miles, true bearing and a visual range circle. The measurement remains fixed while you pan or zoom." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,14"/>
-                <Button Content="Start VRM / EBL measurement" Click="StartVrmEbl_Click" Padding="10" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
+                <TextBlock Text="Place a reference point and a second point on the chart. CaptMate displays the range in nautical miles, true bearing and a visual range circle. The measurement remains fixed while you pan or zoom." FontSize="10" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                <Button Content="Start VRM / EBL measurement" Click="StartVrmEbl_Click" Padding="10" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
                 <Button Content="Clear measurement" Click="ClearVrmEbl_Click" Padding="9" Margin="0,8,0,0"/>
                 <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,16,0,0">
-                  <TextBlock Text="Measurement is a chart cursor aid only. Accuracy depends on chart projection, scale and source data; it is not a substitute for approved navigation equipment." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
+                  <TextBlock Text="Measurement is a chart cursor aid only. Accuracy depends on chart projection, scale and source data; it is not a substitute for approved navigation equipment." FontSize="10" Foreground="{DynamicResource WarningText}" TextWrapping="Wrap"/>
                 </Border>
               </StackPanel>
             </ScrollViewer>
@@ -208,74 +208,74 @@
           <TabItem Header="Mooring">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
               <StackPanel>
-                <TextBlock Text="BERTH MANAGEMENT" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,8"/>
-                <TextBlock Text="Navigation source for mooring" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <TextBlock Text="BERTH MANAGEMENT" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,4,0,8"/>
+                <TextBlock Text="Navigation source for mooring" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                 <ComboBox x:Name="MooringNmeaSourceBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="MooringNmeaSource_SelectionChanged" Padding="6" Margin="0,3,0,8"
                           ToolTip="Use one explicitly selected NMEA source for all mooring calculations"/>
                 <ListBox x:Name="BerthListBox" DisplayMemberPath="Name" SelectionChanged="BerthListBox_SelectionChanged" MinHeight="58" MaxHeight="110" Margin="0,0,0,8"/>
-                <TextBlock Text="Berth name" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <TextBlock Text="Berth name" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                 <TextBox x:Name="BerthNameBox" Text="New berth" Padding="6" Margin="0,3,0,7"/>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <StackPanel Margin="0,0,4,0">
-                    <TextBlock Text="Start latitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Start latitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="BerthStartLatBox" Text="25.0000" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="Start longitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Start longitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="BerthStartLonBox" Text="55.0000" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Margin="4,0,0,0">
-                    <TextBlock Text="End latitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="End latitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="BerthEndLatBox" Text="25.0010" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="End longitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="End longitude" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="BerthEndLonBox" Text="55.0000" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                 </Grid>
-                <Button Content="Save berth definition" Click="SaveBerth_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
-                <TextBlock Text="VESSEL GEOMETRY · METRES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,18,0,8"/>
-                <TextBlock Text="Saved vessel profile" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <Button Content="Save berth definition" Click="SaveBerth_Click" Padding="8" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
+                <TextBlock Text="VESSEL GEOMETRY · METRES" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,18,0,8"/>
+                <TextBlock Text="Saved vessel profile" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                 <ComboBox x:Name="MooringVesselProfileBox" DisplayMemberPath="Name" SelectedValuePath="Id"
                           SelectionChanged="MooringVesselProfile_SelectionChanged" Padding="6" Margin="0,3,0,7"/>
-                <TextBlock Text="Profile name" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <TextBlock Text="Profile name" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                 <TextBox x:Name="MooringVesselProfileNameBox" Padding="6" Margin="0,3,0,7"/>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <StackPanel Margin="0,0,4,0">
-                    <TextBlock Text="Length" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Length" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringLengthBox" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="GNSS forward offset" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="GNSS forward offset" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringAntennaForwardBox" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Margin="4,0,0,0">
-                    <TextBlock Text="Beam" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Beam" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringBeamBox" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="GNSS starboard offset" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="GNSS starboard offset" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringAntennaStarboardBox" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                 </Grid>
                 <Button Content="Save vessel profile" Click="SaveMooringVesselProfile_Click" Padding="7" Margin="0,0,0,8"/>
-                <TextBlock Text="ADVISORY THRESHOLDS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,14,0,8"/>
+                <TextBlock Text="ADVISORY THRESHOLDS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,14,0,8"/>
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <StackPanel Margin="0,0,4,0">
-                    <TextBlock Text="Caution clearance · m" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Caution clearance · m" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringCautionDistanceBox" Text="30" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="Warning clearance · m" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Warning clearance · m" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringWarningDistanceBox" Text="10" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="Critical clearance · m" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Critical clearance · m" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringCriticalDistanceBox" Text="3" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Margin="4,0,0,0">
-                    <TextBlock Text="Max closing speed · kn" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Max closing speed · kn" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringMaxClosingSpeedBox" Text="1" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="Max along-berth speed · kn" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Max along-berth speed · kn" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringMaxLateralSpeedBox" Text="0.5" Padding="6" Margin="0,3,0,6"/>
-                    <TextBlock Text="Maximum fix age · s" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBlock Text="Maximum fix age · s" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
                     <TextBox x:Name="MooringFixAgeBox" Text="3" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                 </Grid>
                 <Button Content="Save advisory thresholds" Click="SaveMooringLimits_Click" Padding="7" Margin="0,0,0,8"/>
                 <Button Content="Start mooring session" Click="StartMooringSession_Click" Padding="8" Margin="0,3,0,0"/>
-                <TextBlock Text="SESSION PHASE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,18,0,8"/>
+                <TextBlock Text="SESSION PHASE" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,18,0,8"/>
                 <WrapPanel>
                   <Button Content="Approach" Tag="Approach" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
                   <Button Content="Manoeuvring" Tag="Manoeuvring" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
@@ -284,18 +284,18 @@
                   <Button Content="Completed" Tag="Completed" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
                 </WrapPanel>
                 <TextBlock x:Name="MooringPhaseText" Text="No active mooring session." FontSize="11" FontWeight="SemiBold" Margin="0,5,0,8"/>
-                <TextBlock x:Name="MooringHistoryText" Text="No saved mooring events." TextWrapping="Wrap" FontSize="9" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,8"/>
-                <Button Content="Start live mooring advisory" Click="CalculateMooring_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
+                <TextBlock x:Name="MooringHistoryText" Text="No saved mooring events." TextWrapping="Wrap" FontSize="9" Foreground="{DynamicResource SecondaryText}" Margin="0,0,0,8"/>
+                <Button Content="Start live mooring advisory" Click="CalculateMooring_Click" Padding="8" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}" FontWeight="SemiBold"/>
                 <Button Content="Stop live advisory" Click="StopMooringMonitoring_Click" Padding="7" Margin="0,6,0,0"/>
                 <TextBlock x:Name="MooringResultText" Text="Awaiting berth selection and valid live navigation data." TextWrapping="Wrap" FontSize="11" Margin="0,10,0,8"/>
-                <TextBlock x:Name="MooringStatusText" Text="Mooring advisory is inactive." TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
-                <Border Background="#1D2D38" BorderBrush="#2B3B48" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,14,0,0">
-                  <TextBlock Text="Advisory only. Requires valid, fresh GNSS, true heading, SOG and COG. Verify berth survey, vessel dimensions, antenna offsets and sensor alignment. Not a certified docking aid; maintain visual lookout and bridge procedures." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
+                <TextBlock x:Name="MooringStatusText" Text="Mooring advisory is inactive." TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource SecondaryText}"/>
+                <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,14,0,0">
+                  <TextBlock Text="Advisory only. Requires valid, fresh GNSS, true heading, SOG and COG. Verify berth survey, vessel dimensions, antenna offsets and sensor alignment. Not a certified docking aid; maintain visual lookout and bridge procedures." FontSize="10" Foreground="{DynamicResource WarningText}" TextWrapping="Wrap"/>
                 </Border>
               </StackPanel>
             </ScrollViewer>
           </TabItem>
-          <TabItem Header="Settings"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
+          <TabItem Header="Settings"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="LatitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>
                         <TextBlock Text="Longitude (−180 to 180)" FontSize="11" Margin="0,0,0,5"/>
@@ -303,18 +303,18 @@
                         <TextBlock Text="Zoom level (0–22)" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="ZoomBox" Text="3" Padding="7" Margin="0,0,0,12"/>
                         <Button Content="Go to view" Click="GoToView_Click" Padding="8"/>
-                        <TextBlock Text="SOURCE STATUS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
-                        <TextBlock x:Name="SourceStatusText" Text="No source configured." FontSize="11" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
-                        <Border Background="#1D2D38" BorderBrush="#2B3B48" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,16,0,0">
-                            <TextBlock Text="Raster tile layers are not ENC. Verify chart source, edition, coverage and licensing; never rely on an unverified raster source as the sole means of navigation." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
+                        <TextBlock Text="SOURCE STATUS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryText}" Margin="0,24,0,10"/>
+                        <TextBlock x:Name="SourceStatusText" Text="No source configured." FontSize="11" Foreground="{DynamicResource SecondaryText}" TextWrapping="Wrap"/>
+                        <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,16,0,0">
+                            <TextBlock Text="Raster tile layers are not ENC. Verify chart source, edition, coverage and licensing; never rely on an unverified raster source as the sole means of navigation." FontSize="10" Foreground="{DynamicResource WarningText}" TextWrapping="Wrap"/>
                         </Border></StackPanel></ScrollViewer></TabItem>
         </TabControl>
       </Border>
     </Grid>
     <Border Grid.Row="3" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="0,1,0,0">
       <DockPanel Margin="12,0">
-        <TextBlock Text="CaptMate Windows · Pilot workspace" Foreground="{StaticResource SecondaryText}" FontSize="10" VerticalAlignment="Center"/>
-        <TextBlock Text="CPA / TCPA ARE ADVISORY · NOT A CERTIFIED COLLISION-AVOIDANCE SYSTEM" Foreground="#D4B06E" FontSize="9" VerticalAlignment="Center" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
+        <TextBlock Text="CaptMate Windows · Pilot workspace" Foreground="{DynamicResource SecondaryText}" FontSize="10" VerticalAlignment="Center"/>
+        <TextBlock Text="CPA / TCPA ARE ADVISORY · NOT A CERTIFIED COLLISION-AVOIDANCE SYSTEM" Foreground="{DynamicResource WarningText}" FontSize="9" VerticalAlignment="Center" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
       </DockPanel>
     </Border>
   </Grid>
