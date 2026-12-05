@@ -60,6 +60,7 @@ public sealed record MooringSensorTraceSummary(
     int IncompleteRequiredSamples,
     int EstimatedRequiredSamples,
     int InvalidRequiredSamples,
+    int StaleRequiredSamples,
     int MixedSourceSamples,
     IReadOnlyDictionary<string, int> MissingBySensor);
 
@@ -192,8 +193,12 @@ public sealed class MooringSensorTraceStore
 
     public async Task<MooringSensorTraceSummary> GetSummaryAsync(
         Guid sessionId,
+        TimeSpan? maximumAge = null,
         CancellationToken cancellationToken = default)
     {
+        maximumAge ??= TimeSpan.FromSeconds(3);
+        if (maximumAge <= TimeSpan.Zero || maximumAge > TimeSpan.FromMinutes(1))
+            throw new ArgumentOutOfRangeException(nameof(maximumAge));
         var samples = await GetSamplesAsync(sessionId, 100000, cancellationToken).ConfigureAwait(false);
         var missing = new Dictionary<string, int>(StringComparer.Ordinal)
         {
@@ -203,6 +208,7 @@ public sealed class MooringSensorTraceStore
         var incomplete = 0;
         var estimated = 0;
         var invalid = 0;
+        var stale = 0;
         var mixedSource = 0;
 
         foreach (var sample in samples)
@@ -224,9 +230,13 @@ public sealed class MooringSensorTraceStore
 
             if (required.Any(item => item.Quality is DataQuality.Invalid or DataQuality.Stale or DataQuality.Unavailable))
                 invalid++;
+            else if (required.Any(item => item.ReceivedAt is null ||
+                sample.RecordedAt - item.ReceivedAt > maximumAge.Value ||
+                item.ReceivedAt - sample.RecordedAt > TimeSpan.FromSeconds(2)))
+                stale++;
             else if (required.Any(item => item.Quality == DataQuality.Estimated))
                 estimated++;
-            else if (required.All(item => item.Quality == DataQuality.Valid))
+            else if (!missingRequired && required.All(item => item.Quality == DataQuality.Valid))
                 complete++;
 
             if (missingRequired) incomplete++;
@@ -238,7 +248,7 @@ public sealed class MooringSensorTraceStore
         return new MooringSensorTraceSummary(sessionId, samples.Count,
             samples.Count == 0 ? null : samples[0].RecordedAt,
             samples.Count == 0 ? null : samples[^1].RecordedAt,
-            complete, incomplete, estimated, invalid, mixedSource, missing);
+            complete, incomplete, estimated, invalid, stale, mixedSource, missing);
     }
 
     private static bool Present(MooringSensorReading reading) =>
