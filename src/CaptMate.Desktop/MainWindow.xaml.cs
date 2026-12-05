@@ -1150,6 +1150,13 @@ public partial class MainWindow : Window
         NmeaStatusText.Text = $"Stopped {profile.Name}.";
     }
 
+    private void MooringNmeaSource_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        RenderMooringOverlay();
+        if (_mooringLiveMonitoring)
+            RefreshMooringAdvisory();
+    }
+
     private void BerthListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (BerthListBox.SelectedItem is not BerthDefinition berth)
