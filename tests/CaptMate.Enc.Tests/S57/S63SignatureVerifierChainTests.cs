@@ -5,6 +5,7 @@ using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Operators;
 using Org.BouncyCastle.Crypto.Signers;
 using Org.BouncyCastle.Math;
 using Org.BouncyCastle.Security;
@@ -103,8 +104,9 @@ public sealed class S63SignatureVerifierChainTests
         generator.SetNotBefore(DateTime.UtcNow.AddDays(-1));
         generator.SetNotAfter(DateTime.UtcNow.AddDays(1));
         generator.SetPublicKey(pair.Public);
-        generator.SetSignatureAlgorithm("SHA1WITHDSA");
-        return generator.Generate(pair.Private);
+        var signatureFactory = new Asn1SignatureFactory(
+            "SHA1WITHDSA", pair.Private, new SecureRandom());
+        return generator.Generate(signatureFactory);
     }
 
     private static (BigInteger R, BigInteger S) Sign(
