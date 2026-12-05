@@ -27,6 +27,17 @@ public sealed class S52DepthPortrayalTests
         Assert.Equal(expected, actual);
     }
 
+    [Theory]
+    [InlineData("-2.0", "-0.1", S52DepthBand.VeryShallow)]
+    [InlineData("-2.0", "1.0", S52DepthBand.VeryShallow)]
+    [InlineData("-1.0", "4.0", S52DepthBand.Shallow)]
+    [InlineData("-1.0", "6.0", S52DepthBand.SafetyBand)]
+    public void SignedDepthValuesIncludingDryingHeightsAreAccepted(
+        string minimum, string maximum, S52DepthBand expected)
+    {
+        Assert.Equal(expected, S52Portrayal.ClassifyDepthArea(DepthArea(minimum, maximum)));
+    }
+
     [Fact]
     public void DepthAreaStyleUsesPaletteSpecificDepthBandColour()
     {
