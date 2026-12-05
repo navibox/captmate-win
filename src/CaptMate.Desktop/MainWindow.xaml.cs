@@ -18,6 +18,8 @@ using CaptMate.Core.Networking;
 using CaptMate.Core.Parsing;
 using CaptMate.Core.Diagnostics;
 using CaptMate.Core.S57;
+using CaptMate.Core.Mooring;
+using MooringGeoPosition = CaptMate.Core.Mooring.GeoPosition;
 
 namespace CaptMate.Desktop;
 
@@ -36,6 +38,10 @@ public partial class MainWindow : Window
     private readonly NmeaDiagnosticHistoryStore _diagnosticHistoryStore;
     private System.Windows.Threading.DispatcherTimer? _diagnosticHistoryTimer;
     private readonly RouteLibraryStore _routeLibraryStore;
+    private readonly BerthDefinitionStore _berthDefinitionStore;
+    private readonly List<BerthDefinition> _berthDefinitions = new();
+    private MooringStateMachine? _mooringSession;
+    private bool _mooringLiveMonitoring;
     private readonly List<NmeaConnectionProfile> _nmeaProfiles = new();
     private readonly HashSet<string> _runningNmeaSourceIds = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, NmeaNavigationProcessor> _navigationProcessors = new(StringComparer.Ordinal);
@@ -80,6 +86,9 @@ public partial class MainWindow : Window
         _routeLibraryStore = new RouteLibraryStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Routes"));
+        _berthDefinitionStore = new BerthDefinitionStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Mooring", "berths.db"));
         _diagnosticHistoryStore = new NmeaDiagnosticHistoryStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Diagnostics", "nmea-history.jsonl"));
