@@ -18,9 +18,9 @@ public sealed class S57EllipsoidalArcInterpolatorTests
             Arcs:
             [
                 new S57Arc(
-                    new S57Coordinate2D(0, 10_000),
+                    new S57Coordinate2D(10_000, 0),
                     new S57Coordinate2D(0, 0),
-                    new S57Coordinate2D(10_000, 0))
+                    new S57Coordinate2D(0, 10_000))
             ],
             EllipticalArcs: [],
             ControlPoints: []);
