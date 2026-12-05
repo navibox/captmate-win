@@ -942,6 +942,7 @@ public partial class MainWindow : Window
                 return new AisTargetDisplayRow(target.Mmsi, $"{prefix}{label} · CPA unavailable");
             }).ToArray();
             CpaAlarmStatusText.Text = "CPA advisory unavailable · own-ship position is missing; active warnings moved to data unavailable.";
+            RenderAisTargetVectors();
             return;
         }
 
@@ -974,6 +975,96 @@ public partial class MainWindow : Window
         var acknowledged = alarms.Count(item => item.State == CpaAlarmState.Acknowledged);
         var unavailable = alarms.Count(item => item.State == CpaAlarmState.DataUnavailable);
         CpaAlarmStatusText.Text = $"CPA advisory · {active} warning(s) · {acknowledged} acknowledged · {unavailable} data unavailable · threshold {_cpaThresholdNauticalMiles:F1} NM / {_cpaHorizonMinutes} min";
+        RenderAisTargetVectors();
+    }
+
+    private void RenderAisTargetVectors()
+    {
+        for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
+            if (ChartCanvas.Children[index] is FrameworkElement element &&
+                Equals(element.Tag, "ais-target-vector"))
+                ChartCanvas.Children.RemoveAt(index);
+
+        if (ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
+            return;
+
+        var now = DateTimeOffset.UtcNow;
+        var maximumAge = TimeSpan.FromMinutes(2);
+        foreach (var target in _aisTargets.GetSnapshot().Take(100))
+        {
+            if (!target.HasUsablePosition ||
+                target.LatitudeDegrees is null || target.LongitudeDegrees is null ||
+                !Fresh(target.LatitudeDegrees.ReceivedAt, now, maximumAge) ||
+                !Fresh(target.LongitudeDegrees.ReceivedAt, now, maximumAge))
+                continue;
+
+            var position = new GeoPosition(target.LatitudeDegrees.Value, target.LongitudeDegrees.Value);
+            var point = GeoToCanvasPoint(position);
+            if (point.X < -20 || point.X > ChartCanvas.ActualWidth + 20 ||
+                point.Y < -20 || point.Y > ChartCanvas.ActualHeight + 20)
+                continue;
+
+            var marker = new System.Windows.Shapes.Ellipse
+            {
+                Width = 10,
+                Height = 10,
+                Fill = Brushes.LimeGreen,
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                Tag = "ais-target-vector",
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(marker, point.X - 5);
+            Canvas.SetTop(marker, point.Y - 5);
+            Panel.SetZIndex(marker, 4200);
+            ChartCanvas.Children.Add(marker);
+
+            var hasFreshMotion =
+                target.CourseOverGroundDegrees?.IsUsable == true &&
+                target.SpeedOverGroundKnots?.IsUsable == true &&
+                Fresh(target.CourseOverGroundDegrees.ReceivedAt, now, maximumAge) &&
+                Fresh(target.SpeedOverGroundKnots.ReceivedAt, now, maximumAge);
+            if (hasFreshMotion)
+            {
+                var vectorDistanceNm = target.SpeedOverGroundKnots!.Value * (10.0 / 60.0);
+                if (vectorDistanceNm > 0.01)
+                {
+                    var endPosition = NavigationMath.Destination(position,
+                        target.CourseOverGroundDegrees!.Value, vectorDistanceNm);
+                    var endPoint = GeoToCanvasPoint(endPosition);
+                    var vector = new System.Windows.Shapes.Line
+                    {
+                        X1 = point.X,
+                        Y1 = point.Y,
+                        X2 = endPoint.X,
+                        Y2 = endPoint.Y,
+                        Stroke = Brushes.LimeGreen,
+                        StrokeThickness = 1.8,
+                        Tag = "ais-target-vector",
+                        IsHitTestVisible = false
+                    };
+                    Panel.SetZIndex(vector, 4199);
+                    ChartCanvas.Children.Add(vector);
+                }
+            }
+
+            var name = string.IsNullOrWhiteSpace(target.Name)
+                ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name;
+            var label = new TextBlock
+            {
+                Text = name,
+                Foreground = Brushes.White,
+                Background = new SolidColorBrush(Color.FromArgb(185, 8, 25, 20)),
+                FontSize = 9,
+                Padding = new Thickness(3, 1, 3, 1),
+                Tag = "ais-target-vector",
+                IsHitTestVisible = false
+            };
+            Canvas.SetLeft(label, point.X + 7);
+            Canvas.SetTop(label, point.Y + 5);
+            Panel.SetZIndex(label, 4201);
+            ChartCanvas.Children.Add(label);
+        }
     }
 
     private async Task PersistCpaAlarmTransitionsAsync(IReadOnlyList<CpaAlarmSnapshot> snapshots)
@@ -2342,6 +2433,7 @@ public partial class MainWindow : Window
             RenderOwnShipMotionOverlay();
             RenderMarinersOverlay();
             RenderMooringOverlay();
+            RenderAisTargetVectors();
             return;
         }
 
