@@ -178,6 +178,65 @@
               </StackPanel>
             </ScrollViewer>
           </TabItem>
+          <TabItem Header="Mooring">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
+              <StackPanel>
+                <TextBlock Text="BERTH MANAGEMENT" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,8"/>
+                <ListBox x:Name="BerthListBox" DisplayMemberPath="Name" SelectionChanged="BerthListBox_SelectionChanged" MinHeight="58" MaxHeight="110" Margin="0,0,0,8"/>
+                <TextBlock Text="Berth name" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <TextBox x:Name="BerthNameBox" Text="New berth" Padding="6" Margin="0,3,0,7"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,4,0">
+                    <TextBlock Text="Start latitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="BerthStartLatBox" Text="25.0000" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="Start longitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="BerthStartLonBox" Text="55.0000" Padding="6" Margin="0,3,0,6"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                    <TextBlock Text="End latitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="BerthEndLatBox" Text="25.0010" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="End longitude" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="BerthEndLonBox" Text="55.0000" Padding="6" Margin="0,3,0,6"/>
+                  </StackPanel>
+                </Grid>
+                <Button Content="Save berth definition" Click="SaveBerth_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
+                <TextBlock Text="VESSEL GEOMETRY · METRES" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,18,0,8"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,4,0">
+                    <TextBlock Text="Length" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringLengthBox" Text="100" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="GNSS forward offset" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringAntennaForwardBox" Text="0" Padding="6" Margin="0,3,0,6"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                    <TextBlock Text="Beam" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringBeamBox" Text="20" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="GNSS starboard offset" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringAntennaStarboardBox" Text="0" Padding="6" Margin="0,3,0,6"/>
+                  </StackPanel>
+                </Grid>
+                <Button Content="Start mooring session" Click="StartMooringSession_Click" Padding="8" Margin="0,3,0,0"/>
+                <TextBlock Text="SESSION PHASE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,18,0,8"/>
+                <WrapPanel>
+                  <Button Content="Approach" Tag="Approach" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
+                  <Button Content="Manoeuvring" Tag="Manoeuvring" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
+                  <Button Content="Alongside" Tag="Alongside" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
+                  <Button Content="Departing" Tag="Departing" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
+                  <Button Content="Completed" Tag="Completed" Click="MooringTransition_Click" Padding="7" Margin="0,0,5,5"/>
+                </WrapPanel>
+                <TextBlock x:Name="MooringPhaseText" Text="No active mooring session." FontSize="11" FontWeight="SemiBold" Margin="0,5,0,8"/>
+                <Button Content="Start live mooring advisory" Click="CalculateMooring_Click" Padding="8" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
+                <Button Content="Stop live advisory" Click="StopMooringMonitoring_Click" Padding="7" Margin="0,6,0,0"/>
+                <TextBlock x:Name="MooringResultText" Text="Awaiting berth selection and valid live navigation data." TextWrapping="Wrap" FontSize="11" Margin="0,10,0,8"/>
+                <TextBlock x:Name="MooringStatusText" Text="Mooring advisory is inactive." TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                <Border Background="#1D2D38" BorderBrush="#2B3B48" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,14,0,0">
+                  <TextBlock Text="Advisory only. Requires valid, fresh GNSS, true heading, SOG and COG. Verify berth survey, vessel dimensions, antenna offsets and sensor alignment. Not a certified docking aid; maintain visual lookout and bridge procedures." FontSize="10" Foreground="#D4B06E" TextWrapping="Wrap"/>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
           <TabItem Header="Settings"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"><StackPanel><TextBlock Text="VIEW CENTER" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,24,0,10"/>
                         <TextBlock Text="Latitude (−90 to 90)" FontSize="11" Margin="0,0,0,5"/>
                         <TextBox x:Name="LatitudeBox" Text="0" Padding="7" Margin="0,0,0,9"/>

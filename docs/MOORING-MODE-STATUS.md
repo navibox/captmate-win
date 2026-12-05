@@ -1,0 +1,25 @@
+# Mooring mode status
+
+The Windows pilot workspace now includes an operator-facing mooring panel backed by the platform-independent mooring calculation engine.
+
+## Available workflow
+
+- Store named straight berth faces locally in the user's CaptMate data directory using SQLite.
+- Configure vessel length, beam, and GNSS antenna offsets relative to the vessel centre.
+- Start an operator-controlled session and record phase transitions in the in-memory session history.
+- Start or stop live advisory calculations using the current NMEA own-ship solution.
+- Display hull-to-berth clearance, antenna-to-berth distance, along-berth position, closing speed, along-berth speed, estimated hull-contact time, and threshold alerts.
+
+Live calculation requires fresh, usable GNSS position, true heading, SOG and COG. Missing, stale, invalid or inconsistent inputs are rejected rather than filled with assumed values.
+
+## Deliberate limitations
+
+- This is advisory software, not a certified docking aid, dynamic positioning system, or replacement for lookout, bridge procedures, pilot/tug advice or approved sensors.
+- Berth geometry is currently a single straight face in WGS-84 coordinates. Curved quays, multiple faces, fenders, bollards, tide/current, wind, squat, under-keel clearance and vessel-specific hull polygons are not modelled.
+- Vessel geometry is a rectangular footprint. The local tangent-plane approximation is intended for local manoeuvring extents and requires further validation for large dimensions or high latitudes.
+- GNSS antenna offsets and vessel dimensions are operator-entered and must be independently verified.
+- Mooring phase events are currently held in memory for the active application session; durable session history, audit export and recovery are not yet implemented.
+- Thresholds are configurable in the core API but are not yet exposed in the WPF panel.
+- Live integration currently uses the application's NMEA-derived own-ship state. Sensor fusion, independent heading/GNSS integrity monitoring and real-vessel acceptance testing remain outstanding.
+
+Do not use the advisory display as the sole basis for vessel manoeuvring or berthing decisions.
