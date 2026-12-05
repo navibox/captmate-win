@@ -31,6 +31,31 @@ public static class NavigationMath
     public static double DistanceNauticalMiles(GeoPosition from, GeoPosition to) =>
         DistanceMeters(from, to) / MetersPerNauticalMile;
 
+    /// <summary>Returns the WGS-84 great-circle destination for a true bearing and distance.</summary>
+    public static GeoPosition Destination(
+        GeoPosition origin,
+        double bearingTrueDegrees,
+        double distanceNauticalMiles)
+    {
+        if (!double.IsFinite(origin.LatitudeDegrees) || origin.LatitudeDegrees is < -90 or > 90 ||
+            !double.IsFinite(origin.LongitudeDegrees) || origin.LongitudeDegrees is < -180 or > 180)
+            throw new ArgumentOutOfRangeException(nameof(origin), "Origin must be a valid WGS-84 position.");
+        if (!double.IsFinite(distanceNauticalMiles) || distanceNauticalMiles < 0)
+            throw new ArgumentOutOfRangeException(nameof(distanceNauticalMiles));
+        var bearing = DegreesToRadians(NormalizeBearing(bearingTrueDegrees));
+        var angularDistance = distanceNauticalMiles * MetersPerNauticalMile / EarthMeanRadiusMeters;
+        var latitude1 = DegreesToRadians(origin.LatitudeDegrees);
+        var longitude1 = DegreesToRadians(origin.LongitudeDegrees);
+        var sinLatitude2 = Math.Sin(latitude1) * Math.Cos(angularDistance) +
+                           Math.Cos(latitude1) * Math.Sin(angularDistance) * Math.Cos(bearing);
+        var latitude2 = Math.Asin(Math.Clamp(sinLatitude2, -1, 1));
+        var longitude2 = longitude1 + Math.Atan2(
+            Math.Sin(bearing) * Math.Sin(angularDistance) * Math.Cos(latitude1),
+            Math.Cos(angularDistance) - Math.Sin(latitude1) * Math.Sin(latitude2));
+        var longitudeDegrees = (RadiansToDegrees(longitude2) + 540) % 360 - 180;
+        return new GeoPosition(RadiansToDegrees(latitude2), longitudeDegrees);
+    }
+
     /// <summary>
     /// Signed cross-track distance from the great-circle leg. Positive values
     /// indicate a position to starboard of the leg's initial course.
