@@ -46,7 +46,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="CAPTMATE" Foreground="White" FontSize="19" FontWeight="Bold" CharacterSpacing="1.2"/>
+                    <TextBlock Text="CAPTMATE" Foreground="White" FontSize="19" FontWeight="Bold"/>
                     <TextBlock Text="ELECTRONIC CHART DISPLAY" Foreground="#9DB7C4" FontSize="9" Margin="1,2,0,0"/>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -89,7 +89,7 @@
             <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="5">
                 <DockPanel Margin="12">
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                        <TextBlock Text="CHART CONTENT" FontSize="10" FontWeight="Bold" Foreground="#66808E" CharacterSpacing="1"/>
+                        <TextBlock Text="CHART CONTENT" FontSize="10" FontWeight="Bold" Foreground="#66808E"/>
                         <TextBlock Text="Layers" FontSize="20" FontWeight="SemiBold" Foreground="#173B4D" Margin="0,3,0,0"/>
                         <TextBlock Text="S-57 object classes" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,2,0,0"/>
                         <Separator Margin="0,11,0,3" Background="#E5EBEF"/>
@@ -132,7 +132,7 @@
             <Border Grid.Column="4" Background="White" BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" CornerRadius="5">
                 <DockPanel Margin="12">
                     <StackPanel DockPanel.Dock="Top">
-                        <TextBlock Text="FEATURE DATA" FontSize="10" FontWeight="Bold" Foreground="#66808E" CharacterSpacing="1"/>
+                        <TextBlock Text="FEATURE DATA" FontSize="10" FontWeight="Bold" Foreground="#66808E"/>
                         <TextBlock Text="Object inspector" FontSize="20" FontWeight="SemiBold" Foreground="#173B4D" Margin="0,3,0,0"/>
                         <TextBlock Text="Search decoded feature attributes" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,2,0,10"/>
                         <TextBox x:Name="SearchBox" Height="33" VerticalContentAlignment="Center"
