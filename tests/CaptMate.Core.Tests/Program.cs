@@ -608,10 +608,11 @@ static void TestCpaAlarmMonitor()
         MinimumCpaNauticalMiles: 1,
         WarningHorizon: TimeSpan.FromHours(4),
         MaximumDataAge: TimeSpan.FromMinutes(2)));
-    Assert.Equal(CpaAlarmState.Warning,
-        ownShipLossMonitor.Evaluate(ownShip, [target], now).Single().State);
+    Assert(ownShipLossMonitor.Evaluate(ownShip, [target], now).Single().State == CpaAlarmState.Warning,
+        "A converging target should raise a warning before own-ship data is lost.");
     var ownShipLost = ownShipLossMonitor.Evaluate(new VesselState(), [target], now.AddSeconds(1)).Single();
-    Assert.Equal(CpaAlarmState.DataUnavailable, ownShipLost.State);
+    Assert(ownShipLost.State == CpaAlarmState.DataUnavailable,
+        "An active CPA warning must move to data unavailable when own-ship state disappears.");
 
     var clearedTarget = target with
     {
