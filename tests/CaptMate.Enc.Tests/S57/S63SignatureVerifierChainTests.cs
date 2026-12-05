@@ -118,8 +118,13 @@ public sealed class S63SignatureVerifierChainTests
         return (signature[0], signature[1]);
     }
 
-    private static string Element(string name, BigInteger value) =>
-        $"// {name}\n{value.ToString(16).ToUpperInvariant()}.\n";
+    private static string Element(string name, BigInteger value)
+    {
+        var hex = value.ToString(16).ToUpperInvariant();
+        if (hex.Length % 2 != 0)
+            hex = "0" + hex;
+        return $"// {name}\n{hex}.\n";
+    }
 
     private static string Element(string name, BigInteger value, int byteLength)
     {
