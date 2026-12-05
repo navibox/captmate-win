@@ -26,7 +26,7 @@ public sealed class AisTargetStore
     public bool Apply(AisDecodedMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        if (message.Mmsi == 0) return false;
+        if (message.Mmsi is 0 or > 999999999) return false;
 
         var isDynamic = message.MessageType is 1 or 2 or 3 or 4 or 9 or 11 or 18 or 19 or 21;
         var isStatic = message.MessageType is 5 or 19 or 21 or 24;
