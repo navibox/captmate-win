@@ -141,6 +141,19 @@ public partial class MainWindow : Window
 
         try
         {
+            await _berthDefinitionStore.InitializeAsync();
+            _berthDefinitions.AddRange(await _berthDefinitionStore.GetAllAsync());
+            BerthListBox.ItemsSource = _berthDefinitions.ToArray();
+            if (_berthDefinitions.Count > 0)
+                BerthListBox.SelectedIndex = 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            MooringStatusText.Text = $"Berth catalogue could not be loaded: {exception.Message}";
+        }
+
+        try
+        {
             var routeEntries = await _routeLibraryStore.LoadAllAsync();
             _routes.AddRange(routeEntries.Where(item => item.IsValid).Select(item => item.Route!));
             RouteListBox.ItemsSource = _routes.ToArray();
