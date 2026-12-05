@@ -12,10 +12,44 @@ namespace CaptMate.Core.S57;
 /// Verifies the two-level S-63 signature chain using an independently installed IHO.CRT.
 /// The certificate is supplied by the operator; no trust anchor is downloaded or bundled.
 /// </summary>
-public sealed class S63SignatureVerifier(byte[] ihoCertificateBytes) : IS63SignatureVerifier
+public sealed class S63SignatureVerifier : IS63SignatureVerifier
 {
-    private readonly byte[] _ihoCertificateBytes =
-        ihoCertificateBytes?.ToArray() ?? throw new ArgumentNullException(nameof(ihoCertificateBytes));
+    private readonly byte[] _ihoCertificateBytes;
+
+    /// <summary>
+    /// Installs an IHO certificate only when its SHA-256 fingerprint matches
+    /// a value independently obtained from the IHO Scheme Administrator.
+    /// A certificate file supplied alongside an exchange set is not trusted
+    /// merely because it can verify that exchange set's server signature.
+    /// </summary>
+    public S63SignatureVerifier(byte[] ihoCertificateBytes, string expectedIhoCertificateSha256)
+    {
+        ArgumentNullException.ThrowIfNull(ihoCertificateBytes);
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedIhoCertificateSha256);
+        if (ihoCertificateBytes.Length == 0)
+            throw new ArgumentException("IHO certificate bytes cannot be empty.", nameof(ihoCertificateBytes));
+
+        var normalizedFingerprint = expectedIhoCertificateSha256
+            .Replace(":", string.Empty, StringComparison.Ordinal)
+            .Replace(" ", string.Empty, StringComparison.Ordinal)
+            .Trim();
+        if (normalizedFingerprint.Length != 64 ||
+            !normalizedFingerprint.All(Uri.IsHexDigit))
+            throw new ArgumentException(
+                "Expected IHO certificate SHA-256 fingerprint must contain exactly 64 hexadecimal characters.",
+                nameof(expectedIhoCertificateSha256));
+
+        var expected = Convert.FromHexString(normalizedFingerprint);
+        var actual = SHA256.HashData(ihoCertificateBytes);
+        if (!CryptographicOperations.FixedTimeEquals(actual, expected))
+            throw new InvalidDataException(
+                "Installed IHO certificate fingerprint does not match the independently trusted SHA-256 fingerprint.");
+
+        _ihoCertificateBytes = ihoCertificateBytes.ToArray();
+        IhoCertificateSha256 = Convert.ToHexString(actual);
+    }
+
+    public string IhoCertificateSha256 { get; }
 
     public void Verify(Stream encryptedCell, Stream signatureFile, string cellName)
     {
