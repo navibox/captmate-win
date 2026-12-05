@@ -20,6 +20,12 @@ public sealed class S52PortrayalTests
  [InlineData(S52ColorScheme.Night, 0xFF000B18u)]
  public void WaterBackgroundMatchesSelectedPalette(S52ColorScheme scheme, uint expected)
  { Assert.Equal(expected, S52Portrayal.GetBackgroundArgb(scheme)); }
+ [Theory]
+ [InlineData(S52Portrayal.Lights, S52SymbolShape.Star)]
+ [InlineData(S52Portrayal.Wrecks, S52SymbolShape.Cross)]
+ [InlineData(S52Portrayal.Sounding, S52SymbolShape.Circle)]
+ public void PointFeaturesExposeDistinctMarkerShapes(ushort objectClass, S52SymbolShape expected)
+ { Assert.Equal(expected, S52Portrayal.Resolve(objectClass, 1).SymbolShape); }
  [Fact] public void UnknownClassesUsePrimitiveFallback()
  { Assert.True(S52Portrayal.Resolve(ushort.MaxValue,1).SymbolRadius>0); Assert.True(S52Portrayal.Resolve(ushort.MaxValue,2).LineWidth>0); }
 }
