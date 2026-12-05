@@ -128,7 +128,7 @@ public sealed class S63CellDecryptor : IS63CellDecryptor
             throw new InvalidDataException($"Decompressed S-63 ENC cell exceeds the {maximumDecompressedBytes} byte safety limit.");
 
         using var entryStream = entry.Open();
-        var output = new MemoryStream((int)Math.Min(entry.Length, maximumDecompressedBytes));
+        var output = new MemoryStream((int)Math.Min(entry.Length, 4L * 1024 * 1024));
         var buffer = new byte[64 * 1024];
         long total = 0;
         while (true)
