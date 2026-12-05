@@ -25,7 +25,7 @@ public sealed class S57ProjectedGeometryConversionTests
 
         var geographic = store.ToGeographic(
             new S57CoordinateMultipliers(1000, 1000, S57CoordinateUnits.Projected),
-            projection);
+            50_000, projection);
         var converted = geographic.Get(new S57SpatialRecordReference(110, 1));
         var coordinate = Assert.Single(converted.RealCoordinates2D);
 
@@ -52,7 +52,7 @@ public sealed class S57ProjectedGeometryConversionTests
 
         var geographic = store.ToGeographic(
             new S57CoordinateMultipliers(1000, 100, S57CoordinateUnits.Projected),
-            projection);
+            50_000, projection);
         var converted = geographic.Get(new S57SpatialRecordReference(110, 2));
         var coordinate = Assert.Single(converted.RealCoordinates3D);
 
@@ -68,6 +68,6 @@ public sealed class S57ProjectedGeometryConversionTests
 
         Assert.Throws<ArgumentException>(() => store.ToGeographic(
             new S57CoordinateMultipliers(1, 1, S57CoordinateUnits.Geographic),
-            CreateProjection()));
+            50_000, CreateProjection()));
     }
 }

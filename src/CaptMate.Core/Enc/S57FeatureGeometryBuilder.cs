@@ -51,12 +51,15 @@ public sealed class S57VectorRecordStore
     /// </summary>
     public S57VectorRecordStore ToGeographic(
         S57CoordinateMultipliers multipliers,
+        long compilationScale,
         S57TransverseMercatorProjection projection)
     {
         ArgumentNullException.ThrowIfNull(multipliers);
         ArgumentNullException.ThrowIfNull(projection);
         if (multipliers.Units != S57CoordinateUnits.Projected)
             throw new ArgumentException("Projected coordinate multipliers are required.", nameof(multipliers));
+        if (compilationScale <= 0)
+            throw new ArgumentOutOfRangeException(nameof(compilationScale));
 
         GeoPosition Convert(double easting, double northing)
         {
@@ -84,10 +87,6 @@ public sealed class S57VectorRecordStore
                 ((record.Coordinates2D.Count != 0 || record.RealCoordinates2D.Count != 0) &&
                  (record.Coordinates3D.Count != 0 || record.RealCoordinates3D.Count != 0)))
                 throw new Iso8211Exception("Projected S-57 vector record contains mixed or conflicting coordinate encodings.");
-            if (record.ArcCurves.Count != 0)
-                throw new NotSupportedException(
-                    "Projected S-57 curved edges must be densified in their projected plane before inverse projection.");
-
             var real2D = record.Coordinates2D.Select(coordinate =>
             {
                 var position = Convert(
@@ -103,6 +102,47 @@ public sealed class S57VectorRecordStore
                     DecimalCoordinate(position.LatitudeDegrees),
                     DecimalCoordinate(position.LongitudeDegrees));
             })).ToArray();
+
+            if (record.ArcCurves.Count != 0)
+            {
+                if (real2D.Length != 0 || record.Coordinates3D.Count != 0 || record.RealCoordinates3D.Count != 0)
+                    throw new Iso8211Exception("Projected S-57 curved edges cannot mix curve definitions with coordinate tuples.");
+                var curvePath = new List<GeoPosition>();
+                foreach (var definition in record.ArcCurves)
+                {
+                    if (definition.Surface != S57ConstructionSurface.Planar ||
+                        definition.Type is not (S57ArcCurveType.ArcThreePointCentre or S57ArcCurveType.EllipticalArc))
+                        throw new NotSupportedException(
+                            "Projected curved edges currently support planar circular and elliptical arcs only.");
+                    var paths = S57PlanarArcInterpolator.Interpolate(
+                        definition, compilationScale, multipliers.CoordinateMultiplier,
+                        projection.ProjectedUnitsPerMeter);
+                    foreach (var path in paths)
+                    {
+                        if (path.Count < 2)
+                            throw new Iso8211Exception("Projected S-57 curve segment must contain at least two points.");
+                        var convertedPath = path.Select(point => Convert((double)point.X, (double)point.Y)).ToArray();
+                        if (curvePath.Count != 0)
+                        {
+                            if (curvePath[^1] != convertedPath[0])
+                                throw new Iso8211Exception("Consecutive projected S-57 curve segments do not share an endpoint.");
+                            curvePath.AddRange(convertedPath.Skip(1));
+                        }
+                        else
+                        {
+                            curvePath.AddRange(convertedPath);
+                        }
+                    }
+                }
+                if (curvePath.Count < 2)
+                    throw new Iso8211Exception("Projected S-57 curved edge must contain at least two interpolated points.");
+                var usablePath = record.Pointers.Count == 0
+                    ? curvePath
+                    : curvePath.Skip(1).SkipLast(1).ToList();
+                real2D = usablePath.Select(position => new S57RealCoordinate2D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees))).ToArray();
+            }
 
             var real3D = record.Coordinates3D.Select(coordinate =>
             {
@@ -127,7 +167,8 @@ public sealed class S57VectorRecordStore
                 Coordinates2D = Array.Empty<S57Coordinate2D>(),
                 Coordinates3D = Array.Empty<S57Coordinate3D>(),
                 RealCoordinates2D = real2D,
-                RealCoordinates3D = real3D
+                RealCoordinates3D = real3D,
+                ArcCurves = Array.Empty<S57ArcCurveDefinition>()
             });
         }
 
@@ -217,7 +258,7 @@ public static class S57FeatureGeometryBuilder
                 "Projection ellipsoid and Helmert source ellipsoid must match.", nameof(datumTransform));
 
         var geographicRecords = spatialRecords.ToGeographic(
-            dataSetParameters.CoordinateMultipliers, projection);
+            dataSetParameters.CoordinateMultipliers, dataSetParameters.CompilationScale, projection);
         var geographicMultipliers = new S57CoordinateMultipliers(
             1, 1, S57CoordinateUnits.Geographic);
         var sourceGeometry = BuildCore(feature, geographicRecords,
