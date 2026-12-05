@@ -92,7 +92,7 @@
 - [ ] Scale-dependent rendering, decluttering and chart settings.
 - [ ] ENC safety validation and independent test-cell verification before any navigation-use claim.
 
-## Stage 6 — Navigation and AIS UI (basic route and AIS workspace in progress)
+## Stage 6 — Navigation and AIS UI (route construction, AIS vectors and alarm history integrated; safety validation remains planned)
 - [x] Decode RMC/GGA/VTG/HDT/ROT into quality-tagged own-ship state; reject invalid checksums and no-fix positions.
 - [x] Route waypoint/leg models, great-circle distance, bearing, XTE, along-track distance and speed-qualified ETA.
 - [x] Secure GPX 1.1 route import/export, WPF route overlay, active-leg selection, bearing/XTE/remaining-distance and freshness-qualified ETA.
@@ -100,12 +100,13 @@
 - [x] WPF TCP/UDP source profile controls, live source lifecycle, own-ship RMC/GGA/VTG/HDT/ROT status and AIS target count.
 - [x] Persist validated TCP/UDP NMEA source profiles in per-user settings.
 - [x] AIS target list with freshness-aware approximate CPA/TCPA advisory, configurable threshold and horizon, warning state and acknowledgement lifecycle.
-- [ ] Render AIS target vectors and complete the full alarm lifecycle UX.
+- [x] Render fresh AIS target markers and course vectors; expire stale targets and close CPA alarm lifecycle when targets become unavailable.
 - [x] Persist CPA alarm transitions in append-only JSONL history, restore history on startup and report corrupt/unreadable history without silently replacing it.
 - [x] Persist imported GPX routes in a per-user route library and isolate malformed files during startup restore.
 - [x] Basic chart-click route construction with draft polyline, waypoint undo, route naming and persistent route-library save.
 - [x] Saved waypoint rename, reorder and removal with atomic GPX library updates.
-- [ ] Chart-drag waypoint repositioning, route catalogue management and route safety validation.
+- [x] Chart-drag waypoint repositioning, saved waypoint rename/reorder/removal, route-library deletion and catalogue refresh.
+- [ ] Route safety validation, including chart coverage, hazards, depth constraints and operator-confirmed passage checks.
 
 ## Stage 7 — DOCK, mooring and vessel motion (operator advisory workflow in progress)
 - [x] Short-horizon constant-speed/constant-ROT kinematic position prediction with explicit freshness requirements, quality note and WPF chart overlay.
