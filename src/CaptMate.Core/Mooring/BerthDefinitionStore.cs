@@ -76,7 +76,9 @@ public sealed class BerthDefinitionStore
         Validate(berth);
         await using var connection = new SqliteConnection(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        using var transaction = connection.BeginTransaction();
         await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO Berths (Id, Name, StartLatitude, StartLongitude, EndLatitude, EndLongitude)
             VALUES ($id, $name, $startLat, $startLon, $endLat, $endLon)
@@ -96,6 +98,7 @@ public sealed class BerthDefinitionStore
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
         await using var verticesCommand = connection.CreateCommand();
+        verticesCommand.Transaction = transaction;
         verticesCommand.CommandText = "DELETE FROM BerthVertices WHERE BerthId = $id;";
         verticesCommand.Parameters.AddWithValue("$id", berth.Id);
         await verticesCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
@@ -104,6 +107,7 @@ public sealed class BerthDefinitionStore
         for (var i = 0; i < points.Length; i++)
         {
             await using var insertVertex = connection.CreateCommand();
+            insertVertex.Transaction = transaction;
             insertVertex.CommandText = """
                 INSERT INTO BerthVertices (BerthId, Sequence, Latitude, Longitude)
                 VALUES ($id, $sequence, $latitude, $longitude);
@@ -114,6 +118,7 @@ public sealed class BerthDefinitionStore
             insertVertex.Parameters.AddWithValue("$longitude", points[i].Longitude);
             await insertVertex.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+        transaction.Commit();
     }
 
     public async Task<IReadOnlyList<BerthDefinition>> GetAllAsync(
