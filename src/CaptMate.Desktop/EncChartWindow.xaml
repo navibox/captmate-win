@@ -51,6 +51,14 @@
                         <TextBox x:Name="SearchBox" Height="32" VerticalContentAlignment="Center"
                                  KeyDown="SearchBox_KeyDown" ToolTip="Enter attribute text and press Enter"/>
                         <Button Content="Search" Margin="0,6,0,12" Padding="8,6" Click="Search_Click"/>
+                        <ListBox x:Name="SearchResultsList" MaxHeight="220" Margin="0,0,0,10"
+                                 SelectionChanged="SearchResultsList_SelectionChanged" BorderThickness="0">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="3,5"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
                         <Separator/>
                     </StackPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto">

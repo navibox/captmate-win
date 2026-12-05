@@ -305,15 +305,32 @@ public partial class EncChartWindow : Window
 
     private void SearchFeatures()
     {
-        if (_chart is null || string.IsNullOrWhiteSpace(SearchBox.Text)) return;
-        var match = _chart.Features.Values.FirstOrDefault(feature =>
-            feature.Attributes.Any(attribute => attribute.Value.Contains(SearchBox.Text, StringComparison.OrdinalIgnoreCase)));
-        if (match is null)
+        if (_chart is null || string.IsNullOrWhiteSpace(SearchBox.Text))
         {
-            MessageBox.Show(this, "No matching feature was found.", "Search", MessageBoxButton.OK, MessageBoxImage.Information);
+            SearchResultsList.ItemsSource = null;
             return;
         }
-        ShowFeature(match);
-        ChartView.FocusFeature(match);
+
+        var results = _chart.SearchAttributes(SearchBox.Text.Trim())
+            .Select(feature => new FeatureSearchResult(feature,
+                $"Class {feature.Frid.ObjectClass} · Record {feature.Frid.RecordId} · " +
+                string.Join(", ", feature.Attributes
+                    .Where(attribute => attribute.Value.Contains(SearchBox.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+                    .Select(attribute => $"{attribute.SourceTag}: {attribute.Value}"))))
+            .ToArray();
+
+        SearchResultsList.ItemsSource = results;
+        if (results.Length == 0)
+            MessageBox.Show(this, "No matching feature was found.", "Search", MessageBoxButton.OK, MessageBoxImage.Information);
+        else
+            SearchResultsList.SelectedIndex = 0;
     }
-}
+
+    private void SearchResultsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SearchResultsList.SelectedItem is not FeatureSearchResult result) return;
+        ShowFeature(result.Feature);
+        ChartView.FocusFeature(result.Feature);
+    }
+
+    private sealed record FeatureSearchResult(FeatureObject Feature, string Summary);}
