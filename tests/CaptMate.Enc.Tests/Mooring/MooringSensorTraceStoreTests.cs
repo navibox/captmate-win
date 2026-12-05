@@ -79,6 +79,25 @@ public sealed class MooringSensorTraceStoreTests
     }
 
     [Fact]
+    public async Task ReportsRequiredReadingsThatWereAlreadyStaleWhenRecorded()
+    {
+        var path = DatabasePath();
+        try
+        {
+            var sessionId = await CreateSessionAsync(path);
+            var store = new MooringSensorTraceStore(path);
+            await store.InitializeAsync();
+            await store.AppendAsync(CreateSample(sessionId, Start.AddSeconds(10), "nmea-1"));
+
+            var summary = await store.GetSummaryAsync(sessionId, TimeSpan.FromSeconds(3));
+
+            Assert.Equal(0, summary.CompleteRequiredSamples);
+            Assert.Equal(1, summary.StaleRequiredSamples);
+        }
+        finally { Cleanup(path); }
+    }
+
+    [Fact]
     public async Task RejectsOutOfOrderSensorSamples()
     {
         var path = DatabasePath();
