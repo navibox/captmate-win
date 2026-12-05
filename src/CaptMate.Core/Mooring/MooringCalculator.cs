@@ -254,10 +254,18 @@ public static class MooringCalculator
             o.SpeedOverGroundKnots is double s && (!double.IsFinite(s) || s < 0) ||
             o.CourseOverGroundTrueDegrees is double c && !double.IsFinite(c))
             throw new ArgumentOutOfRangeException(nameof(o), "Navigation values must be finite and SOG cannot be negative.");
-        if (l.MaximumFixAge <= TimeSpan.Zero || l.CautionDistanceMetres < l.WarningDistanceMetres ||
-            l.WarningDistanceMetres < l.CriticalDistanceMetres || l.CriticalDistanceMetres < 0 ||
-            l.MaximumClosingSpeedKnots < 0 || l.MaximumLateralSpeedKnots < 0)
-            throw new ArgumentException("Mooring limits are inconsistent.", nameof(l));
+        if (l.MaximumFixAge <= TimeSpan.Zero ||
+            !double.IsFinite(l.CautionDistanceMetres) ||
+            !double.IsFinite(l.WarningDistanceMetres) ||
+            !double.IsFinite(l.CriticalDistanceMetres) ||
+            !double.IsFinite(l.MaximumClosingSpeedKnots) ||
+            !double.IsFinite(l.MaximumLateralSpeedKnots) ||
+            l.CautionDistanceMetres < l.WarningDistanceMetres ||
+            l.WarningDistanceMetres < l.CriticalDistanceMetres ||
+            l.CriticalDistanceMetres < 0 ||
+            l.MaximumClosingSpeedKnots < 0 ||
+            l.MaximumLateralSpeedKnots < 0)
+            throw new ArgumentException("Mooring limits must be finite, non-negative and ordered from caution to critical.", nameof(l));
     }
 
     private static void ValidatePosition(GeoPosition p, string name)
