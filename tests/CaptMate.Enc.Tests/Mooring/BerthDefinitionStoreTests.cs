@@ -95,7 +95,7 @@ public sealed class BerthDefinitionStoreTests
 
             await store.SaveAsync(berth);
             var loaded = Assert.Single(await store.GetAllAsync());
-            Assert.Equal(fixtures, loaded.Fixtures);
+            Assert.Equal(fixtures.OrderBy(item => item.Id), loaded.Fixtures);
 
             await store.SaveAsync(loaded with { Fixtures = [fixtures[1]] });
             var updated = Assert.Single(await store.GetAllAsync());
