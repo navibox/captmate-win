@@ -43,6 +43,92 @@ public sealed class S57VectorRecordStore
         _records = index;
     }
 
+    /// <summary>
+    /// Converts every projected coordinate in this store to geographic
+    /// coordinates using an explicitly supplied Transverse Mercator definition.
+    /// Curved records are rejected until their planar curve controls are
+    /// densified in projected space before inverse projection.
+    /// </summary>
+    public S57VectorRecordStore ToGeographic(
+        S57CoordinateMultipliers multipliers,
+        S57TransverseMercatorProjection projection)
+    {
+        ArgumentNullException.ThrowIfNull(multipliers);
+        ArgumentNullException.ThrowIfNull(projection);
+        if (multipliers.Units != S57CoordinateUnits.Projected)
+            throw new ArgumentException("Projected coordinate multipliers are required.", nameof(multipliers));
+
+        GeoPosition Convert(double easting, double northing)
+        {
+            if (!double.IsFinite(easting) || !double.IsFinite(northing))
+                throw new Iso8211Exception("Projected S-57 coordinate must be finite.");
+            return projection.Unproject(new S57ProjectedCoordinate(easting, northing));
+        }
+
+        decimal DecimalCoordinate(double value)
+        {
+            if (!double.IsFinite(value))
+                throw new Iso8211Exception("Projected coordinate conversion produced a non-finite geographic value.");
+            try { return checked((decimal)value); }
+            catch (OverflowException exception)
+            {
+                throw new Iso8211Exception($"Projected coordinate cannot be represented as a decimal: {exception.Message}");
+            }
+        }
+
+        var converted = new List<S57VectorRecord>(_records.Count);
+        foreach (var record in _records.Values)
+        {
+            if (record.ArcCurves.Count != 0)
+                throw new NotSupportedException(
+                    "Projected S-57 curved edges must be densified in their projected plane before inverse projection.");
+
+            var real2D = record.Coordinates2D.Select(coordinate =>
+            {
+                var position = Convert(
+                    coordinate.X / (double)multipliers.CoordinateMultiplier,
+                    coordinate.Y / (double)multipliers.CoordinateMultiplier);
+                return new S57RealCoordinate2D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees));
+            }).Concat(record.RealCoordinates2D.Select(coordinate =>
+            {
+                var position = Convert((double)coordinate.X, (double)coordinate.Y);
+                return new S57RealCoordinate2D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees));
+            })).ToArray();
+
+            var real3D = record.Coordinates3D.Select(coordinate =>
+            {
+                var position = Convert(
+                    coordinate.X / (double)multipliers.CoordinateMultiplier,
+                    coordinate.Y / (double)multipliers.CoordinateMultiplier);
+                return new S57RealCoordinate3D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees),
+                    coordinate.ThirdCoordinate / (decimal)multipliers.SoundingMultiplier);
+            }).Concat(record.RealCoordinates3D.Select(coordinate =>
+            {
+                var position = Convert((double)coordinate.X, (double)coordinate.Y);
+                return new S57RealCoordinate3D(
+                    DecimalCoordinate(position.LatitudeDegrees),
+                    DecimalCoordinate(position.LongitudeDegrees),
+                    coordinate.ThirdCoordinate);
+            })).ToArray();
+
+            converted.Add(record with
+            {
+                Coordinates2D = Array.Empty<S57Coordinate2D>(),
+                Coordinates3D = Array.Empty<S57Coordinate3D>(),
+                RealCoordinates2D = real2D,
+                RealCoordinates3D = real3D
+            });
+        }
+
+        return new S57VectorRecordStore(converted);
+    }
+
     public S57VectorRecord Get(S57SpatialRecordReference reference)
     {
         ArgumentNullException.ThrowIfNull(reference);
