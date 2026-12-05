@@ -14,6 +14,7 @@ public sealed record ChartUserSettings
     public int Zoom { get; init; } = 3;
     public double CpaMinimumDistanceNauticalMiles { get; init; } = 1.0;
     public int CpaWarningHorizonMinutes { get; init; } = 20;
+    public double S52SafetyDepthMeters { get; init; } = 5.0;
 
     public IReadOnlyList<string> Validate()
     {
@@ -24,6 +25,8 @@ public sealed record ChartUserSettings
             errors.Add("CPA advisory distance threshold must be a finite positive number.");
         if (CpaWarningHorizonMinutes is < 1 or > 360)
             errors.Add("CPA advisory horizon must be within 1..360 minutes.");
+        if (!double.IsFinite(S52SafetyDepthMeters) || S52SafetyDepthMeters <= 0 || S52SafetyDepthMeters > 1000)
+            errors.Add("S-52 display safety depth must be a finite value within 0..1000 metres.");
         if (!double.IsFinite(Center.LatitudeDegrees) ||
             Center.LatitudeDegrees is < -90 or > 90 ||
             !double.IsFinite(Center.LongitudeDegrees) ||
