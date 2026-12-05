@@ -40,6 +40,8 @@ public static class S52Portrayal
     public const ushort Coastline = 30, DepthArea = 42, DepthContour = 43, LandArea = 71, Lights = 75, Sounding = 129, Wrecks = 159;
     // S-57 attribute codes: DRVAL1=87, DRVAL2=88, VALDCO=174.
     public const ushort DepthRangeMinimumAttribute = 87, DepthRangeMaximumAttribute = 88, DepthContourValueAttribute = 174;
+    // SCAMIN is the minimum denominator scale at which an object should be displayed.
+    public const ushort MinimumDisplayScaleAttribute = 133;
 
     private sealed record Palette(uint Water, uint Land, uint Coast, uint Depth, uint Contour,
         uint Danger, uint Text, uint VeryShallow, uint Shallow, uint SafetyBand, uint Deep);
@@ -74,6 +76,28 @@ public static class S52Portrayal
         if (maximum <= settings.SafetyDepthMeters)
             return S52DepthBand.Shallow;
         return S52DepthBand.Deep;
+    }
+
+    /// <summary>
+    /// Applies the ENC feature's SCAMIN visibility threshold. The supplied scale is
+    /// the chart-scale denominator (for example 50,000 for 1:50,000). Missing or
+    /// malformed SCAMIN is treated as unrestricted so bad metadata never silently
+    /// removes chart information; a valid SCAMIN hides the object when zoomed farther out.
+    /// </summary>
+    public static bool IsVisibleAtScale(FeatureObject feature, long displayScaleDenominator)
+    {
+        ArgumentNullException.ThrowIfNull(feature);
+        if (displayScaleDenominator <= 0)
+            throw new ArgumentOutOfRangeException(nameof(displayScaleDenominator));
+
+        var values = feature.FindAttributes(MinimumDisplayScaleAttribute).ToArray();
+        if (values.Length != 1 ||
+            !long.TryParse(values[0].Value, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var minimumScale) ||
+            minimumScale <= 0)
+            return true;
+
+        return displayScaleDenominator <= minimumScale;
     }
 
     public static S52FeatureStyle Resolve(
