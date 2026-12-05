@@ -1704,6 +1704,10 @@ public partial class MainWindow : Window
         var restored = MooringStateMachine.Restore(history);
         _mooringLiveMonitoring = false;
         _mooringSession = restored;
+        _lastMooringTraceRecordedAt = null;
+        var traceSummary = await _mooringSensorTraceStore.GetSummaryAsync(
+            summary.SessionId, _mooringLimits.MaximumFixAge);
+        MooringSensorTraceText.Text = FormatMooringSensorTraceSummary(traceSummary);
         MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {_mooringSession.CurrentPhase}";
         RefreshMooringHistory(history);
         MooringStatusText.Text = $"Loaded saved session · {summary.StartedAt.ToLocalTime():g} · {history.Count} durable phase events. Live advisory is stopped.";
@@ -1900,10 +1904,7 @@ public partial class MainWindow : Window
             await Dispatcher.InvokeAsync(() =>
             {
                 if (_mooringSession?.SessionId != sample.SessionId) return;
-                MooringSensorTraceText.Text =
-                    $"Sensor trace · {summary.SampleCount} samples · complete {summary.CompleteRequiredSamples} · " +
-                    $"incomplete {summary.IncompleteRequiredSamples} · estimated {summary.EstimatedRequiredSamples} · " +
-                    $"invalid {summary.InvalidRequiredSamples} · stale {summary.StaleRequiredSamples} · mixed sources {summary.MixedSourceSamples}";
+                MooringSensorTraceText.Text = FormatMooringSensorTraceSummary(summary);
             });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
@@ -1915,6 +1916,19 @@ public partial class MainWindow : Window
                     MooringSensorTraceText.Text = $"Sensor trace write failed: {exception.Message}";
             });
         }
+    }
+
+    private static string FormatMooringSensorTraceSummary(
+        CaptMate.Core.Mooring.MooringSensorTraceSummary summary)
+    {
+        var missing = string.Join(", ", summary.MissingBySensor
+            .Where(item => item.Value > 0)
+            .Select(item => $"{item.Key}:{item.Value}"));
+        return $"Sensor trace · {summary.SampleCount} samples · complete {summary.CompleteRequiredSamples} · " +
+            $"incomplete {summary.IncompleteRequiredSamples} · estimated {summary.EstimatedRequiredSamples} · " +
+            $"invalid {summary.InvalidRequiredSamples} · stale {summary.StaleRequiredSamples} · " +
+            $"mixed sources {summary.MixedSourceSamples}" +
+            (missing.Length == 0 ? string.Empty : $" · missing {missing}");
     }
 
     private async void ExportMooringSensorTrace_Click(object sender, RoutedEventArgs e)
