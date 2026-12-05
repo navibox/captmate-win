@@ -88,6 +88,29 @@ public sealed class MooringCalculatorTests
     }
 
     [Fact]
+    public void RejectsNonFiniteMooringSafetyLimits()
+    {
+        var observation = new MooringObservation(new GeoPosition(0, 0), Now, 90, 0, 90);
+        var berth = new BerthFace("Test", new GeoPosition(-0.001, 0.001), new GeoPosition(0.001, 0.001));
+
+        Assert.Throws<ArgumentException>(() => MooringCalculator.Calculate(
+            observation, Vessel, berth, Now,
+            MooringLimits.Default with { CautionDistanceMetres = double.NaN }));
+        Assert.Throws<ArgumentException>(() => MooringCalculator.Calculate(
+            observation, Vessel, berth, Now,
+            MooringLimits.Default with { WarningDistanceMetres = double.PositiveInfinity }));
+        Assert.Throws<ArgumentException>(() => MooringCalculator.Calculate(
+            observation, Vessel, berth, Now,
+            MooringLimits.Default with { CriticalDistanceMetres = double.NegativeInfinity }));
+        Assert.Throws<ArgumentException>(() => MooringCalculator.Calculate(
+            observation, Vessel, berth, Now,
+            MooringLimits.Default with { MaximumClosingSpeedKnots = double.NaN }));
+        Assert.Throws<ArgumentException>(() => MooringCalculator.Calculate(
+            observation, Vessel, berth, Now,
+            MooringLimits.Default with { MaximumLateralSpeedKnots = double.PositiveInfinity }));
+    }
+
+    [Fact]
     public void RejectsMissingHeadingInsteadOfInventingMotion()
     {
         Assert.Throws<InvalidOperationException>(() => MooringCalculator.Calculate(
