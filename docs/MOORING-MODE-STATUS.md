@@ -9,6 +9,7 @@ The Windows pilot workspace now includes an operator-facing mooring panel backed
 - Start an operator-controlled session and record phase transitions in the in-memory session history.
 - Start or stop live advisory calculations using the current NMEA own-ship solution.
 - Display hull-to-berth clearance, antenna-to-berth distance, along-berth position, closing speed, along-berth speed, estimated hull-contact time, and threshold alerts.
+- Draw the selected straight berth face on the chart and, while live monitoring has fresh position/heading, draw an approximate rectangular vessel footprint with GNSS antenna-offset compensation.
 
 Live calculation requires fresh, usable GNSS position, true heading, SOG and COG. Missing, stale, invalid or inconsistent inputs are rejected rather than filled with assumed values.
 
@@ -19,6 +20,7 @@ Live calculation requires fresh, usable GNSS position, true heading, SOG and COG
 - Vessel geometry is a rectangular footprint. The local tangent-plane approximation is intended for local manoeuvring extents and requires further validation for large dimensions or high latitudes.
 - GNSS antenna offsets and vessel dimensions are operator-entered and must be independently verified.
 - Mooring phase events are persisted locally in an append-only SQLite event log and the latest session is restored on startup. Audit export, multi-session browsing and sensor-trace recording are not yet implemented.
+- The chart overlay is a visual aid; it uses a local geographic approximation for the hull outline and does not represent a surveyed berth polygon or certified clearance envelope.
 - Thresholds are configurable in the core API but are not yet exposed in the WPF panel.
 - Live integration currently uses the application's NMEA-derived own-ship state. Sensor fusion, independent heading/GNSS integrity monitoring and real-vessel acceptance testing remain outstanding.
 
