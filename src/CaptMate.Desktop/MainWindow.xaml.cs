@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private readonly List<ChartLayerSourceSettings> _layerSources = new();
     private readonly Dictionary<string, ChartDataset> _encDatasets = new(StringComparer.Ordinal);
     private S52ColorScheme _encColorScheme = S52ColorScheme.Day;
+    private S52DisplaySettings _s52DisplaySettings = S52DisplaySettings.Default;
     private readonly List<RoutePlan> _routes = new();
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
@@ -383,6 +384,31 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void ApplyEncDepthSettings_Click(object sender, RoutedEventArgs e)
+    {
+        if (!double.TryParse(EncSafetyDepthBox.Text, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var safetyDepth) ||
+            !double.IsFinite(safetyDepth) || safetyDepth <= 0)
+        {
+            MessageBox.Show(this, "Safety depth must be a finite positive number in metres.",
+                "Invalid depth setting", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            var shallowDepth = Math.Min(2, safetyDepth * 0.4);
+            _s52DisplaySettings = new S52DisplaySettings(safetyDepth, shallowDepth);
+            await RenderVisibleTilesAsync();
+            ChartMessage.Text = $"Simplified ENC depth portrayal · safety depth {safetyDepth:0.##} m";
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            MessageBox.Show(this, exception.Message, "Invalid depth setting",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void EncColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (EncColorSchemeBox.SelectedItem is not ComboBoxItem item ||
@@ -472,7 +498,7 @@ public partial class MainWindow : Window
                     .Where(part => part.Length > 0).ToArray();
                 if (parts.Length == 0) continue;
 
-                var style = S52Portrayal.Resolve(feature, _encColorScheme);
+                var style = S52Portrayal.Resolve(feature, _encColorScheme, _s52DisplaySettings);
                 static Color ToColor(uint argb) => Color.FromArgb(
                     (byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
