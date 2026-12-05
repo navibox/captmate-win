@@ -64,6 +64,21 @@ public sealed class MooringSensorTraceStoreTests
     }
 
     [Fact]
+    public void ExportsTraceCsvWithEscapedSourceAndMissingSensorFields()
+    {
+        var sample = CreateSample(Guid.NewGuid(), Start, "gps, primary") with
+        {
+            RateOfTurn = new MooringSensorReading(null, null, null, null)
+        };
+
+        var csv = MooringSensorTraceCsv.Export(new[] { sample });
+
+        Assert.Contains("\"gps, primary\"", csv);
+        Assert.Contains("RateOfTurnDegreesPerMinute,,,,", csv);
+        Assert.Contains("Latitude,25.1", csv);
+    }
+
+    [Fact]
     public async Task RejectsOutOfOrderSensorSamples()
     {
         var path = DatabasePath();
