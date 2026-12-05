@@ -2,7 +2,7 @@
 
 CaptMate now contains an explicit ellipsoidal Transverse Mercator projection primitive with forward and inverse transformations. The caller supplies the reference ellipsoid, central meridian, latitude of origin, scale factor, false easting/northing and projected-units-per-metre conversion.
 
-The projection uses the standard series through sixth order in the longitude-difference term and includes tests for the false origin, forward/inverse round trips, alternate projected units and invalid domain input.
+The projection uses the standard series through sixth order in the longitude-difference term and deliberately rejects inputs more than six degrees from the central meridian. This conservative domain guard prevents callers from relying on the truncated series outside the range covered by its tests. Tests cover the false origin, forward/inverse round trips, alternate projected units and invalid domain input.
 
 ## Important boundaries
 
