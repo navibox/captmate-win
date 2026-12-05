@@ -906,10 +906,19 @@ public partial class MainWindow : Window
 
         if (ownShip is null)
         {
+            // Do not leave a previously raised warning looking active when own-ship
+            // data disappears. The monitor moves active alarms to DataUnavailable.
+            var unavailableAlarms = _cpaAlarmMonitor.Evaluate(new VesselState(), targets, now);
+            var alarmByMmsi = unavailableAlarms.ToDictionary(item => item.Mmsi);
             AisTargetListBox.ItemsSource = targets.Select(target =>
-                new AisTargetDisplayRow(target.Mmsi,
-                    $"{(string.IsNullOrWhiteSpace(target.Name) ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name)} · CPA unavailable")).ToArray();
-            CpaAlarmStatusText.Text = "CPA advisory unavailable · own-ship position is missing.";
+            {
+                var label = string.IsNullOrWhiteSpace(target.Name)
+                    ? target.Mmsi.ToString(CultureInfo.InvariantCulture) : target.Name;
+                var prefix = alarmByMmsi.GetValueOrDefault(target.Mmsi)?.State ==
+                    CpaAlarmState.DataUnavailable ? "DATA UNAVAILABLE · " : string.Empty;
+                return new AisTargetDisplayRow(target.Mmsi, $"{prefix}{label} · CPA unavailable");
+            }).ToArray();
+            CpaAlarmStatusText.Text = "CPA advisory unavailable · own-ship position is missing; active warnings moved to data unavailable.";
             return;
         }
 
