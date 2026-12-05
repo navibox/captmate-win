@@ -1,4 +1,5 @@
 name: Windows package and release
+# Keep this workflow independently runnable for on-demand tester builds.
 
 on:
   workflow_dispatch:
