@@ -159,7 +159,7 @@ public partial class MainWindow : Window
         }
         catch (IOException ex)
         {
-            StatusText.Text = $"Theme changed for this session; could not save preference: {ex.Message}";
+            ConnectionStatus.Text = $"Theme not saved: {ex.Message}";
         }
     }
 
