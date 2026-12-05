@@ -26,6 +26,17 @@ public sealed class FeatureRecordDecoderTests
         Assert.Throws<InvalidDataException>(() => FeatureRecordDecoder.DecodeFrid([.. data, 0]));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    public void DecodeFrid_RejectsRecordVersionsOutsideSupportedRange(ushort version)
+    {
+        byte[] data = [100, 0, 0, 0, 42, 1, 2, 0, 3, 0, 1, 1];
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(9, 2), version);
+
+        Assert.Throws<InvalidDataException>(() => FeatureRecordDecoder.DecodeFrid(data));
+    }
+
     [Fact]
     public void DecodeFoid_MapsAgencyFeatureAndSubdivision()
     {
