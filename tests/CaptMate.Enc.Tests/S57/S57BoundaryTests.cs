@@ -8,7 +8,7 @@ public sealed class S57BoundaryTests
  [InlineData(uint.MaxValue)]
  public void DecodeVrid_RejectsInvalidOrBoundaryRecordIds(uint id)
  {
-  var bytes=new byte[8]; bytes[0]=110; BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(1,4),id); bytes[7]=1;
+  var bytes=new byte[8]; bytes[0]=110; BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(1,4),id); BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(5,2),1); bytes[7]=1;
   if(id==0) Assert.Throws<InvalidDataException>(()=>SpatialRecordDecoder.DecodeVrid(bytes));
   else Assert.Equal(id,SpatialRecordDecoder.DecodeVrid(bytes).RecordId);
  }

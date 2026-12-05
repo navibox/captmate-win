@@ -22,6 +22,20 @@ public sealed class SpatialRecordDecoderTests
         Assert.Throws<InvalidDataException>(() => SpatialRecordDecoder.DecodeVrid([.. data, 0]));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    public void DecodeVrid_RejectsRecordVersionsOutsideSupportedRange(ushort version)
+    {
+        byte[] data = new byte[8];
+        data[0] = 130;
+        BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(1, 4), 77);
+        BinaryPrimitives.WriteUInt16BigEndian(data.AsSpan(5, 2), version);
+        data[7] = 1;
+
+        Assert.Throws<InvalidDataException>(() => SpatialRecordDecoder.DecodeVrid(data));
+    }
+
     [Fact]
     public void Decode2D_ConvertsBigEndianCoordinates()
     {
