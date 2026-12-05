@@ -3522,6 +3522,30 @@ static void TestAisPayloadDecoding()
     AssertNear(10, decodedSar.LatitudeDegrees!.Value, 1e-9);
     AssertNear(180, decodedSar.CourseOverGroundDegrees!.Value, 1e-9);
 
+    var extendedClassBPayload = BuildAisPayload(312,
+        (0, 6, 19UL), (8, 30, 333444555UL), (46, 10, 65UL),
+        (56, 1, 1UL), (57, 28, 6000000UL), (85, 27, 12000000UL),
+        (112, 12, 2700UL), (124, 9, 270UL),
+        (143, 6, (ulong)AisTextCode('E')),
+        (149, 6, (ulong)AisTextCode('X')),
+        (155, 6, (ulong)AisTextCode('T')),
+        (161, 6, (ulong)AisTextCode('B')),
+        (167, 6, (ulong)AisTextCode(' ')),
+        (173, 6, (ulong)AisTextCode('V')),
+        (179, 6, (ulong)AisTextCode('E')),
+        (185, 6, (ulong)AisTextCode('S')),
+        (191, 6, (ulong)AisTextCode('S')),
+        (197, 6, (ulong)AisTextCode('E')),
+        (203, 6, (ulong)AisTextCode('L')),
+        (263, 8, 70UL));
+    var extendedClassB = new AisAssembledMessage("VDM", extendedClassBPayload, 0, "ais-class-b", "A", time);
+    Assert(AisPayloadDecoder.TryDecode(extendedClassB, out var decodedExtended, out var extendedError),
+        extendedError ?? "AIS extended Class B position report should decode.");
+    Assert(decodedExtended!.MessageType == 19 && decodedExtended.Name == "EXTB VESSEL" &&
+        decodedExtended.ShipType == 70 && decodedExtended.HeadingDegrees == 270);
+    AssertNear(10, decodedExtended.LongitudeDegrees!.Value, 1e-9);
+    AssertNear(20, decodedExtended.LatitudeDegrees!.Value, 1e-9);
+
     var invalidFill = messageA with { FillBits = 6 };
     Assert(!AisPayloadDecoder.TryDecode(invalidFill, out _, out var fillError) &&
         fillError!.Contains("fill-bit", StringComparison.OrdinalIgnoreCase),
