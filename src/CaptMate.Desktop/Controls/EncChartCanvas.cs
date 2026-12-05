@@ -189,16 +189,27 @@ public sealed class ChartCanvas : FrameworkElement
 
     private double DistanceToFeature(FeatureObject feature, Point click)
     {
-        var points = Chart!.BuildGeometry(feature).Select(ToScreen).ToArray();
-        if (points.Length == 0) return double.PositiveInfinity;
-        if (feature.Frid.Primitive == 3 && points.Length >= 3 && IsInsidePolygon(click, points))
+        var parts = Chart!.BuildGeometryParts(feature)
+            .Select(part => part.Select(ToScreen).ToArray())
+            .Where(part => part.Length > 0).ToArray();
+        if (parts.Length == 0) return double.PositiveInfinity;
+
+        // Apply the even-odd rule across all rings, matching the renderer. Keep
+        // each ring independent when measuring its boundary so disconnected
+        // edges are never treated as an artificial connecting segment.
+        if (feature.Frid.Primitive == 3 &&
+            parts.Count(part => part.Length >= 3 && IsInsidePolygon(click, part)) % 2 == 1)
             return 0;
 
-        var best = points.Min(point => (point - click).Length);
-        for (var i = 1; i < points.Length; i++)
-            best = Math.Min(best, DistanceToSegment(click, points[i - 1], points[i]));
-        if (feature.Frid.Primitive == 3 && points.Length > 2)
-            best = Math.Min(best, DistanceToSegment(click, points[^1], points[0]));
+        var best = double.PositiveInfinity;
+        foreach (var points in parts)
+        {
+            best = Math.Min(best, points.Min(point => (point - click).Length));
+            for (var i = 1; i < points.Length; i++)
+                best = Math.Min(best, DistanceToSegment(click, points[i - 1], points[i]));
+            if (feature.Frid.Primitive == 3 && points.Length > 2)
+                best = Math.Min(best, DistanceToSegment(click, points[^1], points[0]));
+        }
         return best;
     }
 
