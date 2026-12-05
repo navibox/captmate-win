@@ -792,7 +792,7 @@ public partial class MainWindow : Window
             return;
 
         var now = DateTimeOffset.UtcNow;
-        var maximumAge = MooringLimits.Default.MaximumFixAge;
+        var maximumAge = _mooringLimits.MaximumFixAge;
         var state = _navigationProcessors.Values.Select(processor => processor.Snapshot)
             .FirstOrDefault(item =>
                 item.LatitudeDegrees?.IsUsable == true &&
@@ -1187,6 +1187,43 @@ public partial class MainWindow : Window
         return value;
     }
 
+    private void ApplyMooringLimitsToFields()
+    {
+        MooringCautionDistanceBox.Text = _mooringLimits.CautionDistanceMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringWarningDistanceBox.Text = _mooringLimits.WarningDistanceMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringCriticalDistanceBox.Text = _mooringLimits.CriticalDistanceMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringMaxClosingSpeedBox.Text = _mooringLimits.MaximumClosingSpeedKnots.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringMaxLateralSpeedBox.Text = _mooringLimits.MaximumLateralSpeedKnots.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringFixAgeBox.Text = _mooringLimits.MaximumFixAge.TotalSeconds.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private async void SaveMooringLimits_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var limits = new MooringLimits(
+                TimeSpan.FromSeconds(ParseMooringNumber(MooringFixAgeBox, "maximum GNSS fix age")),
+                ParseMooringNumber(MooringCautionDistanceBox, "caution clearance"),
+                ParseMooringNumber(MooringWarningDistanceBox, "warning clearance"),
+                ParseMooringNumber(MooringCriticalDistanceBox, "critical clearance"),
+                ParseMooringNumber(MooringMaxClosingSpeedBox, "maximum closing speed"),
+                ParseMooringNumber(MooringMaxLateralSpeedBox, "maximum along-berth speed"));
+            var errors = limits.Validate();
+            if (errors.Count > 0)
+                throw new ArgumentException(string.Join(" ", errors));
+
+            await _mooringLimitsStore.SaveAsync(limits);
+            _mooringLimits = limits;
+            MooringStatusText.Text = "Mooring advisory thresholds saved locally.";
+            if (_mooringLiveMonitoring)
+                RefreshMooringAdvisory();
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            MooringStatusText.Text = $"Mooring thresholds were not saved: {exception.Message}";
+        }
+    }
+
     private async void StartMooringSession_Click(object sender, RoutedEventArgs e)
     {
         if (BerthListBox.SelectedItem is not BerthDefinition)
@@ -1320,7 +1357,7 @@ public partial class MainWindow : Window
                 state.RateOfTurnDegreesPerMinute?.Value);
             var solution = MooringCalculator.Calculate(observation,
                 new VesselGeometry(length, beam, antennaForward, antennaStarboard),
-                berth.ToBerthFace(), now);
+                berth.ToBerthFace(), now, _mooringLimits);
 
             var contact = solution.EstimatedContactSeconds is double seconds
                 ? $"{seconds:F0} s" : "—";
