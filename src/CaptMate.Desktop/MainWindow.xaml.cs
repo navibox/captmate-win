@@ -484,20 +484,59 @@ public partial class MainWindow : Window
                 Panel.SetZIndex(path, 1000 + layer.ZIndex * 2);
                 ChartCanvas.Children.Add(path);
 
-                if (style.SymbolRadius > 0)
+                if (style.SymbolRadius > 0 && style.SymbolShape != S52SymbolShape.None)
                 {
                     var symbolBrush = new SolidColorBrush(ToColor(style.SymbolArgb));
                     foreach (var part in parts)
                     {
-                        var marker = new System.Windows.Shapes.Ellipse
+                        FrameworkElement marker;
+                        if (style.SymbolShape == S52SymbolShape.Circle)
                         {
-                            Width = style.SymbolRadius * 2,
-                            Height = style.SymbolRadius * 2,
-                            Fill = symbolBrush,
-                            Opacity = layer.Opacity,
-                            IsHitTestVisible = false,
-                            Tag = "enc-vector"
-                        };
+                            marker = new System.Windows.Shapes.Ellipse
+                            {
+                                Width = style.SymbolRadius * 2,
+                                Height = style.SymbolRadius * 2,
+                                Fill = symbolBrush
+                            };
+                        }
+                        else
+                        {
+                            var radius = style.SymbolRadius;
+                            var points = style.SymbolShape switch
+                            {
+                                S52SymbolShape.Star => Enumerable.Range(0, 10)
+                                    .Select(i =>
+                                    {
+                                        var angle = -Math.PI / 2 + i * Math.PI / 5;
+                                        var r = i % 2 == 0 ? radius : radius * .42;
+                                        return new Point(radius + Math.Cos(angle) * r, radius + Math.Sin(angle) * r);
+                                    }),
+                                S52SymbolShape.Cross => new[]
+                                {
+                                    new Point(radius * .35, 0), new Point(radius * .65, 0),
+                                    new Point(radius * .65, radius * .35), new Point(radius, radius * .35),
+                                    new Point(radius, radius * .65), new Point(radius * .65, radius * .65),
+                                    new Point(radius * .65, radius), new Point(radius * .35, radius),
+                                    new Point(radius * .35, radius * .65), new Point(0, radius * .65),
+                                    new Point(0, radius * .35), new Point(radius * .35, radius * .35)
+                                },
+                                _ => new[]
+                                {
+                                    new Point(radius, 0), new Point(radius * 2, radius),
+                                    new Point(radius, radius * 2), new Point(0, radius)
+                                }
+                            };
+                            marker = new System.Windows.Shapes.Polygon
+                            {
+                                Points = new PointCollection(points),
+                                Fill = symbolBrush,
+                                Width = radius * 2,
+                                Height = radius * 2
+                            };
+                        }
+                        marker.Opacity = layer.Opacity;
+                        marker.IsHitTestVisible = false;
+                        marker.Tag = "enc-vector";
                         Canvas.SetLeft(marker, part[0].X - style.SymbolRadius);
                         Canvas.SetTop(marker, part[0].Y - style.SymbolRadius);
                         Panel.SetZIndex(marker, 1001 + layer.ZIndex * 2);
