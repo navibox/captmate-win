@@ -87,7 +87,7 @@ public sealed class MooringSensorTraceStoreTests
             var sessionId = await CreateSessionAsync(path);
             var store = new MooringSensorTraceStore(path);
             await store.InitializeAsync();
-            await store.AppendAsync(CreateSample(sessionId, Start.AddSeconds(10), "nmea-1"));
+            await store.AppendAsync(CreateSample(sessionId, Start, "nmea-1") with { RecordedAt = Start.AddSeconds(10) });
 
             var summary = await store.GetSummaryAsync(sessionId, TimeSpan.FromSeconds(3));
 
