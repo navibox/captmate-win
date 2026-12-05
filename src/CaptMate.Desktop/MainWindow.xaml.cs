@@ -20,6 +20,8 @@ using CaptMate.Core.Diagnostics;
 using CaptMate.Core.S57;
 using BerthDefinition = CaptMate.Core.Mooring.BerthDefinition;
 using BerthDefinitionStore = CaptMate.Core.Mooring.BerthDefinitionStore;
+using BerthFixture = CaptMate.Core.Mooring.BerthFixture;
+using BerthFixtureType = CaptMate.Core.Mooring.BerthFixtureType;
 using MooringCalculator = CaptMate.Core.Mooring.MooringCalculator;
 using MooringLimits = CaptMate.Core.Mooring.MooringLimits;
 using MooringObservation = CaptMate.Core.Mooring.MooringObservation;
@@ -69,6 +71,7 @@ public partial class MainWindow : Window
     private readonly List<MooringVesselProfile> _mooringVesselProfiles = new();
     private MooringLimits _mooringLimits = MooringLimits.Default;
     private readonly List<BerthDefinition> _berthDefinitions = new();
+    private readonly List<BerthFixture> _berthFixtures = new();
     private MooringStateMachine? _mooringSession;
     private bool _loadingMooringSessions;
     private bool _mooringLiveMonitoring;
@@ -965,6 +968,36 @@ public partial class MainWindow : Window
         Panel.SetZIndex(label, 5002);
         ChartCanvas.Children.Add(label);
 
+        foreach (var fixture in berth.Fixtures)
+        {
+            var position = GeoToCanvasPoint(new GeoPosition(
+                fixture.Position.Latitude, fixture.Position.Longitude));
+            System.Windows.Shapes.Shape marker = fixture.Type switch
+            {
+                BerthFixtureType.Fender => new System.Windows.Shapes.Ellipse
+                {
+                    Width = 10, Height = 10, Fill = Brushes.DeepSkyBlue,
+                    Stroke = Brushes.White, StrokeThickness = 1
+                },
+                BerthFixtureType.Bollard => new System.Windows.Shapes.Rectangle
+                {
+                    Width = 10, Height = 10, Fill = Brushes.Gold,
+                    Stroke = Brushes.Black, StrokeThickness = 1
+                },
+                _ => new System.Windows.Shapes.Ellipse
+                {
+                    Width = 8, Height = 8, Fill = Brushes.Gray
+                }
+            };
+            marker.ToolTip = fixture.DisplayLabel;
+            marker.Tag = "mooring-overlay";
+            marker.IsHitTestVisible = true;
+            Canvas.SetLeft(marker, position.X - marker.Width / 2);
+            Canvas.SetTop(marker, position.Y - marker.Height / 2);
+            Panel.SetZIndex(marker, 5003);
+            ChartCanvas.Children.Add(marker);
+        }
+
         if (!_mooringLiveMonitoring ||
             MooringVesselProfileBox.SelectedItem is not MooringVesselProfile vesselProfile)
             return;
@@ -1490,7 +1523,11 @@ public partial class MainWindow : Window
         BerthStartLonBox.Text = berth.Start.Longitude.ToString("F7", CultureInfo.InvariantCulture);
         BerthEndLatBox.Text = berth.End.Latitude.ToString("F7", CultureInfo.InvariantCulture);
         BerthEndLonBox.Text = berth.End.Longitude.ToString("F7", CultureInfo.InvariantCulture);
-        MooringStatusText.Text = $"Selected berth: {berth.Name}";
+        _berthFixtures.Clear();
+        _berthFixtures.AddRange(berth.Fixtures);
+        RefreshBerthFixturesList();
+        RenderMooringOverlay();
+        MooringStatusText.Text = $"Selected berth: {berth.Name} · {berth.Fixtures.Count} fixtures";
     }
 
     private async void SaveBerth_Click(object sender, RoutedEventArgs e)
@@ -1502,7 +1539,10 @@ public partial class MainWindow : Window
                 new MooringGeoPosition(ParseMooringNumber(BerthStartLatBox, "start latitude"),
                     ParseMooringNumber(BerthStartLonBox, "start longitude")),
                 new MooringGeoPosition(ParseMooringNumber(BerthEndLatBox, "end latitude"),
-                    ParseMooringNumber(BerthEndLonBox, "end longitude")));
+                    ParseMooringNumber(BerthEndLonBox, "end longitude")))
+            {
+                Fixtures = _berthFixtures.ToArray()
+            };
             await _berthDefinitionStore.SaveAsync(berth);
             var selectedId = berth.Id;
             _berthDefinitions.Clear();
@@ -1516,6 +1556,59 @@ public partial class MainWindow : Window
         {
             MooringStatusText.Text = $"Could not save berth: {exception.Message}";
         }
+    }
+
+    private void AddBerthFixture_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (BerthFixtureTypeBox.SelectedItem is not ComboBoxItem typeItem ||
+                !Enum.TryParse<BerthFixtureType>(typeItem.Tag?.ToString(), out var type))
+                throw new ArgumentException("Select a valid berth fixture type.");
+
+            var fixture = new BerthFixture(
+                Guid.NewGuid().ToString("N"),
+                BerthFixtureNameBox.Text.Trim(),
+                type,
+                new MooringGeoPosition(
+                    ParseMooringNumber(BerthFixtureLatBox, "fixture latitude"),
+                    ParseMooringNumber(BerthFixtureLonBox, "fixture longitude")),
+                SafeWorkingLoadTonnes: type == BerthFixtureType.Bollard
+                    ? ParseOptionalMooringNumber(BerthFixtureSwlBox, "bollard SWL") : null,
+                EnergyAbsorptionKiloJoules: type == BerthFixtureType.Fender
+                    ? ParseOptionalMooringNumber(BerthFixtureEnergyBox, "fender energy") : null,
+                ReactionForceKiloNewtons: type == BerthFixtureType.Fender
+                    ? ParseOptionalMooringNumber(BerthFixtureReactionBox, "fender reaction") : null);
+            _berthFixtures.Add(fixture);
+            RefreshBerthFixturesList();
+            MooringStatusText.Text = $"Added {fixture.Type.ToString().ToLowerInvariant()}: {fixture.Name}. Save the berth to persist it.";
+        }
+        catch (ArgumentException exception)
+        {
+            MooringStatusText.Text = $"Could not add fixture: {exception.Message}";
+        }
+    }
+
+    private void RemoveBerthFixture_Click(object sender, RoutedEventArgs e)
+    {
+        if (BerthFixturesListBox.SelectedItem is not BerthFixture fixture)
+            return;
+        _berthFixtures.Remove(fixture);
+        RefreshBerthFixturesList();
+        MooringStatusText.Text = $"Removed {fixture.Name}. Save the berth to persist the change.";
+    }
+
+    private void RefreshBerthFixturesList()
+    {
+        BerthFixturesListBox.ItemsSource = null;
+        BerthFixturesListBox.ItemsSource = _berthFixtures.ToArray();
+    }
+
+    private static double? ParseOptionalMooringNumber(TextBox input, string label)
+    {
+        if (string.IsNullOrWhiteSpace(input.Text))
+            return null;
+        return ParseMooringNumber(input, label);
     }
 
     private static double ParseMooringNumber(TextBox input, string label)

@@ -11,6 +11,7 @@ public sealed record BerthDefinition(
 {
     /// <summary>Ordered vertices; omitted values preserve the legacy Start/End segment.</summary>
     public IReadOnlyList<GeoPosition> Points { get; init; } = new[] { Start, End };
+    public IReadOnlyList<BerthFixture> Fixtures { get; init; } = Array.Empty<BerthFixture>();
 
     public BerthFace ToBerthFace() =>
         new BerthFace(Name, Start, End) { Points = Points?.ToArray() ?? new[] { Start, End } };
@@ -67,6 +68,19 @@ public sealed class BerthDefinitionStore
                 PRIMARY KEY (BerthId, Sequence),
                 FOREIGN KEY (BerthId) REFERENCES Berths(Id) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS BerthFixtures (
+                BerthId TEXT NOT NULL,
+                FixtureId TEXT NOT NULL,
+                Name TEXT NOT NULL,
+                Type INTEGER NOT NULL,
+                Latitude REAL NOT NULL,
+                Longitude REAL NOT NULL,
+                SafeWorkingLoadTonnes REAL NULL,
+                EnergyAbsorptionKiloJoules REAL NULL,
+                ReactionForceKiloNewtons REAL NULL,
+                PRIMARY KEY (BerthId, FixtureId),
+                FOREIGN KEY (BerthId) REFERENCES Berths(Id) ON DELETE CASCADE
+            );
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
@@ -118,6 +132,36 @@ public sealed class BerthDefinitionStore
             insertVertex.Parameters.AddWithValue("$longitude", points[i].Longitude);
             await insertVertex.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
+        await using var deleteFixtures = connection.CreateCommand();
+        deleteFixtures.Transaction = transaction;
+        deleteFixtures.CommandText = "DELETE FROM BerthFixtures WHERE BerthId = $id;";
+        deleteFixtures.Parameters.AddWithValue("$id", berth.Id);
+        await deleteFixtures.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var fixture in berth.Fixtures ?? Array.Empty<BerthFixture>())
+        {
+            await using var insertFixture = connection.CreateCommand();
+            insertFixture.Transaction = transaction;
+            insertFixture.CommandText = """
+                INSERT INTO BerthFixtures (
+                    BerthId, FixtureId, Name, Type, Latitude, Longitude,
+                    SafeWorkingLoadTonnes, EnergyAbsorptionKiloJoules, ReactionForceKiloNewtons)
+                VALUES (
+                    $berthId, $fixtureId, $name, $type, $latitude, $longitude,
+                    $safeWorkingLoad, $energyAbsorption, $reactionForce);
+                """;
+            insertFixture.Parameters.AddWithValue("$berthId", berth.Id);
+            insertFixture.Parameters.AddWithValue("$fixtureId", fixture.Id);
+            insertFixture.Parameters.AddWithValue("$name", fixture.Name.Trim());
+            insertFixture.Parameters.AddWithValue("$type", (int)fixture.Type);
+            insertFixture.Parameters.AddWithValue("$latitude", fixture.Position.Latitude);
+            insertFixture.Parameters.AddWithValue("$longitude", fixture.Position.Longitude);
+            insertFixture.Parameters.AddWithValue("$safeWorkingLoad", (object?)fixture.SafeWorkingLoadTonnes ?? DBNull.Value);
+            insertFixture.Parameters.AddWithValue("$energyAbsorption", (object?)fixture.EnergyAbsorptionKiloJoules ?? DBNull.Value);
+            insertFixture.Parameters.AddWithValue("$reactionForce", (object?)fixture.ReactionForceKiloNewtons ?? DBNull.Value);
+            await insertFixture.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         transaction.Commit();
     }
 
@@ -160,7 +204,36 @@ public sealed class BerthDefinitionStore
             }
             // Existing databases have no BerthVertices rows; preserve their original segment.
             if (points.Count < 2) points = new List<GeoPosition> { row.Start, row.End };
-            berths.Add(new BerthDefinition(row.Id, row.Name, row.Start, row.End) { Points = points.AsReadOnly() });
+
+            var fixtures = new List<BerthFixture>();
+            await using var fixturesCommand = connection.CreateCommand();
+            fixturesCommand.CommandText = """
+                SELECT FixtureId, Name, Type, Latitude, Longitude,
+                    SafeWorkingLoadTonnes, EnergyAbsorptionKiloJoules, ReactionForceKiloNewtons
+                FROM BerthFixtures WHERE BerthId = $id ORDER BY FixtureId;
+                """;
+            fixturesCommand.Parameters.AddWithValue("$id", row.Id);
+            await using (var fixturesReader = await fixturesCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (await fixturesReader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    var typeValue = fixturesReader.GetInt32(2);
+                    if (!Enum.IsDefined(typeof(BerthFixtureType), typeValue))
+                        throw new InvalidDataException($"Berth fixture '{fixturesReader.GetString(0)}' has an unknown type.");
+                    fixtures.Add(new BerthFixture(
+                        fixturesReader.GetString(0), fixturesReader.GetString(1),
+                        (BerthFixtureType)typeValue,
+                        new GeoPosition(fixturesReader.GetDouble(3), fixturesReader.GetDouble(4)),
+                        fixturesReader.IsDBNull(5) ? null : fixturesReader.GetDouble(5),
+                        fixturesReader.IsDBNull(6) ? null : fixturesReader.GetDouble(6),
+                        fixturesReader.IsDBNull(7) ? null : fixturesReader.GetDouble(7)));
+                }
+            }
+            berths.Add(new BerthDefinition(row.Id, row.Name, row.Start, row.End)
+            {
+                Points = points.AsReadOnly(),
+                Fixtures = fixtures.AsReadOnly()
+            });
         }
         return berths.AsReadOnly();
     }
@@ -194,6 +267,30 @@ public sealed class BerthDefinitionStore
         if (points[0] != berth.Start || points[^1] != berth.End)
             throw new ArgumentException("Berth Start and End must match the first and last polyline vertices.", nameof(berth));
 
+        var fixtures = berth.Fixtures ?? Array.Empty<BerthFixture>();
+        var fixtureIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fixture in fixtures)
+        {
+            if (fixture is null)
+                throw new ArgumentException("Berth fixture collection cannot contain null entries.", nameof(berth));
+            if (string.IsNullOrWhiteSpace(fixture.Id) || !fixtureIds.Add(fixture.Id))
+                throw new ArgumentException("Berth fixture IDs must be non-empty and unique within a berth.", nameof(berth));
+            if (string.IsNullOrWhiteSpace(fixture.Name))
+                throw new ArgumentException("Berth fixture names are required.", nameof(berth));
+            if (!Enum.IsDefined(fixture.Type))
+                throw new ArgumentOutOfRangeException(nameof(berth), "Berth fixture type is invalid.");
+            ValidatePosition(fixture.Position, nameof(berth.Fixtures));
+
+            ValidateOptionalPositive(fixture.SafeWorkingLoadTonnes, "bollard safe working load");
+            ValidateOptionalPositive(fixture.EnergyAbsorptionKiloJoules, "fender energy absorption");
+            ValidateOptionalPositive(fixture.ReactionForceKiloNewtons, "fender reaction force");
+            if (fixture.Type == BerthFixtureType.Bollard &&
+                (fixture.EnergyAbsorptionKiloJoules is not null || fixture.ReactionForceKiloNewtons is not null))
+                throw new ArgumentException("Bollards cannot contain fender energy or reaction ratings.", nameof(berth));
+            if (fixture.Type == BerthFixtureType.Fender && fixture.SafeWorkingLoadTonnes is not null)
+                throw new ArgumentException("Fenders cannot contain bollard safe working load ratings.", nameof(berth));
+        }
+
         const double earthRadius = 6371008.8;
         for (var i = 0; i < points.Length; i++)
         {
@@ -206,6 +303,13 @@ public sealed class BerthDefinitionStore
             if (Math.Sqrt(east * east + north * north) < 0.01)
                 throw new ArgumentException("Berth polyline contains a zero-length or near-duplicate segment.", nameof(berth));
         }
+    }
+
+    private static void ValidateOptionalPositive(double? value, string description)
+    {
+        if (value is double number && (!double.IsFinite(number) || number <= 0))
+            throw new ArgumentOutOfRangeException(nameof(value),
+                $"{description} must be finite and positive when supplied.");
     }
 
     private static void ValidatePosition(GeoPosition position, string parameterName)
