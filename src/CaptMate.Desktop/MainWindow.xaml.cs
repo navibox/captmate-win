@@ -1319,7 +1319,7 @@ public partial class MainWindow : Window
             var antennaForward = ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset");
             var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
             var now = DateTimeOffset.UtcNow;
-            var maximumAge = MooringLimits.Default.MaximumFixAge;
+            var maximumAge = _mooringLimits.MaximumFixAge;
             var state = _navigationProcessors.Values.Select(processor => processor.Snapshot)
                 .FirstOrDefault(item =>
                     item.LatitudeDegrees?.IsUsable == true &&
