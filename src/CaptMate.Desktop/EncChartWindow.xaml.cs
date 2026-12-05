@@ -115,6 +115,11 @@ public partial class EncChartWindow : Window
                 fallbackPermits.Length == 1 ? fallbackPermits[0] :
                 throw new InvalidDataException($"No unique permit for {cellName} and Data Server {serial.DataServerId} was found.");
 
+            var permitValidation = S63CellValidator.ValidatePermit(permit, cellName, serial.DataServerId);
+            if (!permitValidation.IsValid)
+                throw new InvalidDataException(
+                    "S-63 permit validation failed: " + string.Join(" ", permitValidation.Errors));
+
             var catalogDialog = new OpenFileDialog
             {
                 Title = "Select CATALOG.031 file(s) for DSID and update validation",
