@@ -48,6 +48,9 @@ public partial class MainWindow : Window
     private readonly List<RouteWaypoint> _draftRouteWaypoints = new();
     private bool _routeDrawing;
     private bool _routeSaving;
+    private int? _routeWaypointDragIndex;
+    private RoutePlan? _routeBeforeDrag;
+    private bool _routeWaypointDragMoved;
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
     private readonly NmeaDiagnosticHistoryStore _diagnosticHistoryStore;
@@ -2000,6 +2003,21 @@ public partial class MainWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
+            var previousRoute = _selectedRoute;
+            if (previousRoute is not null)
+            {
+                var routeIndex = _routes.FindIndex(item => item.Id == previousRoute.Id);
+                if (routeIndex >= 0)
+                    _routes[routeIndex] = previousRoute;
+                RouteListBox.ItemsSource = null;
+                RouteListBox.ItemsSource = _routes.ToArray();
+                RouteListBox.SelectedItem = previousRoute;
+                RouteWaypointListBox.ItemsSource = previousRoute.Waypoints;
+                RouteWaypointListBox.SelectedIndex = Math.Clamp(selectedIndex, 0, previousRoute.Waypoints.Count - 1);
+                RouteWaypointNameBox.Text = previousRoute.Waypoints[RouteWaypointListBox.SelectedIndex].Name;
+                RenderSelectedRouteOverlay();
+                RefreshRouteNavigation();
+            }
             RouteDrawingStatusText.Text = $"Waypoint changes could not be saved: {exception.Message}";
         }
     }
@@ -2085,7 +2103,9 @@ public partial class MainWindow : Window
     private void RenderSelectedRouteOverlay()
     {
         for (var index = ChartCanvas.Children.Count - 1; index >= 0; index--)
-            if (ChartCanvas.Children[index] is System.Windows.Shapes.Shape shape && Equals(shape.Tag, "route-overlay"))
+            if (ChartCanvas.Children[index] is System.Windows.Shapes.Shape shape &&
+                (Equals(shape.Tag, "route-overlay") ||
+                 shape.Tag is string tag && tag.StartsWith("route-waypoint-marker:", StringComparison.Ordinal)))
                 ChartCanvas.Children.RemoveAt(index);
 
         if (_selectedRoute is null || ChartCanvas.ActualWidth < 1 || ChartCanvas.ActualHeight < 1)
@@ -2128,8 +2148,8 @@ public partial class MainWindow : Window
                 Fill = index == 0 ? Brushes.LightGreen : index == points.Count - 1 ? Brushes.Orange : Brushes.White,
                 Stroke = Brushes.Black,
                 StrokeThickness = 1,
-                IsHitTestVisible = false,
-                Tag = "route-overlay"
+                IsHitTestVisible = true,
+                Tag = $"route-waypoint-marker:{index}"
             };
             Canvas.SetLeft(marker, points[index].X - marker.Width / 2);
             Canvas.SetTop(marker, points[index].Y - marker.Height / 2);
@@ -2348,6 +2368,22 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_selectedRoute is not null &&
+            e.OriginalSource is FrameworkElement source &&
+            source.Tag is string markerTag &&
+            markerTag.StartsWith("route-waypoint-marker:", StringComparison.Ordinal) &&
+            int.TryParse(markerTag.AsSpan("route-waypoint-marker:".Length), out var waypointIndex) &&
+            waypointIndex >= 0 && waypointIndex < _selectedRoute.Waypoints.Count)
+        {
+            _routeBeforeDrag = _selectedRoute;
+            _routeWaypointDragIndex = waypointIndex;
+            _routeWaypointDragMoved = false;
+            ChartCanvas.CaptureMouse();
+            ChartCanvas.Cursor = Cursors.Hand;
+            e.Handled = true;
+            return;
+        }
+
         if (_vrmEblPlacing)
         {
             var position = CanvasPointToGeo(e.GetPosition(ChartCanvas));
@@ -2379,6 +2415,28 @@ public partial class MainWindow : Window
 
     private async void ChartCanvas_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
+        if (_routeWaypointDragIndex is { } waypointIndex)
+        {
+            var original = _routeBeforeDrag;
+            var draft = _selectedRoute;
+            var moved = _routeWaypointDragMoved;
+            _routeWaypointDragIndex = null;
+            _routeBeforeDrag = null;
+            _routeWaypointDragMoved = false;
+            ChartCanvas.ReleaseMouseCapture();
+            ChartCanvas.Cursor = Cursors.Arrow;
+            if (original is not null)
+            {
+                _selectedRoute = original;
+                if (moved && draft is not null)
+                    await SaveRouteWaypointChangesAsync(draft.Waypoints, waypointIndex);
+                else
+                    RenderSelectedRouteOverlay();
+            }
+            e.Handled = true;
+            return;
+        }
+
         if (_dragOrigin is null) return;
         _dragOrigin = null;
         ChartCanvas.ReleaseMouseCapture();
@@ -2389,6 +2447,21 @@ public partial class MainWindow : Window
 
     private void ChartCanvas_MouseMove(object sender, MouseEventArgs e)
     {
+        if (_routeWaypointDragIndex is { } waypointIndex && _routeBeforeDrag is { } original)
+        {
+            var position = CanvasPointToGeo(e.GetPosition(ChartCanvas));
+            var previous = original.Waypoints[waypointIndex];
+            if (NavigationMath.DistanceNauticalMiles(previous.Position, position) > 0.0001)
+            {
+                var waypoints = original.Waypoints.ToArray();
+                waypoints[waypointIndex] = new RouteWaypoint(previous.Id, previous.Name, position);
+                _selectedRoute = new RoutePlan(original.Id, original.Name, waypoints);
+                _routeWaypointDragMoved = true;
+                RenderSelectedRouteOverlay();
+            }
+            return;
+        }
+
         if (_vrmEblPlacing && _vrmEblOrigin is not null)
         {
             _vrmEblTarget = CanvasPointToGeo(e.GetPosition(ChartCanvas));
