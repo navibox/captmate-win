@@ -1702,6 +1702,7 @@ public partial class MainWindow : Window
                 ChartMessage.Text = "ENC vector layer displayed · no visible raster source configured.";
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
+            RenderMarinersOverlay();
             return;
         }
 
@@ -1862,6 +1863,7 @@ public partial class MainWindow : Window
             if (token.IsCancellationRequested || version != _renderVersion || _closing) return;
             RenderSelectedRouteOverlay();
             RenderOwnShipMotionOverlay();
+            RenderMarinersOverlay();
             ChartMessage.Text = failed == 0
                 ? $"Tiles displayed: {loaded} across {renderLayers.Length} layer(s) · Zoom {_zoom}"
                 : $"Tiles displayed: {loaded} · Unavailable/invalid: {failed}";
