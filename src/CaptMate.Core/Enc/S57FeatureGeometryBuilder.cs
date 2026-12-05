@@ -105,7 +105,7 @@ public sealed class S57VectorRecordStore
 
             if (record.ArcCurves.Count != 0)
             {
-                if (real2D.Length != 0 || real3D.Length != 0)
+                if (real2D.Length != 0 || record.Coordinates3D.Count != 0 || record.RealCoordinates3D.Count != 0)
                     throw new Iso8211Exception("Projected S-57 curved edges cannot mix curve definitions with coordinate tuples.");
                 var curvePath = new List<GeoPosition>();
                 foreach (var definition in record.ArcCurves)
