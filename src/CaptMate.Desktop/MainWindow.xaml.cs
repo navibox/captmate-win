@@ -218,8 +218,12 @@ public partial class MainWindow : Window
         {
             _nmeaProfiles.AddRange(await _nmeaProfileStore.LoadAsync());
             NmeaProfileListBox.ItemsSource = _nmeaProfiles.ToArray();
+            MooringNmeaSourceBox.ItemsSource = _nmeaProfiles.ToArray();
             if (_nmeaProfiles.Count > 0)
+            {
                 NmeaProfileListBox.SelectedIndex = 0;
+                MooringNmeaSourceBox.SelectedIndex = 0;
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
@@ -1082,7 +1086,9 @@ public partial class MainWindow : Window
         _nmeaProfiles.Add(profile);
         NmeaProfileListBox.ItemsSource = null;
         NmeaProfileListBox.ItemsSource = _nmeaProfiles.ToArray();
+        MooringNmeaSourceBox.ItemsSource = _nmeaProfiles.ToArray();
         NmeaProfileListBox.SelectedItem = profile;
+        MooringNmeaSourceBox.SelectedItem ??= profile;
         try
         {
             await _nmeaProfileStore.SaveAsync(_nmeaProfiles);
