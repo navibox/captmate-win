@@ -376,6 +376,8 @@ public static class S57VectorRecordReader
     {
         if (name is not (110 or 120 or 130 or 140) || id is 0 or uint.MaxValue)
             throw new Iso8211Exception("S-57 VRID contains an invalid vector record name or ID.");
+        if (version is < 1 or > 999)
+            throw new Iso8211Exception("S-57 VRID record version must be within 1..999.");
     }
 
     private static S57RecordUpdateInstruction ReadUpdate(byte value) => value switch
