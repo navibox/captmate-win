@@ -186,9 +186,13 @@ public sealed class BerthDefinitionStore
         if (string.IsNullOrWhiteSpace(berth.Name))
             throw new ArgumentException("A berth name is required.", nameof(berth));
 
+        ValidatePosition(berth.Start, nameof(berth.Start));
+        ValidatePosition(berth.End, nameof(berth.End));
         var points = berth.Points?.ToArray() ?? new[] { berth.Start, berth.End };
         if (points.Length < 2)
             throw new ArgumentException("Berth polyline requires at least two points.", nameof(berth));
+        if (points[0] != berth.Start || points[^1] != berth.End)
+            throw new ArgumentException("Berth Start and End must match the first and last polyline vertices.", nameof(berth));
 
         const double earthRadius = 6371008.8;
         for (var i = 0; i < points.Length; i++)
