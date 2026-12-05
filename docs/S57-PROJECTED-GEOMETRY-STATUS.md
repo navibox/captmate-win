@@ -16,4 +16,4 @@ Binary SG2D/SG3D and ASCII real-coordinate forms are converted to geographic coo
 - Chart-unit (COUN=UC) coordinates, arbitrary projected CRSs, grid-shift operations, vertical datum conversions and coordinate epochs remain unsupported.
 - This does not constitute official IHO validation, ENC type approval or navigation-use certification.
 
-The Transverse Mercator implementation currently enforces a six-degree central-meridian domain for its truncated series. Callers must provide authoritative CRS parameters and ensure the operation is appropriate for the cell's area of use.
+The Transverse Mercator implementation currently enforces a three-degree central-meridian domain for its truncated series. Callers must provide authoritative CRS parameters and ensure the operation is appropriate for the cell's area of use.
