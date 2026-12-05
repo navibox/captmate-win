@@ -105,10 +105,10 @@ public sealed class ChartCanvas : FrameworkElement
             var fill = style.FillArgb >> 24 == 0 ? null : new SolidColorBrush(fillColor);
             var pen = style.LineArgb >> 24 == 0 ? null : new Pen(new SolidColorBrush(lineColor), style.LineWidth);
             dc.DrawGeometry(fill, pen, geometry);
-            if (style.SymbolRadius > 0)
+            if (style.SymbolRadius > 0 && style.SymbolShape != S52SymbolShape.None)
                 foreach (var screen in parts)
-                    dc.DrawEllipse(new SolidColorBrush(symbolColor), null, screen[0],
-                        style.SymbolRadius, style.SymbolRadius);
+                    DrawFeatureSymbol(dc, screen[0], style.SymbolShape, style.SymbolRadius,
+                        new SolidColorBrush(symbolColor));
         }
         DrawLabel(dc, "Wheel: zoom   ·   Drag: pan   ·   Click: inspect", new Point(12, 12));
     }
@@ -141,6 +141,61 @@ public sealed class ChartCanvas : FrameworkElement
         var x = (projected.X - (_minX + _maxX) / 2) * scale + width / 2 + _pan.X;
         var y = -((projected.Y - (_minY + _maxY) / 2) * scale) + height / 2 + _pan.Y;
         return new Point(x, y);
+    }
+
+    private static void DrawFeatureSymbol(
+        DrawingContext dc, Point center, S52SymbolShape shape, double radius, Brush brush)
+    {
+        if (shape == S52SymbolShape.Circle)
+        {
+            dc.DrawEllipse(brush, null, center, radius, radius);
+            return;
+        }
+
+        Point[] points = shape switch
+        {
+            S52SymbolShape.Star => Enumerable.Range(0, 10)
+                .Select(index =>
+                {
+                    var angle = -Math.PI / 2 + index * Math.PI / 5;
+                    var distance = index % 2 == 0 ? radius : radius * 0.42;
+                    return new Point(center.X + Math.Cos(angle) * distance,
+                        center.Y + Math.Sin(angle) * distance);
+                }).ToArray(),
+            S52SymbolShape.Cross =>
+            [
+                new(center.X - radius * 0.32, center.Y - radius),
+                new(center.X + radius * 0.32, center.Y - radius),
+                new(center.X + radius * 0.32, center.Y - radius * 0.32),
+                new(center.X + radius, center.Y - radius * 0.32),
+                new(center.X + radius, center.Y + radius * 0.32),
+                new(center.X + radius * 0.32, center.Y + radius * 0.32),
+                new(center.X + radius * 0.32, center.Y + radius),
+                new(center.X - radius * 0.32, center.Y + radius),
+                new(center.X - radius * 0.32, center.Y + radius * 0.32),
+                new(center.X - radius, center.Y + radius * 0.32),
+                new(center.X - radius, center.Y - radius * 0.32),
+                new(center.X - radius * 0.32, center.Y - radius * 0.32)
+            ],
+            S52SymbolShape.Diamond =>
+            [
+                new(center.X, center.Y - radius),
+                new(center.X + radius, center.Y),
+                new(center.X, center.Y + radius),
+                new(center.X - radius, center.Y)
+            ],
+            _ => []
+        };
+        if (points.Length == 0) return;
+
+        var geometry = new StreamGeometry();
+        using (var context = geometry.Open())
+        {
+            context.BeginFigure(points[0], isFilled: true, isClosed: true);
+            if (points.Length > 1) context.PolyLineTo(points.Skip(1).ToArray(), isStroked: true, isSmoothJoin: true);
+        }
+        geometry.Freeze();
+        dc.DrawGeometry(brush, new Pen(brush, 0.7), geometry);
     }
 
     private void DrawLabel(DrawingContext dc, string text, Point origin)
