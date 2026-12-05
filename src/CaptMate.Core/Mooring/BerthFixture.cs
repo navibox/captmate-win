@@ -18,4 +18,16 @@ public sealed record BerthFixture(
     GeoPosition Position,
     double? SafeWorkingLoadTonnes = null,
     double? EnergyAbsorptionKiloJoules = null,
-    double? ReactionForceKiloNewtons = null);
+    double? ReactionForceKiloNewtons = null)
+{
+    public string DisplayLabel => Type switch
+    {
+        BerthFixtureType.Bollard => SafeWorkingLoadTonnes is double swl
+            ? $"{Name} · Bollard · SWL {swl:0.##} t"
+            : $"{Name} · Bollard · SWL unknown",
+        BerthFixtureType.Fender => EnergyAbsorptionKiloJoules is double energy
+            ? $"{Name} · Fender · {energy:0.##} kJ"
+            : $"{Name} · Fender · rating unknown",
+        _ => Name
+    };
+}
