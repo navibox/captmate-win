@@ -6,6 +6,7 @@ The Windows pilot workspace now includes an operator-facing mooring panel backed
 
 - Store named straight berth faces locally in the user's CaptMate data directory using SQLite.
 - Configure vessel length, beam, and GNSS antenna offsets relative to the vessel centre.
+- Configure and persist GNSS freshness, caution/warning/critical hull-clearance thresholds, and maximum closing/along-berth speeds. Threshold values are validated for finite numbers and consistent ordering before saving.
 - Start an operator-controlled session and record phase transitions in the in-memory session history.
 - Start or stop live advisory calculations using the current NMEA own-ship solution.
 - Display hull-to-berth clearance, antenna-to-berth distance, along-berth position, closing speed, along-berth speed, estimated hull-contact time, and threshold alerts.

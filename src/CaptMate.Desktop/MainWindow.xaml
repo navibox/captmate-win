@@ -217,6 +217,27 @@
                     <TextBox x:Name="MooringAntennaStarboardBox" Text="0" Padding="6" Margin="0,3,0,6"/>
                   </StackPanel>
                 </Grid>
+                <TextBlock Text="ADVISORY THRESHOLDS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,14,0,8"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <StackPanel Margin="0,0,4,0">
+                    <TextBlock Text="Caution clearance · m" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringCautionDistanceBox" Text="30" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="Warning clearance · m" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringWarningDistanceBox" Text="10" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="Critical clearance · m" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringCriticalDistanceBox" Text="3" Padding="6" Margin="0,3,0,6"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                    <TextBlock Text="Max closing speed · kn" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringMaxClosingSpeedBox" Text="1" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="Max along-berth speed · kn" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringMaxLateralSpeedBox" Text="0.5" Padding="6" Margin="0,3,0,6"/>
+                    <TextBlock Text="Maximum fix age · s" FontSize="10" Foreground="{StaticResource SecondaryText}"/>
+                    <TextBox x:Name="MooringFixAgeBox" Text="3" Padding="6" Margin="0,3,0,6"/>
+                  </StackPanel>
+                </Grid>
+                <Button Content="Save advisory thresholds" Click="SaveMooringLimits_Click" Padding="7" Margin="0,0,0,8"/>
                 <Button Content="Start mooring session" Click="StartMooringSession_Click" Padding="8" Margin="0,3,0,0"/>
                 <TextBlock Text="SESSION PHASE" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,18,0,8"/>
                 <WrapPanel>

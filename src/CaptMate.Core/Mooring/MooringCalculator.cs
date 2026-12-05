@@ -30,6 +30,23 @@ public sealed record MooringLimits(
 {
     public static MooringLimits Default { get; } = new(
         TimeSpan.FromSeconds(3), 30, 10, 3, 1.0, 0.5);
+
+    public IReadOnlyList<string> Validate()
+    {
+        var errors = new List<string>();
+        if (MaximumFixAge <= TimeSpan.Zero || MaximumFixAge > TimeSpan.FromMinutes(1))
+            errors.Add("Maximum GNSS fix age must be greater than zero and no more than 60 seconds.");
+        if (!double.IsFinite(CautionDistanceMetres) || CautionDistanceMetres <= 0 ||
+            !double.IsFinite(WarningDistanceMetres) || WarningDistanceMetres < 0 ||
+            !double.IsFinite(CriticalDistanceMetres) || CriticalDistanceMetres < 0 ||
+            CautionDistanceMetres < WarningDistanceMetres ||
+            WarningDistanceMetres < CriticalDistanceMetres)
+            errors.Add("Clearance thresholds must be finite and satisfy caution >= warning >= critical >= 0.");
+        if (!double.IsFinite(MaximumClosingSpeedKnots) || MaximumClosingSpeedKnots < 0 ||
+            !double.IsFinite(MaximumLateralSpeedKnots) || MaximumLateralSpeedKnots < 0)
+            errors.Add("Mooring speed thresholds must be finite and non-negative.");
+        return errors;
+    }
 }
 
 public sealed record MooringSolution(
@@ -254,10 +271,9 @@ public static class MooringCalculator
             o.SpeedOverGroundKnots is double s && (!double.IsFinite(s) || s < 0) ||
             o.CourseOverGroundTrueDegrees is double c && !double.IsFinite(c))
             throw new ArgumentOutOfRangeException(nameof(o), "Navigation values must be finite and SOG cannot be negative.");
-        if (l.MaximumFixAge <= TimeSpan.Zero || l.CautionDistanceMetres < l.WarningDistanceMetres ||
-            l.WarningDistanceMetres < l.CriticalDistanceMetres || l.CriticalDistanceMetres < 0 ||
-            l.MaximumClosingSpeedKnots < 0 || l.MaximumLateralSpeedKnots < 0)
-            throw new ArgumentException("Mooring limits are inconsistent.", nameof(l));
+        var limitErrors = l.Validate();
+        if (limitErrors.Count > 0)
+            throw new ArgumentException(string.Join(" ", limitErrors), nameof(l));
     }
 
     private static void ValidatePosition(GeoPosition p, string name)
