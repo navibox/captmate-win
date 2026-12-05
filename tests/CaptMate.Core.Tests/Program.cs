@@ -711,6 +711,22 @@ static void TestNmeaNavigationProcessor()
     var estimated = processor.Process(noChecksum);
     Assert(estimated.Accepted && estimated.State.HeadingTrueDegrees!.Quality == DataQuality.Estimated,
         "Sentences without checksums should be retained with Estimated quality.");
+
+    var unverifiedProcessor = new NmeaNavigationProcessor();
+    static NmeaSentence WithoutChecksum(string payload, DateTimeOffset receivedAt) =>
+        new("$" + payload, "GP", payload[2..payload.IndexOf(',')], payload.Split(',').Skip(1).ToArray(),
+            NmeaChecksumStatus.NotPresent, receivedAt, "unverified-gps");
+    var estimatedRmc = unverifiedProcessor.Process(WithoutChecksum(
+        "GPRMC,123519,A,4807.038,N,01131.000,E,2.0,90.0,230394,,,", time.AddSeconds(6)));
+    var estimatedHdt = unverifiedProcessor.Process(WithoutChecksum(
+        "GPHDT,90.0,T", time.AddSeconds(7)));
+    Assert(estimatedRmc.Accepted && estimatedHdt.Accepted &&
+        estimatedRmc.State.LatitudeDegrees!.Quality == DataQuality.Estimated &&
+        estimatedRmc.State.LongitudeDegrees!.Quality == DataQuality.Estimated &&
+        estimatedRmc.State.SpeedOverGroundKnots!.Quality == DataQuality.Estimated &&
+        estimatedRmc.State.CourseOverGroundDegrees!.Quality == DataQuality.Estimated &&
+        estimatedHdt.State.HeadingTrueDegrees!.Quality == DataQuality.Estimated,
+        "Every navigation field sourced from a sentence without a valid checksum must remain Estimated.");
 }
 
 static void TestIso8211Reader()
