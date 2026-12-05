@@ -18,7 +18,7 @@ public sealed class S57EllipsoidalArcInterpolatorTests
             Arcs:
             [
                 new S57Arc(
-                    new S57Coordinate2D(10_000, 0),
+                    new S57Coordinate2D(0, -10_000),
                     new S57Coordinate2D(0, 0),
                     new S57Coordinate2D(0, 10_000))
             ],
@@ -31,12 +31,12 @@ public sealed class S57EllipsoidalArcInterpolatorTests
 
         var path = Assert.Single(paths);
         Assert.True(path.Count > 2);
-        Assert.Equal(new S57GeographicCoordinate(0.01, 0), path[0]);
+        Assert.Equal(new S57GeographicCoordinate(0, -0.01), path[0]);
         Assert.Equal(new S57GeographicCoordinate(0, 0.01), path[^1]);
         Assert.All(path, point =>
         {
-            Assert.InRange(point.LatitudeDegrees, 0, 0.011);
-            Assert.InRange(point.LongitudeDegrees, 0, 0.011);
+            Assert.InRange(point.LatitudeDegrees, -0.000001, 0.011);
+            Assert.InRange(point.LongitudeDegrees, -0.010001, 0.010001);
         });
 
         var maximumSegmentMeters = 0d;
