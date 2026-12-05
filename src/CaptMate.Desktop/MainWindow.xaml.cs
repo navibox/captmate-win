@@ -27,6 +27,8 @@ using MooringPhase = CaptMate.Core.Mooring.MooringPhase;
 using MooringStateMachine = CaptMate.Core.Mooring.MooringStateMachine;
 using MooringSessionStore = CaptMate.Core.Mooring.MooringSessionStore;
 using MooringLimitsStore = CaptMate.Core.Mooring.MooringLimitsStore;
+using MooringVesselProfile = CaptMate.Core.Mooring.MooringVesselProfile;
+using MooringVesselProfileStore = CaptMate.Core.Mooring.MooringVesselProfileStore;
 using MooringGeoPosition = CaptMate.Core.Mooring.GeoPosition;
 using VesselGeometry = CaptMate.Core.Mooring.VesselGeometry;
 
@@ -50,6 +52,8 @@ public partial class MainWindow : Window
     private readonly BerthDefinitionStore _berthDefinitionStore;
     private readonly MooringSessionStore _mooringSessionStore;
     private readonly MooringLimitsStore _mooringLimitsStore;
+    private readonly MooringVesselProfileStore _mooringVesselProfileStore;
+    private readonly List<MooringVesselProfile> _mooringVesselProfiles = new();
     private MooringLimits _mooringLimits = MooringLimits.Default;
     private readonly List<BerthDefinition> _berthDefinitions = new();
     private MooringStateMachine? _mooringSession;
@@ -107,6 +111,9 @@ public partial class MainWindow : Window
         _mooringLimitsStore = new MooringLimitsStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Mooring", "limits.json"));
+        _mooringVesselProfileStore = new MooringVesselProfileStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Mooring", "vessels.json"));
         _diagnosticHistoryStore = new NmeaDiagnosticHistoryStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Diagnostics", "nmea-history.jsonl"));
@@ -198,6 +205,18 @@ public partial class MainWindow : Window
             _mooringLimits = MooringLimits.Default;
             ApplyMooringLimitsToFields();
             MooringStatusText.Text = $"Saved mooring thresholds are invalid; safe defaults are active: {exception.Message}";
+        }
+
+        try
+        {
+            _mooringVesselProfiles.AddRange(await _mooringVesselProfileStore.LoadAllAsync());
+            MooringVesselProfileBox.ItemsSource = _mooringVesselProfiles.ToArray();
+            if (_mooringVesselProfiles.Count > 0)
+                MooringVesselProfileBox.SelectedIndex = 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            MooringStatusText.Text = $"Saved vessel profiles could not be loaded: {exception.Message}";
         }
 
         try
@@ -792,9 +811,11 @@ public partial class MainWindow : Window
         Panel.SetZIndex(label, 5001);
         ChartCanvas.Children.Add(label);
 
-        if (!_mooringLiveMonitoring)
+        if (!_mooringLiveMonitoring ||
+            MooringVesselProfileBox.SelectedItem is not MooringVesselProfile vesselProfile)
             return;
 
+        var vesselGeometry = vesselProfile.ToGeometry();
         var now = DateTimeOffset.UtcNow;
         var maximumAge = _mooringLimits.MaximumFixAge;
         var selectedSource = MooringNmeaSourceBox.SelectedItem as NmeaConnectionProfile;
@@ -812,12 +833,10 @@ public partial class MainWindow : Window
 
         try
         {
-            var length = ParseMooringNumber(MooringLengthBox, "vessel length");
-            var beam = ParseMooringNumber(MooringBeamBox, "vessel beam");
-            var antennaForward = ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset");
-            var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
-            if (length <= 0 || beam <= 0)
-                return;
+            var length = vesselGeometry.LengthMetres;
+            var beam = vesselGeometry.BeamMetres;
+            var antennaForward = vesselGeometry.AntennaForwardOfCentreMetres;
+            var antennaStarboard = vesselGeometry.AntennaStarboardOfCentreMetres;
 
             var heading = state.HeadingTrueDegrees!.Value * Math.PI / 180;
             var antennaEast = antennaForward * Math.Sin(heading) + antennaStarboard * Math.Cos(heading);
@@ -1202,6 +1221,53 @@ public partial class MainWindow : Window
         return value;
     }
 
+    private void MooringVesselProfile_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MooringVesselProfileBox.SelectedItem is not MooringVesselProfile profile)
+            return;
+        MooringVesselProfileNameBox.Text = profile.Name;
+        MooringLengthBox.Text = profile.LengthMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringBeamBox.Text = profile.BeamMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringAntennaForwardBox.Text = profile.AntennaForwardOfCentreMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringAntennaStarboardBox.Text = profile.AntennaStarboardOfCentreMetres.ToString("0.##", CultureInfo.InvariantCulture);
+        MooringStatusText.Text = $"Selected vessel profile: {profile.Name}";
+        if (_mooringLiveMonitoring)
+            RefreshMooringAdvisory();
+        RenderMooringOverlay();
+    }
+
+    private async void SaveMooringVesselProfile_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var id = (MooringVesselProfileBox.SelectedItem as MooringVesselProfile)?.Id ??
+                Guid.NewGuid().ToString("N");
+            var profile = new MooringVesselProfile(
+                id,
+                MooringVesselProfileNameBox.Text,
+                ParseMooringNumber(MooringLengthBox, "vessel length"),
+                ParseMooringNumber(MooringBeamBox, "vessel beam"),
+                ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset"),
+                ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset"));
+            var errors = profile.Validate();
+            if (errors.Count > 0)
+                throw new ArgumentException(string.Join(" ", errors));
+
+            await _mooringVesselProfileStore.SaveAsync(profile);
+            _mooringVesselProfiles.Clear();
+            _mooringVesselProfiles.AddRange(await _mooringVesselProfileStore.LoadAllAsync());
+            MooringVesselProfileBox.ItemsSource = null;
+            MooringVesselProfileBox.ItemsSource = _mooringVesselProfiles.ToArray();
+            MooringVesselProfileBox.SelectedItem =
+                _mooringVesselProfiles.FirstOrDefault(item => item.Id == profile.Id);
+            MooringStatusText.Text = $"Vessel profile '{profile.Name}' saved locally.";
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            MooringStatusText.Text = $"Vessel profile was not saved: {exception.Message}";
+        }
+    }
+
     private void ApplyMooringLimitsToFields()
     {
         MooringCautionDistanceBox.Text = _mooringLimits.CautionDistanceMetres.ToString("0.##", CultureInfo.InvariantCulture);
@@ -1310,6 +1376,11 @@ public partial class MainWindow : Window
             MooringStatusText.Text = "Select a berth before starting live advisory.";
             return;
         }
+        if (MooringVesselProfileBox.SelectedItem is not MooringVesselProfile)
+        {
+            MooringStatusText.Text = "Create or select a validated vessel profile before starting live advisory.";
+            return;
+        }
 
         _mooringLiveMonitoring = true;
         RefreshMooringAdvisory();
@@ -1324,15 +1395,17 @@ public partial class MainWindow : Window
     private void RefreshMooringAdvisory()
     {
         if (!_mooringLiveMonitoring || _mooringSession is null ||
-            BerthListBox.SelectedItem is not BerthDefinition berth)
+            BerthListBox.SelectedItem is not BerthDefinition berth ||
+            MooringVesselProfileBox.SelectedItem is not MooringVesselProfile vesselProfile)
             return;
 
         try
         {
-            var length = ParseMooringNumber(MooringLengthBox, "vessel length");
-            var beam = ParseMooringNumber(MooringBeamBox, "vessel beam");
-            var antennaForward = ParseMooringNumber(MooringAntennaForwardBox, "GNSS forward offset");
-            var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
+            var vesselGeometry = vesselProfile.ToGeometry();
+            var length = vesselGeometry.LengthMetres;
+            var beam = vesselGeometry.BeamMetres;
+            var antennaForward = vesselGeometry.AntennaForwardOfCentreMetres;
+            var antennaStarboard = vesselGeometry.AntennaStarboardOfCentreMetres;
             var now = DateTimeOffset.UtcNow;
             var maximumAge = _mooringLimits.MaximumFixAge;
             var selectedSource = MooringNmeaSourceBox.SelectedItem as NmeaConnectionProfile;
