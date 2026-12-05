@@ -1931,7 +1931,8 @@ public partial class MainWindow : Window
 
         var index = RouteWaypointListBox.SelectedIndex;
         var waypoints = _selectedRoute.Waypoints.ToArray();
-        waypoints[index] = waypoints[index] with { Name = name };
+        var selectedWaypoint = waypoints[index];
+        waypoints[index] = new RouteWaypoint(selectedWaypoint.Id, name, selectedWaypoint.Position);
         await SaveRouteWaypointChangesAsync(waypoints, index);
     }
 
