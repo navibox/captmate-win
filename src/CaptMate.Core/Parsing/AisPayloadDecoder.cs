@@ -86,6 +86,59 @@ public static class AisPayloadDecoder
                     HeadingDegrees: DecodeHeading(ReadUnsigned(bits, 124, 9)));
                 return true;
 
+            case 4:
+            case 11:
+                if (bits.Count < 168)
+                    return Fail("Base station position report must contain at least 168 bits.", out error);
+
+                decoded = new AisDecodedMessage(
+                    type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                    PositionAccuracy: ReadUnsigned(bits, 78, 1) == 1,
+                    LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 79, 28)),
+                    LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 107, 27)));
+                return true;
+
+            case 9:
+                if (bits.Count < 168)
+                    return Fail("SAR aircraft position report must contain at least 168 bits.", out error);
+
+                decoded = new AisDecodedMessage(
+                    type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                    SpeedOverGroundKnots: DecodeSpeed(ReadUnsigned(bits, 50, 10)),
+                    PositionAccuracy: ReadUnsigned(bits, 60, 1) == 1,
+                    LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 61, 28)),
+                    LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 89, 27)),
+                    CourseOverGroundDegrees: DecodeCourse(ReadUnsigned(bits, 116, 12)));
+                return true;
+
+            case 21:
+                if (bits.Count < 272)
+                    return Fail("Aid-to-navigation report must contain at least 272 bits.", out error);
+
+                decoded = new AisDecodedMessage(
+                    type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                    PositionAccuracy: ReadUnsigned(bits, 163, 1) == 1,
+                    LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 164, 28)),
+                    LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 192, 27)),
+                    Name: DecodeText(bits, 43, 120));
+                return true;
+
+            case 19:
+                if (bits.Count < 312)
+                    return Fail("Extended Class B position report must contain at least 312 bits.", out error);
+
+                decoded = new AisDecodedMessage(
+                    type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                    SpeedOverGroundKnots: DecodeSpeed(ReadUnsigned(bits, 46, 10)),
+                    PositionAccuracy: ReadUnsigned(bits, 56, 1) == 1,
+                    LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 57, 28)),
+                    LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 85, 27)),
+                    CourseOverGroundDegrees: DecodeCourse(ReadUnsigned(bits, 112, 12)),
+                    HeadingDegrees: DecodeHeading(ReadUnsigned(bits, 124, 9)),
+                    Name: DecodeText(bits, 143, 120),
+                    ShipType: (int)ReadUnsigned(bits, 263, 8));
+                return true;
+
             case 5:
                 if (bits.Count < 424)
                     return Fail("AIS static and voyage data message must contain at least 424 bits.", out error);
@@ -96,6 +149,27 @@ public static class AisPayloadDecoder
                     Name: DecodeText(bits, 112, 120),
                     ShipType: (int)ReadUnsigned(bits, 232, 8));
                 return true;
+
+            case 24:
+                if (bits.Count < 168)
+                    return Fail("Class B static data report must contain at least 168 bits.", out error);
+                var partNumber = (int)ReadUnsigned(bits, 38, 2);
+                if (partNumber == 0)
+                {
+                    decoded = new AisDecodedMessage(
+                        type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                        Name: DecodeText(bits, 40, 120));
+                    return true;
+                }
+                if (partNumber == 1)
+                {
+                    decoded = new AisDecodedMessage(
+                        type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                        CallSign: DecodeText(bits, 90, 42),
+                        ShipType: (int)ReadUnsigned(bits, 40, 8));
+                    return true;
+                }
+                return Fail("Class B static data part number must be 0 or 1.", out error);
 
             default:
                 return Fail($"AIS message type {type} is not supported yet.", out error);
