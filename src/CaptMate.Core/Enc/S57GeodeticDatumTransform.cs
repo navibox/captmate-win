@@ -28,6 +28,9 @@ public sealed record S57GeodeticDatumTransform
         if (values.Any(value => !double.IsFinite(value)))
             throw new ArgumentOutOfRangeException(nameof(translationXMeters),
                 "Helmert parameters must all be finite.");
+        if (1d + scalePartsPerMillion * 1e-6 <= 0)
+            throw new ArgumentOutOfRangeException(nameof(scalePartsPerMillion),
+                "Helmert scale factor must remain positive.");
         SourceEllipsoid = sourceEllipsoid;
         TranslationXMeters = translationXMeters;
         TranslationYMeters = translationYMeters;
@@ -60,6 +63,55 @@ public sealed record S57GeodeticDatumTransform
         var targetY = TranslationYMeters + scale * (rz * x + y - rx * z);
         var targetZ = TranslationZMeters + scale * (-ry * x + rx * y + z);
         return FromCartesian(targetX, targetY, targetZ, S57ReferenceEllipsoid.Wgs84);
+    }
+
+    /// <summary>
+    /// Applies the exact algebraic inverse of this transform's first-order
+    /// position-vector Helmert matrix, converting WGS 84 coordinates back to
+    /// the declared source ellipsoid.
+    /// </summary>
+    public GeoPosition TransformFromWgs84(GeoPosition target)
+    {
+        var (targetX, targetY, targetZ) = ToCartesian(
+            target, S57ReferenceEllipsoid.Wgs84);
+        var scale = 1d + ScalePartsPerMillion * 1e-6;
+        var x = (targetX - TranslationXMeters) / scale;
+        var y = (targetY - TranslationYMeters) / scale;
+        var z = (targetZ - TranslationZMeters) / scale;
+
+        var rx = RotationXArcSeconds * ArcSecondsToRadians;
+        var ry = RotationYArcSeconds * ArcSecondsToRadians;
+        var rz = RotationZArcSeconds * ArcSecondsToRadians;
+
+        // Invert the same small-angle position-vector matrix used by
+        // TransformToWgs84 rather than merely negating its parameters.
+        var a11 = 1d;
+        var a12 = -rz;
+        var a13 = ry;
+        var a21 = rz;
+        var a22 = 1d;
+        var a23 = -rx;
+        var a31 = -ry;
+        var a32 = rx;
+        var a33 = 1d;
+        var determinant =
+            a11 * (a22 * a33 - a23 * a32) -
+            a12 * (a21 * a33 - a23 * a31) +
+            a13 * (a21 * a32 - a22 * a31);
+        if (!double.IsFinite(determinant) || Math.Abs(determinant) < 1e-15)
+            throw new Iso8211Exception("Helmert rotation matrix is singular.");
+
+        var sourceX = ((a22 * a33 - a23 * a32) * x +
+            (a13 * a32 - a12 * a33) * y +
+            (a12 * a23 - a13 * a22) * z) / determinant;
+        var sourceY = ((a23 * a31 - a21 * a33) * x +
+            (a11 * a33 - a13 * a31) * y +
+            (a13 * a21 - a11 * a23) * z) / determinant;
+        var sourceZ = ((a21 * a32 - a22 * a31) * x +
+            (a12 * a31 - a11 * a32) * y +
+            (a11 * a22 - a12 * a21) * z) / determinant;
+
+        return FromCartesian(sourceX, sourceY, sourceZ, SourceEllipsoid);
     }
 
     private static (double X, double Y, double Z) ToCartesian(
