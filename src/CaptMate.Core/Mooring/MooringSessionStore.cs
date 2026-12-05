@@ -7,7 +7,11 @@ public sealed record MooringSessionSummary(
     Guid SessionId,
     DateTimeOffset StartedAt,
     DateTimeOffset LastUpdatedAt,
-    MooringPhase CurrentPhase);
+    MooringPhase CurrentPhase)
+{
+    public string DisplayName =>
+        $"{StartedAt.ToLocalTime():yyyy-MM-dd HH:mm} · {CurrentPhase} · {SessionId.ToString("N")[..8]}";
+}
 
 /// <summary>
 /// Durable, append-only local history for operator-controlled mooring sessions.
