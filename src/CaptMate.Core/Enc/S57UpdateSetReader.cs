@@ -53,12 +53,12 @@ public static class S57UpdateSetReader
         var generalIdentity = ReadRecordIdentity(generalData.RecordIdentifier, identityEncoding);
         if (generalIdentity.Name != 10)
             throw new Iso8211Exception("The first S-57 update data record must be the dataset-general-information record (RCNM 10).");
-        var dsidField = generalData.FindFields("DSID").SingleOrDefault() ??
-            throw new Iso8211Exception("S-57 update dataset-general-information record is missing DSID.");
-        var dssiField = generalData.FindFields("DSSI").SingleOrDefault() ??
-            throw new Iso8211Exception("S-57 update dataset-general-information record is missing DSSI.");
-        if (generalData.FindFields("DSID").Count != 1 || generalData.FindFields("DSSI").Count != 1)
+        var dsidFields = generalData.FindFields("DSID");
+        var dssiFields = generalData.FindFields("DSSI");
+        if (dsidFields.Count != 1 || dssiFields.Count != 1)
             throw new Iso8211Exception("S-57 update dataset-general-information record must contain exactly one DSID and one DSSI.");
+        var dsidField = dsidFields[0];
+        var dssiField = dssiFields[0];
         var dataSetIdentification = S57DataSetMetadataReader.ReadIdentification(dsidField);
         var dataSetStructure = S57DataSetMetadataReader.ReadStructure(dssiField);
         if (dataSetIdentification.RecordId != generalIdentity.Id ||
