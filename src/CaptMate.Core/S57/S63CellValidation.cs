@@ -1,0 +1,50 @@
+namespace CaptMate.Core.S57;
+
+public sealed record S63Permit(
+    string CellName,
+    string ExpiryDate,
+    string? EncryptedCellKey1 = null,
+    string? EncryptedCellKey2 = null,
+    string? EncryptedChecksum = null,
+    int ServiceLevelIndicator = 0,
+    string? Edition = null,
+    string? DataServerId = null,
+    string? Comment = null);
+
+public sealed record S63ValidationResult(bool IsValid, IReadOnlyList<string> Errors)
+{
+    public static S63ValidationResult Success() => new(true, Array.Empty<string>());
+    public static S63ValidationResult Failure(params string[] errors) => new(false, errors);
+}
+
+/// <summary>Validates S-63 cell permit identity, expiry format, server identity and encrypted key fields.</summary>
+public static class S63CellValidator
+{
+    public static S63ValidationResult ValidatePermit(S63Permit permit, string expectedCellName, string? expectedDataServerId = null)
+    {
+        ArgumentNullException.ThrowIfNull(permit);
+        var errors = new List<string>();
+        if (!string.Equals(permit.CellName, expectedCellName, StringComparison.OrdinalIgnoreCase))
+            errors.Add("Permit cell name does not match the requested ENC cell.");
+        if (!string.IsNullOrWhiteSpace(permit.DataServerId) &&
+            !string.Equals(permit.DataServerId, expectedDataServerId, StringComparison.OrdinalIgnoreCase))
+            errors.Add("Permit Data Server ID does not match SERIAL.ENC.");
+        if (permit.ServiceLevelIndicator is not (0 or 1))
+            errors.Add("Permit service level indicator must be 0 or 1.");
+        foreach (var field in new[] { permit.EncryptedCellKey1, permit.EncryptedCellKey2, permit.EncryptedChecksum })
+        {
+            if (field is not null && (field.Length != 16 || !field.All(Uri.IsHexDigit)))
+                errors.Add("Encrypted cell keys and checksum must each be 16 hexadecimal characters.");
+        }
+        if (!DateOnly.TryParseExact(permit.ExpiryDate, "yyyyMMdd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out _))
+            errors.Add("Permit expiry date must use yyyyMMdd.");
+        return errors.Count == 0 ? S63ValidationResult.Success() : new(false, errors);
+    }
+}
+
+public interface IS63CellDecryptor
+{
+    Stream Decrypt(Stream encryptedCell, S63Permit permit, string hardwareId);
+}
