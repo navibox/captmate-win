@@ -167,7 +167,8 @@ public sealed class S57VectorRecordStore
                 Coordinates2D = Array.Empty<S57Coordinate2D>(),
                 Coordinates3D = Array.Empty<S57Coordinate3D>(),
                 RealCoordinates2D = real2D,
-                RealCoordinates3D = real3D
+                RealCoordinates3D = real3D,
+                ArcCurves = Array.Empty<S57ArcCurveDefinition>()
             });
         }
 
