@@ -1903,7 +1903,7 @@ public partial class MainWindow : Window
                 MooringSensorTraceText.Text =
                     $"Sensor trace · {summary.SampleCount} samples · complete {summary.CompleteRequiredSamples} · " +
                     $"incomplete {summary.IncompleteRequiredSamples} · estimated {summary.EstimatedRequiredSamples} · " +
-                    $"invalid/stale {summary.InvalidRequiredSamples} · mixed sources {summary.MixedSourceSamples}";
+                    $"invalid {summary.InvalidRequiredSamples} · stale {summary.StaleRequiredSamples} · mixed sources {summary.MixedSourceSamples}";
             });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
