@@ -1490,7 +1490,10 @@ public partial class MainWindow : Window
         BerthStartLonBox.Text = berth.Start.Longitude.ToString("F7", CultureInfo.InvariantCulture);
         BerthEndLatBox.Text = berth.End.Latitude.ToString("F7", CultureInfo.InvariantCulture);
         BerthEndLonBox.Text = berth.End.Longitude.ToString("F7", CultureInfo.InvariantCulture);
-        MooringStatusText.Text = $"Selected berth: {berth.Name}";
+        BerthVerticesBox.Text = string.Join(Environment.NewLine,
+            (berth.Points?.Count >= 2 ? berth.Points : new[] { berth.Start, berth.End })
+            .Select(point => $"{point.Latitude.ToString("F7", CultureInfo.InvariantCulture)}, {point.Longitude.ToString("F7", CultureInfo.InvariantCulture)}"));
+        MooringStatusText.Text = $"Selected berth: {berth.Name} · {berth.Points.Count} vertices";
     }
 
     private async void SaveBerth_Click(object sender, RoutedEventArgs e)
@@ -1498,11 +1501,11 @@ public partial class MainWindow : Window
         try
         {
             var id = (BerthListBox.SelectedItem as BerthDefinition)?.Id ?? Guid.NewGuid().ToString("N");
-            var berth = new BerthDefinition(id, BerthNameBox.Text,
-                new MooringGeoPosition(ParseMooringNumber(BerthStartLatBox, "start latitude"),
-                    ParseMooringNumber(BerthStartLonBox, "start longitude")),
-                new MooringGeoPosition(ParseMooringNumber(BerthEndLatBox, "end latitude"),
-                    ParseMooringNumber(BerthEndLonBox, "end longitude")));
+            var points = ParseBerthVertices(BerthVerticesBox.Text);
+            var berth = new BerthDefinition(id, BerthNameBox.Text, points[0], points[^1])
+            {
+                Points = points
+            };
             await _berthDefinitionStore.SaveAsync(berth);
             var selectedId = berth.Id;
             _berthDefinitions.Clear();
@@ -1516,6 +1519,28 @@ public partial class MainWindow : Window
         {
             MooringStatusText.Text = $"Could not save berth: {exception.Message}";
         }
+    }
+
+    private static IReadOnlyList<MooringGeoPosition> ParseBerthVertices(string text)
+    {
+        var lines = text.Split(new[] { "\\r\\n", "\\n", "\\r" }, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (lines.Length < 2)
+            throw new ArgumentException("A berth requires at least two ordered latitude,longitude vertices.");
+
+        var points = new List<MooringGeoPosition>(lines.Length);
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var coordinates = lines[index].Split(',', StringSplitOptions.TrimEntries);
+            if (coordinates.Length != 2 ||
+                !double.TryParse(coordinates[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) ||
+                !double.TryParse(coordinates[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude) ||
+                !double.IsFinite(latitude) || !double.IsFinite(longitude))
+                throw new ArgumentException($"Berth vertex {index + 1} must be two finite values in latitude,longitude order.");
+            if (latitude is < -90 or > 90 || longitude is < -180 or > 180)
+                throw new ArgumentException($"Berth vertex {index + 1} is outside WGS-84 coordinate bounds.");
+            points.Add(new MooringGeoPosition(latitude, longitude));
+        }
+        return points.AsReadOnly();
     }
 
     private static double ParseMooringNumber(TextBox input, string label)
