@@ -28,6 +28,7 @@ public sealed class EncUpdateApplier
                      .ThenBy(item => item.Identifier.RecordId))
             ApplySpatial(candidate, spatial);
 
+        ValidateReferenceGraph(candidate);
         if (update.Edition is not null) candidate.Edition = update.Edition;
         if (update.UpdateNumber is not null) candidate.UpdateNumber = update.UpdateNumber;
         return candidate;
@@ -107,6 +108,39 @@ public sealed class EncUpdateApplier
                 break;
             default:
                 throw new InvalidDataException($"Unsupported spatial update instruction {identifier.UpdateInstruction}.");
+        }
+    }
+
+    private static void ValidateReferenceGraph(ChartDataset chart)
+    {
+        foreach (var feature in chart.Features.Values)
+        {
+            foreach (var reference in feature.SpatialReferences)
+            {
+                if (reference.RecordName is not (110 or 120 or 130 or 140) ||
+                    reference.RecordId == 0 || reference.Orientation is not (1 or 2))
+                    throw new InvalidDataException(
+                        $"S-57 feature {feature.Frid.RecordId} contains an invalid FSPT reference.");
+                var key = new SpatialObjectKey(reference.RecordName, reference.RecordId);
+                if (!chart.SpatialObjects.ContainsKey(key))
+                    throw new InvalidDataException(
+                        $"S-57 feature {feature.Frid.RecordId} has a dangling FSPT reference to {reference.RecordName}/{reference.RecordId}.");
+            }
+        }
+
+        foreach (var spatial in chart.SpatialObjects.Values)
+        {
+            foreach (var reference in spatial.ConnectedReferences)
+            {
+                if (reference.RecordName is not (110 or 120 or 130 or 140) ||
+                    reference.RecordId == 0 || reference.Orientation is not (1 or 2))
+                    throw new InvalidDataException(
+                        $"S-57 spatial record {spatial.Identifier.RecordName}/{spatial.Identifier.RecordId} contains an invalid VRPT reference.");
+                var key = new SpatialObjectKey(reference.RecordName, reference.RecordId);
+                if (!chart.SpatialObjects.ContainsKey(key))
+                    throw new InvalidDataException(
+                        $"S-57 spatial record {spatial.Identifier.RecordName}/{spatial.Identifier.RecordId} has a dangling VRPT reference to {reference.RecordName}/{reference.RecordId}.");
+            }
         }
     }
 
