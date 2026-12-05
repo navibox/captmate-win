@@ -111,6 +111,18 @@ public static class AisPayloadDecoder
                     CourseOverGroundDegrees: DecodeCourse(ReadUnsigned(bits, 116, 12)));
                 return true;
 
+            case 21:
+                if (bits.Count < 272)
+                    return Fail("Aid-to-navigation report must contain at least 272 bits.", out error);
+
+                decoded = new AisDecodedMessage(
+                    type, mmsi, message.Formatter, message.SourceId, message.ReceivedAt,
+                    PositionAccuracy: ReadUnsigned(bits, 163, 1) == 1,
+                    LongitudeDegrees: DecodeLongitude(ReadSigned(bits, 164, 28)),
+                    LatitudeDegrees: DecodeLatitude(ReadSigned(bits, 192, 27)),
+                    Name: DecodeText(bits, 43, 120));
+                return true;
+
             case 19:
                 if (bits.Count < 312)
                     return Fail("Extended Class B position report must contain at least 312 bits.", out error);
