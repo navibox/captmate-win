@@ -197,7 +197,7 @@ public sealed class MooringSensorTraceStore
         CancellationToken cancellationToken = default)
     {
         maximumAge ??= TimeSpan.FromSeconds(3);
-        if (maximumAge <= TimeSpan.Zero || maximumAge > TimeSpan.FromMinutes(1))
+        if (maximumAge.Value <= TimeSpan.Zero || maximumAge.Value > TimeSpan.FromMinutes(1))
             throw new ArgumentOutOfRangeException(nameof(maximumAge));
         var samples = await GetSamplesAsync(sessionId, 100000, cancellationToken).ConfigureAwait(false);
         var missing = new Dictionary<string, int>(StringComparer.Ordinal)
