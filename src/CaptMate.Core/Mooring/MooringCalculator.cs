@@ -288,7 +288,11 @@ public static class MooringCalculator
     private static LocalPoint ToLocal(GeoPosition p, double originLat, double originLon)
     {
         var lat0 = DegreesToRadians(originLat);
-        var east = DegreesToRadians(p.Longitude - originLon) * EarthRadiusMetres * Math.Cos(lat0);
+        // Use the shortest signed longitude delta so a berth crossing the
+        // antimeridian remains local instead of appearing almost one Earth
+        // circumference away.
+        var longitudeDelta = NormalizeLongitudeDelta(p.Longitude - originLon);
+        var east = DegreesToRadians(longitudeDelta) * EarthRadiusMetres * Math.Cos(lat0);
         var north = DegreesToRadians(p.Latitude - originLat) * EarthRadiusMetres;
         return new LocalPoint(east, north);
     }
@@ -298,11 +302,13 @@ public static class MooringCalculator
         var lat = originLat + RadiansToDegrees(p.North / EarthRadiusMetres);
         var cos = Math.Cos(DegreesToRadians(originLat));
         if (Math.Abs(cos) < 1e-8) throw new ArgumentOutOfRangeException(nameof(originLat), "Local tangent conversion is unstable near the poles.");
-        var lon = originLon + RadiansToDegrees(p.East / (EarthRadiusMetres * cos));
+        var lon = NormalizeLongitude(originLon + RadiansToDegrees(p.East / (EarthRadiusMetres * cos)));
         return new GeoPosition(lat, lon);
     }
 
     private static double NormalizeDegrees(double value) => (value % 360 + 360) % 360;
+    private static double NormalizeLongitudeDelta(double value) => (value + 540) % 360 - 180;
+    private static double NormalizeLongitude(double value) => (value + 540) % 360 - 180;
     private static double DegreesToRadians(double value) => value * Math.PI / 180;
     private static double RadiansToDegrees(double value) => value * 180 / Math.PI;
 }
