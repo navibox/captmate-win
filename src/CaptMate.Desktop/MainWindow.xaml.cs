@@ -95,6 +95,10 @@ public partial class MainWindow : Window
             _zoom = loaded.Settings.Zoom;
             _cpaThresholdNauticalMiles = loaded.Settings.CpaMinimumDistanceNauticalMiles;
             _cpaHorizonMinutes = loaded.Settings.CpaWarningHorizonMinutes;
+            _s52DisplaySettings = new S52DisplaySettings(
+                loaded.Settings.S52SafetyDepthMeters,
+                Math.Min(2, loaded.Settings.S52SafetyDepthMeters * 0.4));
+            EncSafetyDepthBox.Text = _s52DisplaySettings.SafetyDepthMeters.ToString("0.##", CultureInfo.InvariantCulture);
             CpaThresholdBox.Text = _cpaThresholdNauticalMiles.ToString("F1", CultureInfo.InvariantCulture);
             CpaHorizonBox.Text = _cpaHorizonMinutes.ToString(CultureInfo.InvariantCulture);
             _cpaAlarmMonitor = new CpaAlarmMonitor(new CpaAlarmThresholds(
@@ -1693,7 +1697,8 @@ public partial class MainWindow : Window
                 Center = _center,
                 Zoom = _zoom,
                 CpaMinimumDistanceNauticalMiles = _cpaThresholdNauticalMiles,
-                CpaWarningHorizonMinutes = _cpaHorizonMinutes
+                CpaWarningHorizonMinutes = _cpaHorizonMinutes,
+                S52SafetyDepthMeters = _s52DisplaySettings.SafetyDepthMeters
             });
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
