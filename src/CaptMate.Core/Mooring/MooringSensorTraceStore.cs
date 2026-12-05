@@ -274,3 +274,46 @@ public sealed class MooringSensorTraceStore
             throw new ArgumentException($"{name} trace value or provenance is invalid.");
     }
 }
+
+
+/// <summary>CSV export of recorded sensor values with their original source provenance.</summary>
+public static class MooringSensorTraceCsv
+{
+    public static string Export(IEnumerable<MooringSensorTraceSample> samples)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        var rows = samples.ToArray();
+        foreach (var sample in rows)
+            ArgumentNullException.ThrowIfNull(sample);
+
+        var builder = new System.Text.StringBuilder();
+        builder.AppendLine("SessionId,RecordedAt,SelectedSourceId,Sensor,Value,ReceivedAt,SourceId,Quality");
+        foreach (var sample in rows)
+        {
+            Append(sample, "Latitude", sample.Latitude);
+            Append(sample, "Longitude", sample.Longitude);
+            Append(sample, "HeadingTrue", sample.HeadingTrue);
+            Append(sample, "SpeedOverGroundKnots", sample.SpeedOverGround);
+            Append(sample, "CourseOverGroundTrue", sample.CourseOverGround);
+            Append(sample, "RateOfTurnDegreesPerMinute", sample.RateOfTurn);
+
+            void Append(MooringSensorTraceSample owner, string sensor, MooringSensorReading reading)
+            {
+                builder.Append(Csv(owner.SessionId.ToString("D"))).Append(',')
+                    .Append(Csv(owner.RecordedAt.ToString("O", CultureInfo.InvariantCulture))).Append(',')
+                    .Append(Csv(owner.SelectedSourceId)).Append(',')
+                    .Append(Csv(sensor)).Append(',')
+                    .Append(reading.Value?.ToString("R", CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
+                    .Append(Csv(reading.ReceivedAt?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty)).Append(',')
+                    .Append(Csv(reading.SourceId ?? string.Empty)).Append(',')
+                    .Append(Csv(reading.Quality?.ToString() ?? string.Empty)).AppendLine();
+            }
+        }
+        return builder.ToString();
+    }
+
+    private static string Csv(string value) =>
+        value.Contains(',') || value.Contains('"') || value.Contains('\r') || value.Contains('\n')
+            ? $"\"{value.Replace("\"", "\"\"")}\""
+            : value;
+}
