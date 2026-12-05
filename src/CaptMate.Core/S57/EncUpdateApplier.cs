@@ -60,7 +60,7 @@ public sealed class EncUpdateApplier
                 }
                 else
                 {
-                    var normalized = new FeatureObject(identifier with { UpdateInstruction = 1 }, update.Foid);
+                    var normalized = new FeatureObject(identifier with { UpdateInstruction = 1 }, update.Foid ?? target!.Foid);
                     normalized.AddAttributes(update.Attributes);
                     normalized.AddSpatialReferences(update.SpatialReferences);
                     chart.ApplyFeatureUpdate(normalized);
