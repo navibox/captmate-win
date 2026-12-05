@@ -1,6 +1,6 @@
 # S-57 geodetic datum transformation status
 
-CaptMate exposes an explicit seven-parameter position-vector Helmert transform from a caller-declared source ellipsoid to WGS 84, including forward and inverse operations. The inverse uses the algebraic inverse of the same small-angle rotation matrix, not a naive sign reversal of the parameters. The implementation converts geodetic coordinates to geocentric Cartesian coordinates, applies translations, rotations and scale, and converts the result to WGS 84 geodetic coordinates.
+CaptMate exposes an explicit seven-parameter position-vector Helmert transform from a caller-declared source ellipsoid to WGS 84, including forward and inverse operations. The inverse uses the algebraic inverse of the same small-angle rotation matrix, not a naive sign reversal of the parameters. A 3D geodetic coordinate type carries ellipsoidal height in metres so forward/inverse round trips do not discard height; the legacy 2D GeoPosition overloads remain available for chart geometry. The implementation converts geodetic coordinates to geocentric Cartesian coordinates, applies translations, rotations and scale, and converts the result to WGS 84 geodetic coordinates.
 
 The geometry builder has an overload that applies this transform consistently to reconstructed point, line and polygon vertices. Ellipsoidal circular-arc interpolation can use the transform's source ellipsoid before the completed geometry is transformed.
 
