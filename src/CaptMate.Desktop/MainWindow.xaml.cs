@@ -2028,6 +2028,48 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void DeleteSelectedRoute_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedRoute is null)
+        {
+            ChartMessage.Text = "Select a route before deleting.";
+            return;
+        }
+        if (!_routeFilePaths.TryGetValue(_selectedRoute.Id, out var filePath))
+        {
+            ChartMessage.Text = "The selected route is not linked to a saved library file.";
+            return;
+        }
+
+        var confirmation = MessageBox.Show(this,
+            $"Delete the saved route '{_selectedRoute.Name}'? This removes its local GPX library file.",
+            "Delete saved route", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        var routeId = _selectedRoute.Id;
+        try
+        {
+            await _routeLibraryStore.DeleteAsync(filePath);
+            _routeFilePaths.Remove(routeId);
+            _routes.RemoveAll(item => item.Id == routeId);
+            _selectedRoute = null;
+            RouteListBox.ItemsSource = null;
+            RouteListBox.ItemsSource = _routes.ToArray();
+            RouteWaypointListBox.ItemsSource = null;
+            RouteWaypointNameBox.Text = string.Empty;
+            RouteLegBox.ItemsSource = null;
+            RouteSummaryText.Text = "No route selected.";
+            RouteProgressText.Text = "Route monitoring unavailable · no route selected.";
+            RouteDrawingStatusText.Text = "Saved route deleted.";
+            RenderSelectedRouteOverlay();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ChartMessage.Text = $"Route deletion failed: {exception.Message}";
+        }
+    }
+
     private async void ExportSelectedRoute_Click(object sender, RoutedEventArgs e)
     {
         if (_selectedRoute is null)

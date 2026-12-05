@@ -49,6 +49,25 @@ public sealed class RouteLibraryStore
         await GpxRouteStore.WriteRouteAsync(fullPath, route, cancellationToken).ConfigureAwait(false);
     }
 
+    public Task DeleteAsync(string existingFilePath, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(existingFilePath);
+        cancellationToken.ThrowIfCancellationRequested();
+        var fullPath = Path.GetFullPath(existingFilePath);
+        var relativePath = Path.GetRelativePath(DirectoryPath, fullPath);
+        if (Path.IsPathRooted(relativePath) ||
+            relativePath == ".." ||
+            relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            relativePath.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal) ||
+            relativePath.Contains(Path.DirectorySeparatorChar) ||
+            relativePath.Contains(Path.AltDirectorySeparatorChar) ||
+            !string.Equals(Path.GetExtension(fullPath), ".gpx", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("A route can only be deleted from inside the route library directory.", nameof(existingFilePath));
+
+        File.Delete(fullPath);
+        return Task.CompletedTask;
+    }
+
     public async Task<IReadOnlyList<RouteLibraryEntry>> LoadAllAsync(CancellationToken cancellationToken = default)
     {
         if (!Directory.Exists(DirectoryPath))

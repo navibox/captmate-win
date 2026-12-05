@@ -502,10 +502,15 @@ static async Task TestRouteLibraryStoreAsync()
             "Updating a saved route should atomically persist waypoint order and names.");
         await AssertThrowsAsync<ArgumentException>(() =>
             store.UpdateAsync(Path.Combine(directory, "..", "outside.gpx"), editedRoute));
+        await AssertThrowsAsync<ArgumentException>(() =>
+            store.DeleteAsync(Path.Combine(directory, "..", "outside.gpx")));
+        await store.DeleteAsync(savedPath);
+        Assert((await store.LoadAllAsync()).Count == 0 && !File.Exists(savedPath),
+            "Deleting a saved route should remove its GPX file from the catalogue.");
 
         await File.WriteAllTextAsync(Path.Combine(directory, "damaged.gpx"), "not XML");
         var withDamage = await store.LoadAllAsync();
-        Assert(withDamage.Count == 2 && withDamage.Count(item => !item.IsValid) == 1,
+        Assert(withDamage.Count == 1 && withDamage.Count(item => !item.IsValid) == 1,
             "One damaged route file should be reported without preventing other routes from loading.");
     }
     finally
