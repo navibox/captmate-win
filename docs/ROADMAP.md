@@ -83,6 +83,7 @@
 - [ ] Complete remaining S-57 binary format controls, remaining curved geometry and update-application edge cases.
 - [x] Add a tested, explicitly non-official S-52-oriented baseline portrayal with day/dusk/night palettes and distinct point markers for lights, wrecks and soundings.
 - [x] Decode DEPARE DRVAL1/DRVAL2 values for configurable shallow/safety/deep depth-band highlighting in both ENC chart canvases; emphasize a matching DEPCNT VALDCO safety contour and expose a user-entered safety-depth setting.
+- [x] Validate and persist the main workspace safety-depth preference in per-user chart settings; restore it on startup and cover invalid values with automated tests.
 - [ ] Replace baseline portrayal with the official, edition-matched IHO S-52 Presentation Library, including conditional symbology procedures, lookup tables, symbol/line/pattern libraries and complete display categories.
 - [ ] Validate safety contour, safety depth, shallow contour, spot soundings, isolated dangers and under-keel-clearance behavior against authoritative S-52 test cases and vessel-specific settings.
 - [ ] Scale-dependent rendering, decluttering and chart settings.
