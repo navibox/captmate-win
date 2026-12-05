@@ -69,9 +69,9 @@ public sealed class ChartCanvas : FrameworkElement
                      .Where(feature => !_hiddenLayers.Contains(feature.Frid.ObjectClass))
                      .OrderBy(feature => S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive).DisplayPriority))
         {
-            var points = Chart.BuildGeometry(feature);
-            if (points.Count == 0) continue;
-            var screen = points.Select(ToScreen).ToArray();
+            var parts = Chart.BuildGeometryParts(feature)
+                .Select(part => part.Select(ToScreen).ToArray()).Where(part => part.Length > 0).ToArray();
+            if (parts.Length == 0) continue;
             var style = S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive);
             var lineColor = Color.FromArgb((byte)(style.LineArgb >> 24), (byte)(style.LineArgb >> 16),
                 (byte)(style.LineArgb >> 8), (byte)style.LineArgb);
@@ -79,19 +79,23 @@ public sealed class ChartCanvas : FrameworkElement
                 (byte)(style.FillArgb >> 8), (byte)style.FillArgb);
             var symbolColor = Color.FromArgb((byte)(style.SymbolArgb >> 24), (byte)(style.SymbolArgb >> 16),
                 (byte)(style.SymbolArgb >> 8), (byte)style.SymbolArgb);
-            var geometry = new StreamGeometry();
+            var geometry = new StreamGeometry { FillRule = FillRule.EvenOdd };
             using (var ctx = geometry.Open())
             {
-                ctx.BeginFigure(screen[0], feature.Frid.Primitive == 3, feature.Frid.Primitive == 3);
-                if (screen.Length > 1) ctx.PolyLineTo(screen.Skip(1).ToArray(), true, true);
+                foreach (var screen in parts)
+                {
+                    ctx.BeginFigure(screen[0], feature.Frid.Primitive == 3, feature.Frid.Primitive == 3);
+                    if (screen.Length > 1) ctx.PolyLineTo(screen.Skip(1).ToArray(), true, true);
+                }
             }
             geometry.Freeze();
             var fill = style.FillArgb >> 24 == 0 ? null : new SolidColorBrush(fillColor);
             var pen = style.LineArgb >> 24 == 0 ? null : new Pen(new SolidColorBrush(lineColor), style.LineWidth);
             dc.DrawGeometry(fill, pen, geometry);
             if (style.SymbolRadius > 0)
-                dc.DrawEllipse(new SolidColorBrush(symbolColor), null, screen[0],
-                    style.SymbolRadius, style.SymbolRadius);
+                foreach (var screen in parts)
+                    dc.DrawEllipse(new SolidColorBrush(symbolColor), null, screen[0],
+                        style.SymbolRadius, style.SymbolRadius);
         }
         DrawLabel(dc, "Wheel: zoom   ·   Drag: pan   ·   Click: inspect", new Point(12, 12));
     }

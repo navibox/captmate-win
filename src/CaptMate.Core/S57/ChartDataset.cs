@@ -5,7 +5,6 @@ public sealed class ChartDataset
     private readonly Dictionary<uint, FeatureObject> _features = [];
     private readonly Dictionary<SpatialObjectKey, SpatialObject> _spatialObjects = [];
     private readonly List<string> _securityWarnings = [];
-
     public string? DatasetName { get; init; }
     public ushort? Edition { get; internal set; }
     public ushort? UpdateNumber { get; internal set; }
@@ -18,10 +17,8 @@ public sealed class ChartDataset
         if (!string.IsNullOrWhiteSpace(warning) && !_securityWarnings.Contains(warning))
             _securityWarnings.Add(warning);
     }
-
     public void AddFeature(FeatureObject feature) => _features[feature.Frid.RecordId] = feature;
     public void AddSpatialObject(SpatialObject spatial) => _spatialObjects[new SpatialObjectKey(spatial.Identifier.RecordName, spatial.Identifier.RecordId)] = spatial;
-
     public void ApplyFeatureUpdate(FeatureObject feature)
     {
         switch (feature.Frid.UpdateInstruction)
@@ -31,7 +28,6 @@ public sealed class ChartDataset
             default: throw new InvalidDataException($"Unsupported feature update instruction {feature.Frid.UpdateInstruction}.");
         }
     }
-
     public void ApplySpatialUpdate(SpatialObject spatial)
     {
         var key = new SpatialObjectKey(spatial.Identifier.RecordName, spatial.Identifier.RecordId);
@@ -43,24 +39,31 @@ public sealed class ChartDataset
         }
     }
 
-    public IReadOnlyList<GeoCoordinate> BuildGeometry(FeatureObject feature)
+    /// <summary>Builds independent coordinate sequences for each FSPT reference.
+    /// Keeping parts separate avoids drawing artificial straight connectors between
+    /// disconnected rings/edges and allows compound areas to use an even-odd fill.</summary>
+    public IReadOnlyList<IReadOnlyList<GeoCoordinate>> BuildGeometryParts(FeatureObject feature)
     {
-        var result = new List<GeoCoordinate>();
+        ArgumentNullException.ThrowIfNull(feature);
+        var parts = new List<IReadOnlyList<GeoCoordinate>>();
         foreach (var reference in feature.SpatialReferences)
         {
-            var points = BuildSpatialGeometry(new SpatialObjectKey(reference.RecordName, reference.RecordId), new HashSet<SpatialObjectKey>());
+            var points = BuildSpatialGeometry(
+                new SpatialObjectKey(reference.RecordName, reference.RecordId),
+                new HashSet<SpatialObjectKey>());
             if (reference.Orientation == 2) points.Reverse();
-            result.AddRange(points);
+            if (points.Count > 0) parts.Add(points);
         }
-        return result;
+        return parts;
     }
+
+    public IReadOnlyList<GeoCoordinate> BuildGeometry(FeatureObject feature) =>
+        BuildGeometryParts(feature).SelectMany(part => part).ToArray();
 
     private List<GeoCoordinate> BuildSpatialGeometry(SpatialObjectKey key, HashSet<SpatialObjectKey> visited)
     {
         var result = new List<GeoCoordinate>();
-        if (!visited.Add(key) || !_spatialObjects.TryGetValue(key, out var spatial))
-            return result;
-
+        if (!visited.Add(key) || !_spatialObjects.TryGetValue(key, out var spatial)) return result;
         var references = spatial.ConnectedReferences.OrderBy(r => r.Topology).ToArray();
         if (spatial.Identifier.Primitive == SpatialRecordType.Edge)
         {
@@ -90,18 +93,20 @@ public sealed class ChartDataset
             }
             result.AddRange(spatial.Coordinates);
         }
-        else
-        {
-            result.AddRange(spatial.Coordinates);
-        }
+        else result.AddRange(spatial.Coordinates);
         visited.Remove(key);
         return result;
     }
 
     public IEnumerable<FeatureObject> FindByObjectClass(ushort objectClass) =>
         _features.Values.Where(feature => feature.Frid.ObjectClass == objectClass);
-
     public IEnumerable<FeatureObject> FindByAttribute(ushort attributeCode, string value) =>
         _features.Values.Where(feature => feature.FindAttributes(attributeCode)
             .Any(attribute => string.Equals(attribute.Value, value, StringComparison.OrdinalIgnoreCase)));
+    public IEnumerable<FeatureObject> SearchAttributes(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return [];
+        return _features.Values.Where(feature => feature.Attributes.Any(attribute =>
+            attribute.Value.Contains(query, StringComparison.OrdinalIgnoreCase)));
+    }
 }
