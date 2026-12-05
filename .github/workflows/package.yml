@@ -3,6 +3,8 @@ name: Windows package and release
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "integration/windows-enc"
     tags:
       - "v*"
 
