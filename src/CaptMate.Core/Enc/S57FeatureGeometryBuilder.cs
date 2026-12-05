@@ -54,8 +54,9 @@ public sealed class S57VectorRecordStore
 
 /// <summary>
 /// Reconstructs points, lines and area rings from edge-based and full-topology
-/// face references. Curved edges and non-geographic coordinate transformations
-/// remain unsupported; ASCII real coordinates require direct DSPM multipliers.
+/// face references. Curved edges require explicit geodetic context; datum
+/// transformations require caller-supplied authoritative parameters. ASCII real
+/// coordinates require direct DSPM multipliers.
 /// </summary>
 public static class S57FeatureGeometryBuilder
 {
@@ -79,6 +80,36 @@ public static class S57FeatureGeometryBuilder
         return BuildCore(feature, spatialRecords,
             dataSetParameters.CoordinateMultipliers,
             dataSetParameters.CompilationScale, referenceEllipsoid);
+    }
+
+    /// <summary>
+    /// Reconstructs geometry in its source geographic datum and explicitly
+    /// transforms every resulting vertex to WGS 84 using caller-supplied
+    /// authoritative Helmert parameters. DSPM datum codes are never guessed.
+    /// </summary>
+    public static S57FeatureGeometry Build(
+        S57FeatureObject feature,
+        S57VectorRecordStore spatialRecords,
+        S57DataSetParameters dataSetParameters,
+        S57GeodeticDatumTransform datumTransform)
+    {
+        ArgumentNullException.ThrowIfNull(dataSetParameters);
+        ArgumentNullException.ThrowIfNull(datumTransform);
+        var sourceGeometry = BuildCore(feature, spatialRecords,
+            dataSetParameters.CoordinateMultipliers,
+            dataSetParameters.CompilationScale,
+            datumTransform.SourceEllipsoid);
+        return TransformGeometry(sourceGeometry, datumTransform);
+    }
+
+    private static S57FeatureGeometry TransformGeometry(
+        S57FeatureGeometry geometry, S57GeodeticDatumTransform transform)
+    {
+        var coordinates = geometry.Coordinates
+            .Select(transform.TransformToWgs84).ToArray();
+        var rings = geometry.Rings.Select(ring => new S57GeometryRing(
+            ring.Usage, ring.Coordinates.Select(transform.TransformToWgs84).ToArray())).ToArray();
+        return geometry with { Coordinates = coordinates, Rings = rings };
     }
 
     private static S57FeatureGeometry BuildCore(
@@ -364,8 +395,6 @@ public static class S57FeatureGeometryBuilder
     {
         if (compilationScale is null || referenceEllipsoid is null)
             throw new NotSupportedException("S-57 ellipsoidal curve geometry requires DSPM compilation scale and an explicit reference ellipsoid.");
-        if (referenceEllipsoid != S57ReferenceEllipsoid.Wgs84)
-            throw new NotSupportedException("GeoPosition output currently requires an explicitly confirmed WGS 84 source datum; transform other datums before geometry construction.");
         var result = new List<GeoPosition>();
         foreach (var definition in edge.ArcCurves)
         {
