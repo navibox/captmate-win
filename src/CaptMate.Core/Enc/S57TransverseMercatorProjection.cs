@@ -69,9 +69,9 @@ public sealed class S57TransverseMercatorProjection
         var longitudeDifference = NormalizeLongitude(
             position.LongitudeDegrees - CentralMeridianDegrees) * DegreesToRadians;
         if (Math.Abs(position.LatitudeDegrees) >= 90 ||
-            Math.Abs(longitudeDifference) > 6d * DegreesToRadians)
+            Math.Abs(longitudeDifference) > 3d * DegreesToRadians)
             throw new ArgumentOutOfRangeException(nameof(position),
-                "Transverse Mercator input must be away from the poles and within 6 degrees of the central meridian for this truncated series.");
+                "Transverse Mercator input must be away from the poles and within 3 degrees of the central meridian for this truncated series.");
 
         var sin = Math.Sin(latitude);
         var cos = Math.Cos(latitude);
