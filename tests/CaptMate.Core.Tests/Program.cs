@@ -3498,6 +3498,30 @@ static void TestAisPayloadDecoding()
         "AIS six-bit vessel name and call sign should decode.");
     Assert(decoded5.ShipType == 70, "AIS ship type should decode.");
 
+    var baseStationPayload = BuildAisPayload(168,
+        (0, 6, 4UL), (8, 30, 111222333UL), (78, 1, 1UL),
+        (79, 28, 6000000UL), (107, 27, 12000000UL));
+    var baseStation = new AisAssembledMessage("VDM", baseStationPayload, 0, "ais-base", "A", time);
+    Assert(AisPayloadDecoder.TryDecode(baseStation, out var decodedBase, out var baseError),
+        baseError ?? "AIS base-station position report should decode.");
+    Assert(decodedBase!.MessageType == 4 && decodedBase.PositionAccuracy == true,
+        "AIS base-station report type and position accuracy should be retained.");
+    AssertNear(10, decodedBase.LongitudeDegrees!.Value, 1e-9);
+    AssertNear(20, decodedBase.LatitudeDegrees!.Value, 1e-9);
+
+    var sarPayload = BuildAisPayload(168,
+        (0, 6, 9UL), (8, 30, 222333444UL), (50, 10, 85UL),
+        (60, 1, 1UL), (61, 28, 12000000UL), (89, 27, 6000000UL),
+        (116, 12, 1800UL));
+    var sar = new AisAssembledMessage("VDM", sarPayload, 0, "ais-sar", "B", time);
+    Assert(AisPayloadDecoder.TryDecode(sar, out var decodedSar, out var sarError),
+        sarError ?? "AIS SAR aircraft position report should decode.");
+    Assert(decodedSar!.MessageType == 9 && decodedSar.SpeedOverGroundKnots == 8.5 &&
+        decodedSar.PositionAccuracy == true);
+    AssertNear(20, decodedSar.LongitudeDegrees!.Value, 1e-9);
+    AssertNear(10, decodedSar.LatitudeDegrees!.Value, 1e-9);
+    AssertNear(180, decodedSar.CourseOverGroundDegrees!.Value, 1e-9);
+
     var invalidFill = messageA with { FillBits = 6 };
     Assert(!AisPayloadDecoder.TryDecode(invalidFill, out _, out var fillError) &&
         fillError!.Contains("fill-bit", StringComparison.OrdinalIgnoreCase),
