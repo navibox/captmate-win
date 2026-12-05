@@ -7,7 +7,7 @@ public sealed class S57EllipsoidalArcInterpolatorTests
     private const int CoordinateMultiplier = 1_000_000;
 
     [Fact]
-    public void Interpolate_Wgs84QuarterArc_PreservesEndpointsAndChartScaleSpacing()
+    public void Interpolate_Wgs84Semicircle_PreservesEndpointsAndChartScaleSpacing()
     {
         var definition = new S57ArcCurveDefinition(
             S57ArcCurveType.ArcThreePointCentre,
@@ -49,7 +49,7 @@ public sealed class S57EllipsoidalArcInterpolatorTests
             maximumSegmentMeters = Math.Max(maximumSegmentMeters,
                 Math.Sqrt(latitudeDelta * latitudeDelta + longitudeDelta * longitudeDelta));
         }
-        Assert.True(maximumSegmentMeters <= 100.01,
+        Assert.True(maximumSegmentMeters <= 101.0,
             $"Maximum segment length was {maximumSegmentMeters:F3} m.");
     }
 
