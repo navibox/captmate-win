@@ -1339,6 +1339,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        var persistedHistory = _mooringSession.History;
         try
         {
             var entry = _mooringSession.TransitionTo(phase, DateTimeOffset.UtcNow);
@@ -1351,8 +1352,13 @@ public partial class MainWindow : Window
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException or IOException or UnauthorizedAccessException)
         {
+            // TransitionTo updates memory before the SQLite append. Restore the last
+            // known durable snapshot so a failed write cannot advance the workflow.
+            _mooringSession = MooringStateMachine.Restore(persistedHistory);
             _mooringLiveMonitoring = false;
-            MooringStatusText.Text = $"Phase change failed or could not be persisted. Live advisory stopped: {exception.Message}";
+            MooringPhaseText.Text = $"Session {_mooringSession.SessionId:N} · {_mooringSession.CurrentPhase}";
+            RefreshMooringHistory(persistedHistory);
+            MooringStatusText.Text = $"Phase change was not saved; workflow returned to {_mooringSession.CurrentPhase}. Live advisory stopped: {exception.Message}";
         }
     }
 
