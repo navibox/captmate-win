@@ -10,12 +10,19 @@ namespace CaptMate.Desktop;
 public partial class EncChartWindow : Window
 {
     private ChartDataset? _chart;
+    private readonly S52DisplayPreferencesStore _displayPreferencesStore;
+    private bool _loadingDisplayPreferences;
 
     public Action<ChartDataset, string>? ChartLoaded { get; init; }
 
     public EncChartWindow()
     {
         InitializeComponent();
+        var preferencesPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Settings", "enc-display.json");
+        _displayPreferencesStore = new S52DisplayPreferencesStore(preferencesPath);
+        Loaded += async (_, _) => await LoadDisplayPreferencesAsync();
     }
 
     private void OpenChart_Click(object sender, RoutedEventArgs e)
@@ -335,15 +342,59 @@ public partial class EncChartWindow : Window
         ChartLoaded?.Invoke(chart, displayName);
     }
 
-    private void ColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async Task LoadDisplayPreferencesAsync()
     {
-        if (!IsLoaded || ChartView is null) return;
-        if (ColorSchemeBox.SelectedItem is ComboBoxItem item &&
-            Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
-            ChartView.ColorScheme = scheme;
+        _loadingDisplayPreferences = true;
+        try
+        {
+            var preferences = await _displayPreferencesStore.LoadAsync();
+            ChartView.DisplaySettings = preferences.ToDisplaySettings();
+            ChartView.ColorScheme = preferences.ColorScheme;
+            SafetyDepthBox.Text = preferences.SafetyDepthMeters.ToString(
+                "0.##", System.Globalization.CultureInfo.InvariantCulture);
+            ColorSchemeBox.SelectedItem = ColorSchemeBox.Items
+                .OfType<ComboBoxItem>()
+                .FirstOrDefault(item => string.Equals(item.Tag?.ToString(),
+                    preferences.ColorScheme.ToString(), StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidDataException or System.Text.Json.JsonException or ArgumentOutOfRangeException)
+        {
+            StatusText.Text = $"Chart preferences unavailable; defaults active: {exception.Message}";
+        }
+        finally
+        {
+            _loadingDisplayPreferences = false;
+        }
     }
 
-    private void ApplyDepthSettings_Click(object sender, RoutedEventArgs e)
+    private async Task SaveDisplayPreferencesAsync()
+    {
+        var settings = ChartView.DisplaySettings;
+        try
+        {
+            await _displayPreferencesStore.SaveAsync(new S52DisplayPreferences(
+                ChartView.ColorScheme, settings.SafetyDepthMeters, settings.ShallowDepthMeters));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidDataException or System.Text.Json.JsonException or ArgumentOutOfRangeException)
+        {
+            StatusText.Text = $"Display preference applied but not saved: {exception.Message}";
+        }
+    }
+
+    private async void ColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _loadingDisplayPreferences || ChartView is null) return;
+        if (ColorSchemeBox.SelectedItem is ComboBoxItem item &&
+            Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
+        {
+            ChartView.ColorScheme = scheme;
+            await SaveDisplayPreferencesAsync();
+        }
+    }
+
+    private async void ApplyDepthSettings_Click(object sender, RoutedEventArgs e)
     {
         if (!double.TryParse(SafetyDepthBox.Text, System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var safetyDepth) ||
@@ -360,6 +411,7 @@ public partial class EncChartWindow : Window
             ChartView.DisplaySettings = new S52DisplaySettings(safetyDepth, shallowDepth);
             ChartView.InvalidateVisual();
             StatusText.Text = $"Display safety depth: {safetyDepth:0.##} m";
+            await SaveDisplayPreferencesAsync();
         }
         catch (ArgumentOutOfRangeException exception)
         {
