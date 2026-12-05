@@ -136,9 +136,11 @@ public static class S52Portrayal
         var values = feature.FindAttributes(attributeCode).ToArray();
         if (values.Length != 1 || string.IsNullOrWhiteSpace(values[0].Value))
             return false;
+        // DRVAL1/DRVAL2 and VALDCO are signed real-valued depths. Negative
+        // values are valid (for example, drying areas relative to chart datum).
         return double.TryParse(values[0].Value,
             System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out depth) &&
-            double.IsFinite(depth) && depth >= 0;
+            double.IsFinite(depth);
     }
 }
