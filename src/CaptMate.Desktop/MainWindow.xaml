@@ -157,6 +157,7 @@
                             <Button Content="Apply" Click="ApplyCpaThresholds_Click" Padding="6" Margin="6,0,0,0"/>
                         </DockPanel>
                         <Button Content="Acknowledge selected target warning" Click="AcknowledgeCpaAlarm_Click" Padding="7" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="CpaAlarmHistoryText" Text="No saved CPA alarm transitions." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" MaxHeight="88" Margin="0,0,0,8"/>
                         <TextBlock Text="CPA/TCPA are approximate situational-awareness estimates, not collision-avoidance alarms." FontSize="9" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <DockPanel Margin="0,0,0,6">
                             <Button Content="Record NMEA…" Click="StartRecording_Click" Padding="7" Margin="0,0,6,0"/>

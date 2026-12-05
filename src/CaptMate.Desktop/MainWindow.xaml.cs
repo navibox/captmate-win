@@ -67,6 +67,10 @@ public partial class MainWindow : Window
     private double _cpaThresholdNauticalMiles = 1.0;
     private int _cpaHorizonMinutes = 20;
     private readonly NmeaDiagnostics _nmeaDiagnostics = new();
+    private readonly CpaAlarmHistoryStore _cpaAlarmHistoryStore;
+    private readonly SemaphoreSlim _cpaAlarmHistoryGate = new(1, 1);
+    private readonly Dictionary<uint, CpaAlarmSnapshot> _lastPersistedCpaAlarmSnapshots = new();
+    private readonly List<CpaAlarmSnapshot> _cpaAlarmHistory = new();
     private NmeaRecordingWriter? _recordingWriter;
     private bool _replayRunning;
     private RoutePlan? _selectedRoute;
@@ -117,6 +121,9 @@ public partial class MainWindow : Window
         _diagnosticHistoryStore = new NmeaDiagnosticHistoryStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Diagnostics", "nmea-history.jsonl"));
+        _cpaAlarmHistoryStore = new CpaAlarmHistoryStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Diagnostics", "cpa-alarm-history.jsonl"));
         UpdateZoomLabel();
     }
 
@@ -162,6 +169,19 @@ public partial class MainWindow : Window
         else if (loaded.Status is ChartSettingsLoadStatus.Invalid or ChartSettingsLoadStatus.IoError)
         {
             SourceStatusText.Text = $"Saved chart settings could not be loaded: {loaded.Error}";
+        }
+
+        try
+        {
+            var history = await _cpaAlarmHistoryStore.ReadAllAsync();
+            _cpaAlarmHistory.AddRange(history);
+            foreach (var latest in history.GroupBy(item => item.Mmsi).Select(group => group.Last()))
+                _lastPersistedCpaAlarmSnapshots[latest.Mmsi] = latest;
+            RefreshCpaAlarmHistoryText();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            CpaAlarmHistoryText.Text = $"CPA alarm history could not be loaded: {exception.Message}";
         }
 
         try
@@ -294,6 +314,8 @@ public partial class MainWindow : Window
                 catch (Exception exception) { RecordingStatusText.Text = $"Recording shutdown warning: {exception.Message}"; }
                 _recordingWriter = null;
             }
+            await _cpaAlarmHistoryGate.WaitAsync();
+            _cpaAlarmHistoryGate.Release();
         }
         finally
         {
@@ -909,6 +931,7 @@ public partial class MainWindow : Window
             // Do not leave a previously raised warning looking active when own-ship
             // data disappears. The monitor moves active alarms to DataUnavailable.
             var unavailableAlarms = _cpaAlarmMonitor.Evaluate(new VesselState(), targets, now);
+            _ = PersistCpaAlarmTransitionsAsync(unavailableAlarms);
             var unavailableAlarmByMmsi = unavailableAlarms.ToDictionary(item => item.Mmsi);
             AisTargetListBox.ItemsSource = targets.Select(target =>
             {
@@ -923,6 +946,7 @@ public partial class MainWindow : Window
         }
 
         var alarms = _cpaAlarmMonitor.Evaluate(ownShip, targets, now);
+        _ = PersistCpaAlarmTransitionsAsync(alarms);
         var alarmByMmsi = alarms.ToDictionary(item => item.Mmsi);
         AisTargetListBox.ItemsSource = targets
             .OrderBy(target => target.Name ?? target.Mmsi.ToString(CultureInfo.InvariantCulture))
@@ -950,6 +974,50 @@ public partial class MainWindow : Window
         var acknowledged = alarms.Count(item => item.State == CpaAlarmState.Acknowledged);
         var unavailable = alarms.Count(item => item.State == CpaAlarmState.DataUnavailable);
         CpaAlarmStatusText.Text = $"CPA advisory · {active} warning(s) · {acknowledged} acknowledged · {unavailable} data unavailable · threshold {_cpaThresholdNauticalMiles:F1} NM / {_cpaHorizonMinutes} min";
+    }
+
+    private async Task PersistCpaAlarmTransitionsAsync(IReadOnlyList<CpaAlarmSnapshot> snapshots)
+    {
+        await _cpaAlarmHistoryGate.WaitAsync();
+        try
+        {
+            var changed = false;
+            foreach (var snapshot in snapshots)
+            {
+                if (_lastPersistedCpaAlarmSnapshots.TryGetValue(snapshot.Mmsi, out var previous) &&
+                    previous.State == snapshot.State &&
+                    previous.RaisedAt == snapshot.RaisedAt &&
+                    previous.AcknowledgedAt == snapshot.AcknowledgedAt)
+                    continue;
+
+                await _cpaAlarmHistoryStore.AppendAsync(snapshot);
+                _lastPersistedCpaAlarmSnapshots[snapshot.Mmsi] = snapshot;
+                _cpaAlarmHistory.Add(snapshot);
+                changed = true;
+            }
+
+            if (changed)
+                RefreshCpaAlarmHistoryText();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or InvalidOperationException)
+        {
+            CpaAlarmHistoryText.Text = $"CPA alarm history could not be saved: {exception.Message}";
+        }
+        finally
+        {
+            _cpaAlarmHistoryGate.Release();
+        }
+    }
+
+    private void RefreshCpaAlarmHistoryText()
+    {
+        var recent = _cpaAlarmHistory.TakeLast(5).Reverse().ToArray();
+        CpaAlarmHistoryText.Text = recent.Length == 0
+            ? "No saved CPA alarm transitions."
+            : string.Join(Environment.NewLine, recent.Select(item =>
+                $"{item.UpdatedAt.ToLocalTime():HH:mm:ss} · {item.Mmsi} · {item.State}" +
+                (item.ClosestPointOfApproachNauticalMiles is { } cpa ? $" · CPA {cpa:F2} NM" : string.Empty) +
+                (item.TimeToCpaMinutes is { } tcpa ? $" · TCPA {tcpa:F0} min" : string.Empty)));
     }
 
     private void ApplyCpaThresholds_Click(object sender, RoutedEventArgs e)
