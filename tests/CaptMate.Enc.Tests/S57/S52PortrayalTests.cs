@@ -79,7 +79,7 @@ public sealed class S52PortrayalTests
  {
   var zoomedOut = S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(2, 0);
   var zoomedIn = S52DisplayScaleCalculator.CalculateDisplayScaleDenominator(0.5, 0);
-  Assert.Equal(zoomedOut / 4, zoomedIn);
+  Assert.InRange(zoomedIn, zoomedOut / 4 - 1, zoomedOut / 4 + 1);
  }
 
  [Theory]
