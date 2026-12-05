@@ -278,6 +278,13 @@ public partial class EncChartWindow : Window
         ChartLoaded?.Invoke(chart, displayName);
     }
 
+    private void ColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ColorSchemeBox.SelectedItem is ComboBoxItem item &&
+            Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
+            ChartView.ColorScheme = scheme;
+    }
+
     private void LayerVisibility_Changed(object sender, RoutedEventArgs e) => ChartView.InvalidateVisual();
 
     private void ChartView_FeatureSelected(object? sender, FeatureObject feature) => ShowFeature(feature);

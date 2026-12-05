@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private readonly List<ChartLayer> _layers = new();
     private readonly List<ChartLayerSourceSettings> _layerSources = new();
     private readonly Dictionary<string, ChartDataset> _encDatasets = new(StringComparer.Ordinal);
+    private S52ColorScheme _encColorScheme = S52ColorScheme.Day;
     private readonly List<RoutePlan> _routes = new();
     private readonly NmeaSourceManager _nmeaSources = new();
     private readonly NmeaConnectionProfileStore _nmeaProfileStore;
@@ -379,6 +380,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void EncColorScheme_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (EncColorSchemeBox.SelectedItem is not ComboBoxItem item ||
+            !Enum.TryParse<S52ColorScheme>(item.Tag?.ToString(), out var scheme))
+            return;
+        _encColorScheme = scheme;
+        RenderVisibleTiles();
+    }
+
     private void RegisterEncDataset(ChartDataset chart, string displayName)
     {
         ArgumentNullException.ThrowIfNull(chart);
@@ -434,14 +444,14 @@ public partial class MainWindow : Window
             var chart = _encDatasets[layer.Id];
             foreach (var feature in chart.Features.Values
                          .OrderBy(feature => S52Portrayal.Resolve(
-                             feature.Frid.ObjectClass, feature.Frid.Primitive).DisplayPriority))
+                             feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme).DisplayPriority))
             {
                 var parts = chart.BuildGeometryParts(feature)
                     .Select(part => part.Select(ToCanvasPoint).ToArray())
                     .Where(part => part.Length > 0).ToArray();
                 if (parts.Length == 0) continue;
 
-                var style = S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive);
+                var style = S52Portrayal.Resolve(feature.Frid.ObjectClass, feature.Frid.Primitive, _encColorScheme);
                 static Color ToColor(uint argb) => Color.FromArgb(
                     (byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
 
