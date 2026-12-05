@@ -797,15 +797,17 @@ public partial class MainWindow : Window
 
         var now = DateTimeOffset.UtcNow;
         var maximumAge = _mooringLimits.MaximumFixAge;
-        var state = _navigationProcessors.Values.Select(processor => processor.Snapshot)
-            .FirstOrDefault(item =>
-                item.LatitudeDegrees?.IsUsable == true &&
-                item.LongitudeDegrees?.IsUsable == true &&
-                item.HeadingTrueDegrees?.IsUsable == true &&
-                Fresh(item.LatitudeDegrees.ReceivedAt, now, maximumAge) &&
-                Fresh(item.LongitudeDegrees.ReceivedAt, now, maximumAge) &&
-                Fresh(item.HeadingTrueDegrees.ReceivedAt, now, maximumAge));
-        if (state is null)
+        var selectedSource = MooringNmeaSourceBox.SelectedItem as NmeaConnectionProfile;
+        if (selectedSource is null ||
+            !_navigationProcessors.TryGetValue(selectedSource.Id, out var selectedProcessor))
+            return;
+        var state = selectedProcessor.Snapshot;
+        if (state.LatitudeDegrees?.IsUsable != true ||
+            state.LongitudeDegrees?.IsUsable != true ||
+            state.HeadingTrueDegrees?.IsUsable != true ||
+            !Fresh(state.LatitudeDegrees.ReceivedAt, now, maximumAge) ||
+            !Fresh(state.LongitudeDegrees.ReceivedAt, now, maximumAge) ||
+            !Fresh(state.HeadingTrueDegrees.ReceivedAt, now, maximumAge))
             return;
 
         try
@@ -1326,23 +1328,27 @@ public partial class MainWindow : Window
             var antennaStarboard = ParseMooringNumber(MooringAntennaStarboardBox, "GNSS starboard offset");
             var now = DateTimeOffset.UtcNow;
             var maximumAge = _mooringLimits.MaximumFixAge;
-            var state = _navigationProcessors.Values.Select(processor => processor.Snapshot)
-                .FirstOrDefault(item =>
-                    item.LatitudeDegrees?.IsUsable == true &&
-                    item.LongitudeDegrees?.IsUsable == true &&
-                    item.HeadingTrueDegrees?.IsUsable == true &&
-                    item.SpeedOverGroundKnots?.IsUsable == true &&
-                    item.CourseOverGroundDegrees?.IsUsable == true &&
-                    Fresh(item.LatitudeDegrees.ReceivedAt, now, maximumAge) &&
-                    Fresh(item.LongitudeDegrees.ReceivedAt, now, maximumAge) &&
-                    Fresh(item.HeadingTrueDegrees.ReceivedAt, now, maximumAge) &&
-                    Fresh(item.SpeedOverGroundKnots.ReceivedAt, now, maximumAge) &&
-                    Fresh(item.CourseOverGroundDegrees.ReceivedAt, now, maximumAge));
+            var selectedSource = MooringNmeaSourceBox.SelectedItem as NmeaConnectionProfile;
+            var state = selectedSource is not null &&
+                _navigationProcessors.TryGetValue(selectedSource.Id, out var selectedProcessor)
+                    ? selectedProcessor.Snapshot : null;
 
-            if (state is null)
+            if (state is null ||
+                state.LatitudeDegrees?.IsUsable != true ||
+                state.LongitudeDegrees?.IsUsable != true ||
+                state.HeadingTrueDegrees?.IsUsable != true ||
+                state.SpeedOverGroundKnots?.IsUsable != true ||
+                state.CourseOverGroundDegrees?.IsUsable != true ||
+                !Fresh(state.LatitudeDegrees.ReceivedAt, now, maximumAge) ||
+                !Fresh(state.LongitudeDegrees.ReceivedAt, now, maximumAge) ||
+                !Fresh(state.HeadingTrueDegrees.ReceivedAt, now, maximumAge) ||
+                !Fresh(state.SpeedOverGroundKnots.ReceivedAt, now, maximumAge) ||
+                !Fresh(state.CourseOverGroundDegrees.ReceivedAt, now, maximumAge))
             {
-                MooringResultText.Text = "Live advisory unavailable: waiting for fresh GNSS, true heading, SOG and COG.";
-                MooringStatusText.Text = "No complete, fresh own-ship navigation solution.";
+                MooringResultText.Text = "Live advisory unavailable: waiting for fresh GNSS, true heading, SOG and COG from the selected source.";
+                MooringStatusText.Text = selectedSource is null
+                    ? "Select a dedicated NMEA source for mooring."
+                    : $"No complete, fresh own-ship navigation solution from '{selectedSource.Name}'.";
                 return;
             }
 
