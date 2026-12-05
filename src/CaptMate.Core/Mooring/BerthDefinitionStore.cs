@@ -39,7 +39,8 @@ public sealed class BerthDefinitionStore
             DataSource = fullPath,
             Mode = SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Shared,
-            Pooling = false
+            Pooling = false,
+            ForeignKeys = true
         }.ToString();
     }
 
@@ -126,28 +127,35 @@ public sealed class BerthDefinitionStore
             FROM Berths ORDER BY Name COLLATE NOCASE, Id;
             """;
 
-        var berths = new List<BerthDefinition>();
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        var rows = new List<(string Id, string Name, GeoPosition Start, GeoPosition End)>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
         {
-            var id = reader.GetString(0);
-            var start = new GeoPosition(reader.GetDouble(2), reader.GetDouble(3));
-            var end = new GeoPosition(reader.GetDouble(4), reader.GetDouble(5));
-            var points = new List<GeoPosition>();
-            await using (var verticesCommand = connection.CreateCommand())
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                verticesCommand.CommandText = """
-                    SELECT Latitude, Longitude FROM BerthVertices
-                    WHERE BerthId = $id ORDER BY Sequence;
-                    """;
-                verticesCommand.Parameters.AddWithValue("$id", id);
-                await using var verticesReader = await verticesCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                rows.Add((reader.GetString(0), reader.GetString(1),
+                    new GeoPosition(reader.GetDouble(2), reader.GetDouble(3)),
+                    new GeoPosition(reader.GetDouble(4), reader.GetDouble(5))));
+            }
+        }
+
+        var berths = new List<BerthDefinition>(rows.Count);
+        foreach (var row in rows)
+        {
+            var points = new List<GeoPosition>();
+            await using var verticesCommand = connection.CreateCommand();
+            verticesCommand.CommandText = """
+                SELECT Latitude, Longitude FROM BerthVertices
+                WHERE BerthId = $id ORDER BY Sequence;
+                """;
+            verticesCommand.Parameters.AddWithValue("$id", row.Id);
+            await using (var verticesReader = await verticesCommand.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
                 while (await verticesReader.ReadAsync(cancellationToken).ConfigureAwait(false))
                     points.Add(new GeoPosition(verticesReader.GetDouble(0), verticesReader.GetDouble(1)));
             }
             // Existing databases have no BerthVertices rows; preserve their original segment.
-            if (points.Count < 2) points = new List<GeoPosition> { start, end };
-            berths.Add(new BerthDefinition(id, reader.GetString(1), start, end) { Points = points.AsReadOnly() });
+            if (points.Count < 2) points = new List<GeoPosition> { row.Start, row.End };
+            berths.Add(new BerthDefinition(row.Id, row.Name, row.Start, row.End) { Points = points.AsReadOnly() });
         }
         return berths.AsReadOnly();
     }
