@@ -114,7 +114,7 @@ public sealed class MooringCalculatorTests
         });
 
         var result = MooringCalculator.Calculate(
-            new MooringObservation(new GeoPosition(0.0005, 0.0015), Now, 90, 0, 90),
+            new MooringObservation(new GeoPosition(-0.0005, 0.0015), Now, 90, 0, 90),
             Vessel, berth, Now);
 
         Assert.InRange(result.DistanceToBerthMetres, 54, 57);
