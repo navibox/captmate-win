@@ -18,13 +18,9 @@
             <TextBlock Text="PILOT · WINDOWS" FontSize="9" Foreground="{StaticResource SecondaryText}"/>
           </StackPanel>
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-          <TextBlock Text="NAVIGATE" Foreground="{StaticResource Accent}" FontSize="11" FontWeight="Bold" Margin="0,0,24,0"/>
-          <TextBlock Text="ROUTES" Foreground="{StaticResource SecondaryText}" FontSize="11" FontWeight="SemiBold" Margin="0,0,24,0"/>
-          <TextBlock Text="AIS &amp; CPA" Foreground="{StaticResource SecondaryText}" FontSize="11" FontWeight="SemiBold" Margin="0,0,24,0"/>
-          <TextBlock Text="DOCKING" Foreground="{StaticResource SecondaryText}" FontSize="11" FontWeight="SemiBold" Margin="0,0,24,0"/>
-          <TextBlock Text="CHARTS" Foreground="{StaticResource SecondaryText}" FontSize="11" FontWeight="SemiBold"/>
-        </StackPanel>
+        <TextBlock Grid.Column="1" Text="PILOT WORKSPACE  ·  NAVIGATION / ROUTES / AIS / CHARTS"
+                   Foreground="{StaticResource SecondaryText}" FontSize="11" FontWeight="SemiBold"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Content="Open ENC / S-57" Click="OpenEncChart_Click" Padding="13,7" Margin="0,0,10,0" Background="{StaticResource Accent}" Foreground="#07191D" FontWeight="SemiBold"/>
           <ComboBox x:Name="EncColorSchemeBox" Width="94" Height="30" SelectedIndex="0" SelectionChanged="EncColorScheme_SelectionChanged" ToolTip="ENC display palette">
@@ -111,7 +107,7 @@
                         <Button Content="Add offline MBTiles overlay…" Click="AddOfflineLayer_Click" Padding="8" Margin="0,8,0,0"/>
                         <TextBlock Text="Offline MBTiles files are opened read-only. Their metadata and attribution are shown; missing tiles remain blank." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
                         <TextBlock Text="CHART LAYERS" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SecondaryText}" Margin="0,22,0,8"/>
-                        <TextBlock Text="Toggle visibility, adjust raster opacity, and change draw order. Vector/ENC rendering is not enabled yet." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <TextBlock Text="Manage raster and ENC vector layers together, including visibility, opacity and draw order." FontSize="10" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
                         <TextBlock Text="Selected layer" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,4"/>
                         <ComboBox x:Name="LayerSourceTargetBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="LayerSourceTarget_SelectionChanged" Padding="6" Margin="0,0,0,8"/>
                         <TextBlock Text="Layer display name" FontSize="10" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,4"/>
