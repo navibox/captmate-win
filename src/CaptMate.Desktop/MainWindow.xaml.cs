@@ -27,6 +27,8 @@ using MooringPhase = CaptMate.Core.Mooring.MooringPhase;
 using MooringStateMachine = CaptMate.Core.Mooring.MooringStateMachine;
 using MooringSessionStore = CaptMate.Core.Mooring.MooringSessionStore;
 using MooringLimitsStore = CaptMate.Core.Mooring.MooringLimitsStore;
+using MooringVesselProfile = CaptMate.Core.Mooring.MooringVesselProfile;
+using MooringVesselProfileStore = CaptMate.Core.Mooring.MooringVesselProfileStore;
 using MooringGeoPosition = CaptMate.Core.Mooring.GeoPosition;
 using VesselGeometry = CaptMate.Core.Mooring.VesselGeometry;
 
@@ -50,6 +52,8 @@ public partial class MainWindow : Window
     private readonly BerthDefinitionStore _berthDefinitionStore;
     private readonly MooringSessionStore _mooringSessionStore;
     private readonly MooringLimitsStore _mooringLimitsStore;
+    private readonly MooringVesselProfileStore _mooringVesselProfileStore;
+    private readonly List<MooringVesselProfile> _mooringVesselProfiles = new();
     private MooringLimits _mooringLimits = MooringLimits.Default;
     private readonly List<BerthDefinition> _berthDefinitions = new();
     private MooringStateMachine? _mooringSession;
@@ -107,6 +111,9 @@ public partial class MainWindow : Window
         _mooringLimitsStore = new MooringLimitsStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Mooring", "limits.json"));
+        _mooringVesselProfileStore = new MooringVesselProfileStore(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CaptMate", "Mooring", "vessels.json"));
         _diagnosticHistoryStore = new NmeaDiagnosticHistoryStore(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "CaptMate", "Diagnostics", "nmea-history.jsonl"));
